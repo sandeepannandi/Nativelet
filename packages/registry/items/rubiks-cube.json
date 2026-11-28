@@ -1,0 +1,19 @@
+{
+  "slug": "rubiks-cube",
+  "files": [
+    "RubiksCube.tsx",
+    "cubeMath.ts",
+    "cubeDesign.ts",
+    "Example.tsx",
+    "README.md",
+    "LICENSE"
+  ],
+  "title": "Rubik's Cube",
+  "category": "interaction",
+  "dependencies": [
+    "react",
+    "react-native",
+    "@shopify/react-native-skia",
+    "react-native-gesture-handler"
+  ]
+}
