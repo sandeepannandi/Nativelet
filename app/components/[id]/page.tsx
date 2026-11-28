@@ -8,6 +8,7 @@ const REPO = "https://github.com/sandeepannandi/Nativelet";
 const SITE = "https://nativelet.netlify.app";
 
 const COVERS: Partial<Record<ComponentId, string>> = {
+  cube: "/cube-cover.svg",
   tear: "/tear-cover.svg",
   roulette: "/roulette-cover.svg",
   origami: "/origami-cover.svg",
