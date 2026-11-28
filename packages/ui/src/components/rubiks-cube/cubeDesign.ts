@@ -115,6 +115,12 @@ function lit(base: [number, number, number], n: V3, p: V3, ks: number, shin: num
   return [base[0] * d + s, base[1] * d + s, base[2] * d + s];
 }
 
+/* Sticker colour: the paint keeps its own colour at every angle. Light only shifts its brightness a little, so colours stay solid and vivid. */
+function vivid(base: [number, number, number], n: V3, bias = 0): [number, number, number] {
+  const k = 0.84 + 0.2 * Math.min(1, Math.max(0, diffuse(n) - 0.35)) + bias;
+  return [base[0] * k, base[1] * k, base[2] * k];
+}
+
 /* ---------------- sticker outline ---------------- */
 const STICK = 0.388;
 const STICK_R = 0.1;
@@ -131,6 +137,17 @@ function stickerOutline(): [number, number][] {
   return out;
 }
 const OUTLINE = stickerOutline();
+
+/** True when this facet points out of the cube (cube space). The facet's direction is local to the cubie, so it is turned by the cubie's own orientation first. */
+export function isExposed(cubie: Cubie, f: { dir: V3 }): boolean {
+  const wd = mulV(cubie.m, f.dir);
+  for (let a = 0; a < 3; a++) {
+    const d = Math.round(wd[a]);
+    if (d !== 0 && cubie.pos[a] === d) return true;
+  }
+  return false;
+}
+export const FACET_LIST = FACETS;
 
 /* ---------------- frame ---------------- */
 type Placed = { cubie: Cubie; M: M3; T: V3; depth: number };
@@ -172,7 +189,7 @@ export function staticScene(): Item[] {
   return items;
 }
 
-export function buildFrame(w: CubeWorld): Item[] {
+export function buildFrame(w: CubeWorld, opts?: { full?: boolean }): Item[] {
   const items: Item[] = [];
   // contact shadow on the floor
   const sh: number[] = [];
@@ -181,21 +198,14 @@ export function buildFrame(w: CubeWorld): Item[] {
     sh.push(CX + Math.cos(a) * 118, 352 + Math.sin(a) * 17);
   }
   items.push({ pts: sh, color: "#000000", alpha: 0.55, blur: 26 });
-  const idle = !w.layer && !w.queue.length;
+  const idle = !w.layer && !w.queue.length && !opts?.full;
   const placed = place(w);
   const bodyBase = BODY;
   for (const pl of placed) {
     const { cubie, M, T } = pl;
     const facets: { f: Facet; wp: V3[]; wn: V3; wc: V3; z: number }[] = [];
     for (const f of FACETS) {
-      if (idle) {
-        // skip facets that point into the cube
-        let out = false;
-        for (let a = 0; a < 3; a++) {
-          if (f.dir[a] !== 0 && Math.abs(cubie.pos[a] + f.dir[a] * 1) > 1 && Math.sign(f.dir[a]) === Math.sign(cubie.pos[a]) && Math.abs(cubie.pos[a]) === 1) out = true;
-        }
-        if (!out) continue;
-      }
+      if (idle && !isExposed(cubie, f)) continue;
       const wn = mulV(M, f.n);
       const wc0 = mulV(M, f.c);
       const wc: V3 = [wc0[0] + T[0], wc0[1] + T[1], wc0[2] + T[2]];
@@ -225,11 +235,11 @@ export function buildFrame(w: CubeWorld): Item[] {
       };
       const poly = OUTLINE.map(([u, v]) => local(u, v));
       const base = hex(st.color);
-      const col2 = lit(base, wn, wc, 0.0, 10);
+      const col2 = vivid(base, wn);
       // sheen: the sticker reflects the room, brighter toward the light side
       const pa = local(-STICK, -STICK), pb = local(STICK, STICK);
       const sa = proj2(pa), sb = proj2(pb);
-      const va = lit(base, wn, pa, 0.1, 18), vb = lit(base, wn, pb, 0.1, 18);
+      const va = vivid(base, wn, 0.03), vb = vivid(base, wn, -0.03);
       const ka = 1 + 0.12 * (-wn[1]) * 0 + 0.0;
       items.push({
         pts: poly.flatMap((p) => proj2(p)),
@@ -250,7 +260,7 @@ export function buildFrame(w: CubeWorld): Item[] {
         items.push({
           pts: poly.flatMap((p) => proj2(p)),
           color: "#ffffff",
-          rgrad: { cx: hs[0], cy: hs[1], r, c0: rgba([255, 255, 255], Math.min(0.85, best * 1.1)), c1: rgba([255, 255, 255], 0) },
+          rgrad: { cx: hs[0], cy: hs[1], r, c0: rgba([255, 255, 255], Math.min(0.5, best * 0.7)), c1: rgba([255, 255, 255], 0) },
         });
       }
       // thin dark rim so the tile reads as a sticker on plastic

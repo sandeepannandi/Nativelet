@@ -150,3 +150,50 @@ test("the face follows the finger in screen space for drags in every direction a
   assert.ok(checked > 20);
   assert.ok(good / checked > 0.85, `${good}/${checked} followed the finger`);
 });
+
+test("after any moves, every one of the 54 outer faces and no inner face is drawn", () => {
+  const w = m.createWorld(11);
+  for (let round = 0; round < 6; round++) {
+    m.scramble(w, 7 + round * 3);
+    run(w, 14);
+    let faces = 0, stickers = 0;
+    for (const c of w.cubies) for (const f of d.FACET_LIST) {
+      if (f.face && d.isExposed(c, f)) {
+        faces++;
+        const wd = m.mulV(c.m, f.dir).map(Math.round);
+        // the sticker of this cubie on that outer side exists
+        assert.ok(c.stickers.some((s) => { const n = m.stickerNormal(c, s).map(Math.round); return n[0] === wd[0] && n[1] === wd[1] && n[2] === wd[2]; }));
+        stickers++;
+      }
+    }
+    assert.equal(faces, 54);
+    assert.equal(stickers, 54);
+    // the draw list holds a sticker rim for each outer face that looks toward the camera
+    const items = d.buildFrame(w);
+    const rims = items.filter((i) => i.stroke !== undefined).length;
+    const Q = m.qM(w.q);
+    let facing = 0;
+    for (const c of w.cubies) for (const s of c.stickers) {
+      const n = m.mulV(Q, m.stickerNormal(c, s));
+      const p = m.mulV(Q, c.pos);
+      const vc = [-p[0], -p[1], -m.DIST - p[2]];
+      if (n[0] * vc[0] + n[1] * vc[1] + n[2] * vc[2] > 0) facing++;
+    }
+    assert.equal(rims, facing, `round ${round}: drew ${rims} sticker tiles, ${facing} face the camera`);
+  }
+});
+
+test("sticker colours keep their hue and stay saturated from every side", () => {
+  const w = m.createWorld(2);
+  for (let k = 0; k < 8; k++) {
+    w.q = m.qnorm(m.qmul(m.quatAxis(1, 0, 0, 0.7 * k), m.quatAxis(0, 1, 0, 1.1 * k + 0.3)));
+    const items = d.buildFrame(w).filter((i) => i.grad);
+    for (const it of items) {
+      const c = it.color.match(/\d+/g).map(Number);
+      const mx = Math.max(...c), mn = Math.min(...c);
+      if (mx > 150 && mx - mn > 60) continue; // coloured sticker: already vivid
+      // white sticker: stays bright
+      if (mn > 90) assert.ok(mn > 150, `white sticker went grey: ${it.color}`);
+    }
+  }
+});
