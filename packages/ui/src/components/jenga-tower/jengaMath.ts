@@ -188,7 +188,7 @@ export function buildTower(seed: number): Body[] {
 export function createWorld(seed = 1): JengaWorld {
   return {
     bodies: buildTower(seed),
-    cam: { yaw: 0.62, pitch: 0.42, dist: 27, ty: 5.6, vyaw: 0, vpitch: 0 },
+    cam: { yaw: 0.62, pitch: 0.36, dist: 20.5, ty: 5.2, vyaw: 0, vpitch: 0 },
     grab: null,
     pointer: null,
     contacts: [],
@@ -321,7 +321,7 @@ export function pointerUp(w: JengaWorld) {
 }
 
 export function zoom(w: JengaWorld, factor: number) {
-  w.cam.dist = Math.max(15, Math.min(44, w.cam.dist / factor));
+  w.cam.dist = Math.max(13, Math.min(36, w.cam.dist / factor));
 }
 
 /** Give the table a sharp shove, like bumping it. */
@@ -476,7 +476,7 @@ function detect(w: JengaWorld, dt: number) {
         const mover = A.awake ? A : B;
         const grabbed = w.grab && w.grab.body === mover.id;
         const sp2 = mover.v[0] * mover.v[0] + mover.v[1] * mover.v[1] + mover.v[2] * mover.v[2];
-        if (grabbed || sp2 > 0.02) wake(A.awake ? B : A);
+        if (grabbed || sp2 > 0.25) wake(A.awake ? B : A);
       }
     }
   }
@@ -597,7 +597,8 @@ function substep(w: JengaWorld, dt: number) {
   for (const b of bs) {
     if (!b.awake) continue;
     b.v[1] -= GRAVITY * dt;
-    const ld = Math.exp(-0.05 * dt), ad = Math.exp(-0.25 * dt);
+    const slow = b.v[0] * b.v[0] + b.v[1] * b.v[1] + b.v[2] * b.v[2] < 0.6 && !(w.grab && w.grab.body === b.id);
+    const ld = Math.exp(-(slow ? 4 : 0.05) * dt), ad = Math.exp(-(slow ? 8 : 0.25) * dt);
     b.v = mul(b.v, ld);
     b.w = mul(b.w, ad);
   }
@@ -610,9 +611,9 @@ function substep(w: JengaWorld, dt: number) {
     const vn0 = dot(relVel(w, c), c.n);
     c.vmin = c.depth > 0 ? Math.min(1.0, (BETA / dt) * Math.max(0, c.depth - SLOP)) : c.depth / dt;
     if (prev) {
-      c.jn = prev[0] * 0.92;
-      c.j1 = prev[1] * 0.92;
-      c.j2 = prev[2] * 0.92;
+      c.jn = prev[0] * 1;
+      c.j1 = prev[1] * 1;
+      c.j2 = prev[2] * 1;
       applyImpulse(w, c, add(add(mul(c.n, c.jn), mul(c.t1, c.j1)), mul(c.t2, c.j2)));
     } else if (vn0 < -8 && a.awake) {
       w.events.push("knock");
@@ -689,9 +690,9 @@ export function advance(w: JengaWorld, dt: number) {
     const sp = b.v[0] * b.v[0] + b.v[1] * b.v[1] + b.v[2] * b.v[2];
     const sw = b.w[0] * b.w[0] + b.w[1] * b.w[1] + b.w[2] * b.w[2];
     const held = w.grab && w.grab.body === b.id;
-    if (!held && sp < 0.05 && sw < 0.15) {
+    if (!held && sp < 0.1 && sw < 0.3) {
       b.rest += step;
-      if (b.rest > 0.35) {
+      if (b.rest > 0.3) {
         b.awake = false;
         b.v = [0, 0, 0];
         b.w = [0, 0, 0];

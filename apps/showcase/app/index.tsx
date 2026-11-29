@@ -21,7 +21,7 @@ export default function ShowcaseHome() {
   const holdPage = (hold: boolean) => { if (orientation === 'vertical') (pageRef.current as any)?.setNativeProps?.({ scrollEnabled: !hold }); };
   return <SafeAreaView style={styles.page}><ScrollView ref={pageRef} contentContainerStyle={styles.content}>
     <View style={styles.header}><Text style={styles.brand}>nativelet</Text><Text style={styles.badge}>NATIVE STUDY / 01</Text></View>
-    <Link href="/rubiks-cube" style={styles.note}>New: Rubik's Cube →</Link>
+    <Link href="/jenga-tower" style={styles.note}>New: Jenga Tower →</Link>
     <Link href="/tear-ticket" style={styles.note}>New: Tear-off Ticket →</Link>
     <Link href="/roulette-wheel" style={styles.note}>New: Roulette Wheel →</Link>
     <Link href="/origami-fold" style={styles.note}>New: Origami Fold →</Link>
