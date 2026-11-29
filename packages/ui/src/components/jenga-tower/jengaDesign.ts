@@ -84,22 +84,27 @@ export function drawOrder(bodies: Body[], eye: V3): number[] {
       const Bj = bodies[j];
       const dx = Bj.pos[0] - A.pos[0], dy = Bj.pos[1] - A.pos[1], dz = Bj.pos[2] - A.pos[2];
       if (dx * dx + dy * dy + dz * dz > 14) continue;
-      let found = false;
-      for (let o = 0; o < 2 && !found; o++) {
+      // Take the first axis that truly separates the boxes. If none does (resting or sliding blocks overlap a hair),
+      // use the axis with the least overlap, so the pair still gets an order instead of falling back to distance.
+      let bestSep = -Infinity, bestA = -1, bestK = -1;
+      for (let o = 0; o < 2; o++) {
         const U = o ? Bj : A;
         for (let k = 0; k < 3; k++) {
           const ux = U.R[k], uy = U.R[3 + k], uz = U.R[6 + k];
-          const ra = proj1(A, ux, uy, uz), rb = proj1(Bj, ux, uy, uz);
-          const dd = dx * ux + dy * uy + dz * uz;
-          if (Math.abs(dd) - ra - rb >= -0.002) {
-            const cam = (eye[0] - A.pos[0]) * ux + (eye[1] - A.pos[1]) * uy + (eye[2] - A.pos[2]) * uz;
-            const mid = dd > 0 ? (ra + dd - rb) / 2 : (-ra + dd + rb) / 2;
-            const cameraOnB = dd > 0 ? cam > mid : cam < mid;
-            if (cameraOnB) { out[i].push(j); indeg[j]++; } else { out[j].push(i); indeg[i]++; }
-            found = true;
-            break;
-          }
+          const sep = Math.abs(dx * ux + dy * uy + dz * uz) - proj1(A, ux, uy, uz) - proj1(Bj, ux, uy, uz);
+          if (bestSep < -0.002 ? sep > bestSep : false) { bestSep = sep; bestA = o; bestK = k; }
+          else if (bestA < 0) { bestSep = sep; bestA = o; bestK = k; }
         }
+      }
+      if (bestSep >= -0.5) {
+        const U = bestA ? Bj : A;
+        const ux = U.R[bestK], uy = U.R[3 + bestK], uz = U.R[6 + bestK];
+        const ra = proj1(A, ux, uy, uz), rb = proj1(Bj, ux, uy, uz);
+        const dd = dx * ux + dy * uy + dz * uz;
+        const cam = (eye[0] - A.pos[0]) * ux + (eye[1] - A.pos[1]) * uy + (eye[2] - A.pos[2]) * uz;
+        const mid = dd > 0 ? (ra + dd - rb) / 2 : (-ra + dd + rb) / 2;
+        const cameraOnB = dd > 0 ? cam > mid : cam < mid;
+        if (cameraOnB) { out[i].push(j); indeg[j]++; } else { out[j].push(i); indeg[i]++; }
       }
     }
   }
