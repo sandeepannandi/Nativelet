@@ -131,3 +131,17 @@ test("a fresh tower that is woken stands still at 20 frames a second", () => {
   for (let i = 0; i < 20 * 6; i++) m.advance(w, 1 / 20);
   assert.ok(!m.status(w).fell && m.status(w).height > 10.2);
 });
+
+test("draw order puts a lower block before the one resting on it, even when they overlap a hair", () => {
+  const w = m.createWorld(3);
+  w.cam.yaw = 0.62; w.cam.pitch = 0.36;
+  for (const b of w.bodies) b.pos[1] -= 0.01; // resting blocks sink a little into the ones below
+  const B = m.camBasis(w.cam);
+  const order = d.drawOrder(w.bodies, B.eye);
+  const at = new Map(order.map((id, i) => [id, i]));
+  for (const a of w.bodies) for (const b of w.bodies) {
+    if (b.layer === a.layer + 1 && Math.abs(a.pos[0] - b.pos[0]) < 1.6 && Math.abs(a.pos[2] - b.pos[2]) < 1.6) {
+      assert.ok(at.get(a.id) < at.get(b.id), `block ${a.id} must draw before ${b.id}`);
+    }
+  }
+});
