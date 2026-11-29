@@ -21,6 +21,7 @@ Nativelet is a growing collection of gesture- and physics-driven components for 
 ## Components
 
 - Rubik's Cube: a full 3D cube with rounded, lit cubies and glossy stickers. Drag any layer and it follows your finger, coasts and clicks onto the nearest quarter turn; drag empty space to spin the whole cube. Scramble, undo, solve and reset are built in.
+- Clockwork Gears: a brass watch movement with real gear trains. Wind the spring by the crown, watch a lever escapement and a sprung balance tick five times a second through three meshed gear pairs with backlash, drag any gear to turn it or hold the balance to stop it, kick it back to life or run the train free.
 - Jenga Tower: a 3D tower of 54 blocks with real rigid-body physics. Pull any block out on a spring with a force limit, lift and restack, turn the view and zoom. A hard yank can drag the tower along or topple it.
 - Tear-off Ticket: a perforated event ticket; press the stub and pull and the paper tears bridge by bridge along the perforation, the stub bends away from the ticket, and once the last bridge goes it follows your finger and falls like paper. A short pull tears part of the way and leaves the stub bent; a long one takes it off.
 - Roulette Wheel: a lit 3D roulette wheel with a chrome ball; tap to spin or drag to set the launch speed, and the ball circles the lacquered track, spirals in, drops past the brass deflectors onto the turning rotor, hops between the frets and settles in a pocket.
