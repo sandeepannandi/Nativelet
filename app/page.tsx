@@ -3,6 +3,7 @@ import { join } from "node:path";
 import NativeletSite from "./components/nativelet-site";
 
 const components = {
+  jenga: { dir: "packages/ui/src/components/jenga-tower", files: ["JengaTower.tsx", "jengaMath.ts", "jengaDesign.ts", "Example.tsx", "README.md", "LICENSE"] },
   cube: { dir: "packages/ui/src/components/rubiks-cube", files: ["RubiksCube.tsx", "cubeMath.ts", "cubeDesign.ts", "Example.tsx", "README.md", "LICENSE"] },
   tear: { dir: "packages/ui/src/components/tear-ticket", files: ["TearTicket.tsx", "tearMath.ts", "tearDesign.ts", "Example.tsx", "README.md", "LICENSE"] },
   roulette: { dir: "packages/ui/src/components/roulette-wheel", files: ["RouletteWheel.tsx", "rouletteMath.ts", "rouletteDesign.ts", "Example.tsx", "README.md", "LICENSE"] },
@@ -79,6 +80,7 @@ function read(dir: string, files: readonly string[]) {
 
 export default function Home() {
   const sources = {
+    jenga: read(components.jenga.dir, components.jenga.files),
     cube: read(components.cube.dir, components.cube.files),
     tear: read(components.tear.dir, components.tear.files),
     roulette: read(components.roulette.dir, components.roulette.files),
