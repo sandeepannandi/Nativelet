@@ -18,6 +18,17 @@ import {
 import { CH, CW, advance, busy, createWorld, pointerDown, pointerMove, pointerUp, reset, shake, status, zoom, type JengaEvent, type JengaWorld } from "./jengaMath";
 import { buildFrame, staticScene, type Item } from "./jengaDesign";
 
+function safeDispose(o: unknown): void {
+  const d = (o as { dispose?: () => void } | null | undefined)?.dispose;
+  if (typeof d === "function") {
+    try {
+      d.call(o);
+    } catch {
+      /* some hosts free these on their own */
+    }
+  }
+}
+
 function paintItems(canvas: SkCanvas, items: Item[]) {
   const paint = Skia.Paint();
   paint.setAntiAlias(true);

@@ -160,7 +160,7 @@ export function buildFrame(w: JengaWorld): Item[] {
   const order = drawOrder(w.bodies, B.eye);
   for (const bi of order) {
     const b = w.bodies[bi];
-    const R = b.R, h = b.half;
+    const R = b.R, h: V3 = [b.half[0] * 1.012, b.half[1] * 1.012, b.half[2] * 1.012]; // drawn a hair larger so neighbours overlap and no seam shows
     const rnd = rand(b.grain);
     const k = 0.9 + 0.2 * b.tint;
     for (let ax = 0; ax < 3; ax++) {
