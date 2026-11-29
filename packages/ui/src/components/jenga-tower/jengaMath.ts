@@ -27,9 +27,10 @@ export const LAYER_H = 0.6;
 const SUBSTEPS = 8;
 const ITER = 12;
 const MU = 0.5;
-const MU_PULL = 0.3;
+const MU_PULL = 0.15;
 const MARGIN = 0.03;
 const SLOP = 0.004;
+const LEASH = 0.9;
 const BETA = 0.2;
 
 export type V3 = [number, number, number];
@@ -555,7 +556,9 @@ function solveGrab(w: JengaWorld, dt: number) {
   if (!b.awake) wake(b);
   const r = mulM(b.R, g.local);
   const p = add(b.pos, r);
-  const C = sub(p, g.target);
+  let C = sub(p, g.target);
+  const cl = len(C);
+  if (cl > LEASH) C = mul(C, LEASH / cl); // the spring never reaches further than the leash, so a yank stays gentle
   const Cdot = add(b.v, cross(b.w, r));
   const freq = 9, zeta = 0.9, omega = 2 * Math.PI * freq;
   const dd = 2 * zeta * omega;
