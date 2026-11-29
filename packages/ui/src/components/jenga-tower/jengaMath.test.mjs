@@ -108,3 +108,26 @@ test("reset builds a fresh tower and keeps the view", () => {
   assert.equal(n.cam.yaw, 2);
   assert.ok(n.bodies.every((b) => !b.awake));
 });
+
+test("a slow device (20 and 30 frames a second) can still pull a block without the tower collapsing", () => {
+  for (const fps of [20, 30]) {
+    const w = m.createWorld(1);
+    const b = middle(w, 6);
+    const start = [...b.pos];
+    w.grab = { body: b.id, local: [0, 0, 0], target: [...b.pos], plane: { p: [...b.pos], n: [0, 0, 1] }, acc: [0, 0, 0] };
+    w.pointer = { mode: "block", x: 0, y: 0, lx: 0, ly: 0, vx: 0, vy: 0 };
+    for (const o of w.bodies) { o.awake = true; o.rest = 0; }
+    for (let i = 1; i <= 3 * fps; i++) { w.grab.target = [start[0] + (i / fps) * 1.0, start[1], start[2]]; m.advance(w, 1 / fps); }
+    w.grab = null; w.pointer = null;
+    for (let i = 0; i < 4 * fps; i++) m.advance(w, 1 / fps);
+    const st = m.status(w);
+    assert.ok(!st.fell && st.height > 10 && st.removed === 1, `${fps} fps: fell ${st.fell} height ${st.height} removed ${st.removed}`);
+  }
+});
+
+test("a fresh tower that is woken stands still at 20 frames a second", () => {
+  const w = m.createWorld(1);
+  for (const b of w.bodies) { b.awake = true; b.rest = 0; }
+  for (let i = 0; i < 20 * 6; i++) m.advance(w, 1 / 20);
+  assert.ok(!m.status(w).fell && m.status(w).height > 10.2);
+});
