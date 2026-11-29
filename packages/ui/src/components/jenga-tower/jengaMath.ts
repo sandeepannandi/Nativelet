@@ -683,8 +683,11 @@ export function advance(w: JengaWorld, dt: number) {
     if (Math.abs(c.vyaw) < 0.002) c.vyaw = 0;
     if (Math.abs(c.vpitch) < 0.002) c.vpitch = 0;
   }
-  const h = step / SUBSTEPS;
-  for (let i = 0; i < SUBSTEPS; i++) substep(w, h);
+  /* The solver is only stable with sub-steps of about 2 ms or less. A slow device hands us a long frame, so
+     take more sub-steps of the same size instead of longer ones; otherwise the tower shakes itself apart. */
+  const n = Math.max(SUBSTEPS, Math.ceil(step * 480 - 1e-6));
+  const h = step / n;
+  for (let i = 0; i < n; i++) substep(w, h);
   // sleep
   let anyAwake = false;
   for (const b of w.bodies) {
