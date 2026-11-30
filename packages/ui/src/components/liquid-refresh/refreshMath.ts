@@ -397,13 +397,14 @@ export function lqScene(s: LqState): LqScene {
   marks.push({ path: blob, color: '#f1f5f7', alpha: 0.92 });
   // what the water sits on, seen through it: flipped and magnified like a real drop
   if (hasDrop) {
-    const s0x = dx, s0y = s.yc + 36, m = -1.25;
-    const xf: [number, number, number, number] = [m, m, dx - s0x * m, dy - s0y * m];
-    const tmp: LqMark[] = [];
     const lens = circle(dx, dy, dr * 0.97);
-    rowMarks(s, tmp, s0y - dr * 1.3, s0y + dr * 1.3);
-    marks.push({ rect: [dx - dr * 2, dy - dr * 2, dr * 4, dr * 4, 0], color: '#eef2f4', clip: true, clipTo: lens, alpha: 0.9 });
-    for (const t of tmp) marks.push({ ...t, alpha: (t.alpha ?? 1) * 0.42, clip: true, clipTo: lens, xf });
+    const blobAt = (cx: number, cy: number, r: number, c: [number, number, number], a: number) => marks.push({ rect: [cx - r, cy - r, r * 2, r * 2, 0], clip: true, clipTo: lens, grad: { radial: true, radius: r, x0: cx, y0: cy, x1: 0, y1: 0, stops: [[0, rgba(c[0], c[1], c[2], a)], [0.55, rgba(c[0], c[1], c[2], a * 0.45)], [1, rgba(c[0], c[1], c[2], 0)]] } });
+    // the world behind a water drop is flipped, squashed and blurred: soft shapes, no hard edges
+    marks.push({ rect: [dx - dr * 2, dy - dr * 2, dr * 4, dr * 4, 0], color: '#e8f0f3', clip: true, clipTo: lens, alpha: 0.85 });
+    blobAt(dx, dy - dr * 0.5, dr * 0.95, [255, 255, 255], 0.75);
+    blobAt(dx - dr * 0.38, dy - dr * 0.4, dr * 0.42, [64, 170, 140], 0.4);
+    blobAt(dx + dr * 0.22, dy - dr * 0.3, dr * 0.5, [42, 59, 69], 0.26);
+    blobAt(dx + dr * 0.1, dy + dr * 0.5, dr * 0.7, [190, 205, 214], 0.35);
   }
   // body tint, deeper where the water is thick
   marks.push({ path: `M-20 -20H${LQ_W + 20}V${f1(dy + dr + 30)}H-20Z`, clip: true, grad: { x0: 0, y0: 0, x1: 0, y1: Math.max(20, dy + dr), stops: [[0, rgba(60, 150, 175, 0.5)], [0.5, rgba(70, 165, 190, 0.26)], [1, rgba(40, 130, 160, 0.3)]] } });
@@ -430,6 +431,7 @@ export function lqScene(s: LqState): LqScene {
   }
   if (hasDrop) {
     marks.push({ path: ellipse(dx - dr * 0.38, dy - dr * 0.44, dr * 0.34, dr * 0.13, -0.62), color: '#ffffff', alpha: 0.92, clip: true });
+    marks.push({ path: ellipse(dx + dr * 0.42, dy + dr * 0.5, dr * 0.16, dr * 0.07, 0.7), color: '#ffffff', alpha: 0.35, clip: true });
     marks.push({ path: circle(dx - dr * 0.1, dy - dr * 0.66, Math.max(1, dr * 0.07)), color: '#ffffff', alpha: 0.75, clip: true });
     marks.push({ path: arc(dx, dy, dr * 0.8, -0.35, 0.55), color: '#ffffff', stroke: Math.max(1.2, dr * 0.1), cap: 'round', alpha: 0.28, clip: true });
   }
