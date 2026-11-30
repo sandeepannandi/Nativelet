@@ -1,0 +1,18 @@
+{
+  "slug": "liquid-refresh",
+  "files": [
+    "LiquidRefresh.tsx",
+    "refreshMath.ts",
+    "Example.tsx",
+    "README.md",
+    "LICENSE"
+  ],
+  "title": "Liquid Pull-to-Refresh",
+  "category": "interaction",
+  "dependencies": [
+    "react",
+    "react-native",
+    "@shopify/react-native-skia",
+    "react-native-gesture-handler"
+  ]
+}
