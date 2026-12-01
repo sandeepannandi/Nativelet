@@ -269,40 +269,40 @@ export function stepBb(s: BbState, dt: number, reduced = false) {
 }
 
 // ---------------------------------------------------------------- film colour
-/** Thin-film interference: reflected colour for film thickness d (nm), n = 1.33. */
-export function filmRGB(d: number): [number, number, number, number] {
-  const wl = [640, 535, 450];
-  const c = wl.map(l => 0.5 * (1 - Math.cos((4 * Math.PI * 1.33 * d) / l)));
-  // thinner than ~40 nm the film goes black (destructive interference)
-  const fade = clamp(d / 70, 0, 1);
-  const r = Math.pow(c[0], 0.85) * fade, g = Math.pow(c[1], 0.85) * fade, b = Math.pow(c[2], 0.85) * fade;
-  const peak = Math.max(r, g, b);
-  const sat = (v: number) => clamp(0.5 * peak + (v - 0.5 * peak) * 1.35, 0, 1);
-  const alpha = clamp(0.06 + 0.52 * peak * fade, 0.04, 0.54);
+/** Thin-film interference: reflected colour for optical film thickness d (nm), n = 1.33. cosT is the cosine of the ray angle inside the film. */
+export function filmRGB(d: number, cosT = 1): [number, number, number, number] {
+  const wl = [615, 540, 465];
+  const c = wl.map(l => 0.5 * (1 - Math.cos((4 * Math.PI * 1.33 * d * cosT) / l)));
+  // thinner than ~50 nm the film goes black (destructive interference)
+  const fade = clamp(d / 55, 0, 1);
+  const r = c[0] * fade, g = c[1] * fade, b = c[2] * fade;
+  const peak = Math.max(r, g, b), lo = Math.min(r, g, b);
+  const sat = (v: number) => clamp(lo + (v - lo) * 1.25, 0, 1);
+  const alpha = clamp(0.1 + 0.9 * peak, 0.05, 1);
   return [Math.round(255 * sat(r)), Math.round(255 * sat(g)), Math.round(255 * sat(b)), alpha];
 }
 const rgba = (c: [number, number, number, number]) => `rgba(${c[0]},${c[1]},${c[2]},${c[3].toFixed(3)})`;
 const f1 = (v: number) => (Math.round(v * 10) / 10).toString();
 
-/** Film thickness in nm at bubble-local (u, v), v = -1 at the top. */
+/** Film thickness in nm at bubble-local (u, v), v = -1 at the top. Gravity drains the film, so it is thin on top and the bands lie in horizontal layers that the flow curls. */
 function thickness(b: Bubble, u: number, v: number, t: number) {
-  const drain = Math.pow(clamp(1 - b.age / b.life, 0, 1), 1.15);
-  const D0 = 150 + 560 * drain;
-  const low = clamp(0.5 + 0.5 * v, 0, 1); // film runs down: thin at the top, thick at the bottom
+  const drain = Math.pow(clamp(1 - b.age / b.life, 0, 1), 1.1);
   const tt = t * b.spin;
-  const sw = 0.5 * Math.sin(2.3 * u + 1.6 * Math.sin(1.9 * v + 0.7 * tt + b.seed) + 0.5 * tt)
-    + 0.35 * Math.sin(3.1 * v - 1.3 * u + 0.9 * tt + b.seed * 2)
-    + 0.18 * Math.sin(5.2 * u + 4.1 * v - 1.4 * tt);
-  // slow vortex: the film is stirred around a drifting centre, so fringes curl instead of sliding
-  const cx = 0.35 * Math.sin(0.23 * tt + b.seed), cy = 0.3 * Math.cos(0.19 * tt + b.seed * 1.7);
-  const rr = Math.hypot(u - cx, v - cy), tw = 1.4 * Math.exp(-rr * rr * 1.6) * Math.sin(0.5 * tt + b.seed);
-  const cs = Math.cos(tw), sn = Math.sin(tw), du = u - cx, dv = v - cy;
+  // slow vortex: the film is stirred around a drifting centre
+  const cx = 0.3 * Math.sin(0.23 * tt + b.seed), cy = 0.25 * Math.cos(0.19 * tt + b.seed * 1.7);
+  const du = u - cx, dv = v - cy, rr = du * du + dv * dv;
+  const tw = 0.9 * Math.exp(-rr * 1.8) * Math.sin(0.45 * tt + b.seed);
+  const cs = Math.cos(tw), sn = Math.sin(tw);
   const uu = cx + du * cs - dv * sn, vv = cy + du * sn + dv * cs;
-  const sw2 = 0.5 * Math.sin(2.3 * uu + 1.6 * Math.sin(1.9 * vv + 0.7 * tt + b.seed) + 0.5 * tt)
-    + 0.35 * Math.sin(3.1 * vv - 1.3 * uu + 0.9 * tt + b.seed * 2)
-    + 0.18 * Math.sin(5.2 * uu + 4.1 * vv - 1.4 * tt) + 0.12 * Math.sin(9 * uu - 7 * vv + 1.1 * tt);
-  const d = D0 * (0.06 + 0.66 * Math.pow(low, 1.25) + 0.24 * (0.6 * sw + 0.7 * sw2) * (0.3 + 0.7 * low));
-  return Math.max(0, d);
+  // marbling: smooth warp of the layers, strongest where the film is thin and mobile
+  const warp = 0.13 * Math.sin(2.0 * uu + 1.4 * Math.sin(1.6 * vv + 0.5 * tt + b.seed) + 0.35 * tt)
+    + 0.07 * Math.sin(3.6 * uu - 2.3 * vv - 0.7 * tt + b.seed * 2)
+    + 0.035 * Math.sin(7.3 * uu + 5.1 * vv + 0.9 * tt);
+  const low = clamp(0.5 + 0.5 * (vv + warp), 0, 1);
+  const Dmax = 40 + 620 * drain;
+  // thickness grows downward, with a few thicker streamers dropping from the equator
+  const streak = 0.05 * Math.sin(9 * uu + 3 * vv + 0.4 * tt + b.seed) * low;
+  return Math.max(0, Dmax * (0.03 + 0.97 * Math.pow(low, 1.35) + streak));
 }
 
 function outline(b: Bubble) {
@@ -337,41 +337,48 @@ export function bbScene(s: BbState): BbScene {
   for (const b of s.bubbles) {
     const ci = clips.length; clips.push(outline(b));
     const R = b.r, t = s.t;
-    // soft shadow-ish tint behind the film so it reads on the dark room
-    marks.push({ circ: [b.x, b.y, R], color: 'rgba(170,215,235,0.05)', clip: ci });
-    // film rows: horizontal strips, each a gradient of interference colours
-    // rows are 2 px tall with integer edges, so neighbours abut exactly: no overlap stripes, no seams
-    const rtop = Math.floor(b.y - R * 1.28), rbot = Math.ceil(b.y + R * 1.28), RH = 2, rows = Math.ceil((rbot - rtop) / RH);
+    // a soap film is almost clear: only a faint tint, so the room shows through
+    marks.push({ circ: [b.x, b.y, R], grad: { radial: true, radius: R, x0: b.x, y0: b.y, x1: 0, y1: 0, stops: [[0, 'rgba(190,225,245,0.015)'], [0.8, 'rgba(190,225,245,0.04)'], [1, 'rgba(190,225,245,0.1)']] }, clip: ci });
+    // film rows: 2 px strips with integer edges, each a gradient of interference colours across the chord.
+    // Colour depends on thickness and on the viewing angle, and the film reflects more toward the rim.
+    const rtop = Math.floor(b.y - R * 1.28), rbot = Math.ceil(b.y + R * 1.28), RH = R < 64 ? 1 : 2, rows = Math.ceil((rbot - rtop) / RH);
     for (let j = 0; j < rows; j++) {
-      const y0 = rtop + j * RH, rh = RH, vm = clamp((y0 + rh / 2 - b.y) / R, -1.2, 1.2);
+      const y0 = rtop + j * RH, vm = clamp((y0 + RH / 2 - b.y) / R, -1.2, 1.2);
+      if (Math.abs(vm) >= 1.25) continue;
+      const chord = Math.sqrt(Math.max(0.0004, 1.5 - vm * vm));
       const stops: [number, string][] = [];
-      for (let k = 0; k <= 8; k++) {
-        const u = -1.25 + (2.5 * k) / 8;
-        const rim = clamp(1 - Math.max(0, u * u + vm * vm - 0.9) * 0.9, 0.2, 1);
-        const c = filmRGB(thickness(b, u, vm, t));
-        stops.push([k / 8, rgba([c[0], c[1], c[2], c[3] * rim])]);
+      const K = 14;
+      for (let k = 0; k <= K; k++) {
+        const u = -chord + (2 * chord * k) / K;
+        const r2 = clamp(u * u + vm * vm, 0, 1.2);
+        const cosV = Math.sqrt(Math.max(0, 1 - r2));
+        const cosT = Math.sqrt(Math.max(0.2, 1 - r2 / 1.77));
+        const c = filmRGB(thickness(b, u, vm, t), cosT);
+        const fres = 0.3 + 0.7 * Math.pow(1 - cosV, 2.4);
+        stops.push([k / K, rgba([c[0], c[1], c[2], clamp(c[3] * 1.0 * fres, 0, 0.9)])]);
       }
-      marks.push({ rect: [b.x - R * 1.28, y0, R * 2.56, rh, 0], grad: { x0: b.x - R * 1.25, y0: 0, x1: b.x + R * 1.25, y1: 0, stops }, clip: ci });
+      marks.push({ rect: [b.x - R * chord, y0, R * chord * 2, RH, 0], grad: { x0: b.x - R * chord, y0: 0, x1: b.x + R * chord, y1: 0, stops }, clip: ci });
     }
-    // fresnel: the film reflects more toward the edge
-    marks.push({ circ: [b.x, b.y, R * 1.02], grad: { radial: true, radius: R * 1.02, x0: b.x - R * 0.08, y0: b.y - R * 0.1, x1: 0, y1: 0, stops: [[0, 'rgba(255,255,255,0)'], [0.62, 'rgba(210,235,250,0.02)'], [0.86, 'rgba(225,242,255,0.14)'], [0.965, 'rgba(255,255,255,0.38)'], [1, 'rgba(255,255,255,0.5)']] }, clip: ci });
-    // dark lower edge (film is thicker and darker where it faces the floor)
-    marks.push({ circ: [b.x, b.y, R], grad: { radial: true, radius: R, x0: b.x + R * 0.1, y0: b.y - R * 0.5, x1: 0, y1: 0, stops: [[0.7, 'rgba(8,24,34,0)'], [1, 'rgba(8,24,34,0.28)']] }, clip: ci });
-    // window panes: a bent soft-box reflection with a cross bar, the way a real room shows in a bubble
-    {
-      const wx = b.x - R * 0.44, wy = b.y - R * 0.5, ww = R * 0.24, wh = R * 0.2, sk = 0.3;
-      const q = (a: number, c: number) => `${f1(wx + a * ww + c * wh * sk)} ${f1(wy + c * wh)}`;
-      const pane = (a0: number, a1: number, c0: number, c1: number) => `M${q(a0, c0)}L${q(a1, c0)}L${q(a1, c1)}L${q(a0, c1)}Z`;
-      const g = { x0: wx - ww, y0: wy - wh, x1: wx + ww, y1: wy + wh, stops: [[0, 'rgba(255,255,255,0.7)'], [1, 'rgba(255,248,235,0.22)']] as [number, string][] };
-      marks.push({ path: pane(-1, -0.09, -1, -0.09), grad: g, clip: ci }, { path: pane(0.09, 1, -1, -0.09), grad: g, clip: ci }, { path: pane(-1, -0.09, 0.09, 1), grad: g, clip: ci }, { path: pane(0.09, 1, 0.09, 1), grad: g, clip: ci });
-    }
-    // rim light along the lower right, from the room behind
-    marks.push({ path: `M${f1(b.x + R * 0.2)} ${f1(b.y + R * 0.95)}Q${f1(b.x + R * 0.7)} ${f1(b.y + R * 0.78)} ${f1(b.x + R * 0.92)} ${f1(b.y + R * 0.3)}`, color: '#bfe4ff', stroke: Math.max(1.2, R * 0.03), cap: 'round', alpha: 0.28, clip: ci });
-    // second, dimmer reflection on the far side
-    marks.push({ path: `M${f1(b.x + R * 0.38)} ${f1(b.y + R * 0.62)}Q${f1(b.x + R * 0.6)} ${f1(b.y + R * 0.46)} ${f1(b.x + R * 0.72)} ${f1(b.y + R * 0.2)}`, color: '#ffe8cc', stroke: Math.max(1.2, R * 0.045), cap: 'round', alpha: 0.4, clip: ci });
+    // bright grazing edge: the film is nearly a mirror at the rim
+    marks.push({ circ: [b.x, b.y, R * 1.02], grad: { radial: true, radius: R * 1.02, x0: b.x, y0: b.y, x1: 0, y1: 0, stops: [[0, 'rgba(255,255,255,0)'], [0.84, 'rgba(225,242,255,0)'], [0.95, 'rgba(225,242,255,0.12)'], [1, 'rgba(255,255,255,0.4)']] }, clip: ci });
+    // window reflection: a curved soft-box lune hugging the upper left rim, bright at its core and fading out at the ends
+    const lune = (a0: number, a1: number, rr: number, depth: number) => {
+      const N = 14; let p = '';
+      for (let i = 0; i <= N; i++) { const an = a0 + ((a1 - a0) * i) / N; p += (i ? 'L' : 'M') + f1(b.x + Math.cos(an) * R * rr) + ' ' + f1(b.y + Math.sin(an) * R * rr); }
+      const am = (a0 + a1) / 2;
+      return p + `Q${f1(b.x + Math.cos(am) * R * (rr - depth * 2))} ${f1(b.y + Math.sin(am) * R * (rr - depth * 2))} ${f1(b.x + Math.cos(a0) * R * rr)} ${f1(b.y + Math.sin(a0) * R * rr)}Z`;
+    };
+    const dg = (ang: number, k0: number, k1: number, stops: [number, string][]) => ({ x0: b.x + Math.cos(ang) * R * k0, y0: b.y + Math.sin(ang) * R * k0, x1: b.x + Math.cos(ang) * R * k1, y1: b.y + Math.sin(ang) * R * k1, stops });
+    const A = -2.35; // up and to the left
+    marks.push({ path: lune(A - 0.55, A + 0.5, 0.9, 0.13), grad: dg(A, 0.95, 0.55, [[0, 'rgba(255,255,255,0.85)'], [1, 'rgba(255,255,255,0.02)']]), clip: ci });
+    marks.push({ path: lune(A - 0.3, A + 0.24, 0.88, 0.055), color: '#ffffff', alpha: 0.55, clip: ci });
+    // the room seen through the far side of the bubble: a dimmer, warmer, flipped copy at the lower right
+    const B = A + Math.PI;
+    marks.push({ path: lune(B - 0.5, B + 0.42, 0.88, 0.09), grad: dg(B, 0.95, 0.6, [[0, 'rgba(255,228,190,0.38)'], [1, 'rgba(255,228,190,0)']]), clip: ci });
+    // crisp pin-point highlight
+    if (b.r > 22) marks.push({ circ: [b.x + Math.cos(A + 0.1) * R * 0.74, b.y + Math.sin(A + 0.1) * R * 0.74, Math.max(1.3, R * 0.03)], color: '#ffffff', alpha: 0.9, clip: ci });
     // thin bright rim
-    marks.push({ path: clips[ci], color: '#ffffff', stroke: 1, alpha: 0.4 });
-    if (b.r > 40) marks.push({ circ: [b.x - R * 0.2, b.y - R * 0.74, Math.max(1.4, R * 0.028)], color: '#ffffff', alpha: 0.75, clip: ci });
+    marks.push({ path: clips[ci], color: '#ffffff', stroke: 0.8, alpha: 0.35 });
   }
 
   for (const g of s.rings) {
