@@ -254,6 +254,7 @@ export function stepBb(s: BbState, dt: number, reduced = false) {
           kick(p, 2, ang, 2.6 * (Math.min(m1, m2) / m) + 0.9); kick(p, 3, ang + 0.4, 1.5); kick(p, 4, ang, 1.1);
           s.bubbles.splice(j, 1); j--;
           s.events.push('merge');
+          s.rings.push({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, r: Math.min(p.r, q.r) * 0.6, t: 0, life: 0.22 });
           if (r > MAX_R * 1.38) { pop(s, p, reduced); i--; break; }
         }
       }
@@ -292,7 +293,15 @@ function thickness(b: Bubble, u: number, v: number, t: number) {
   const sw = 0.5 * Math.sin(2.3 * u + 1.6 * Math.sin(1.9 * v + 0.7 * tt + b.seed) + 0.5 * tt)
     + 0.35 * Math.sin(3.1 * v - 1.3 * u + 0.9 * tt + b.seed * 2)
     + 0.18 * Math.sin(5.2 * u + 4.1 * v - 1.4 * tt);
-  const d = D0 * (0.06 + 0.66 * Math.pow(low, 1.25) + 0.24 * sw * (0.3 + 0.7 * low));
+  // slow vortex: the film is stirred around a drifting centre, so fringes curl instead of sliding
+  const cx = 0.35 * Math.sin(0.23 * tt + b.seed), cy = 0.3 * Math.cos(0.19 * tt + b.seed * 1.7);
+  const rr = Math.hypot(u - cx, v - cy), tw = 1.4 * Math.exp(-rr * rr * 1.6) * Math.sin(0.5 * tt + b.seed);
+  const cs = Math.cos(tw), sn = Math.sin(tw), du = u - cx, dv = v - cy;
+  const uu = cx + du * cs - dv * sn, vv = cy + du * sn + dv * cs;
+  const sw2 = 0.5 * Math.sin(2.3 * uu + 1.6 * Math.sin(1.9 * vv + 0.7 * tt + b.seed) + 0.5 * tt)
+    + 0.35 * Math.sin(3.1 * vv - 1.3 * uu + 0.9 * tt + b.seed * 2)
+    + 0.18 * Math.sin(5.2 * uu + 4.1 * vv - 1.4 * tt) + 0.12 * Math.sin(9 * uu - 7 * vv + 1.1 * tt);
+  const d = D0 * (0.06 + 0.66 * Math.pow(low, 1.25) + 0.24 * (0.6 * sw + 0.7 * sw2) * (0.3 + 0.7 * low));
   return Math.max(0, d);
 }
 
@@ -331,25 +340,33 @@ export function bbScene(s: BbState): BbScene {
     // soft shadow-ish tint behind the film so it reads on the dark room
     marks.push({ circ: [b.x, b.y, R], color: 'rgba(170,215,235,0.05)', clip: ci });
     // film rows: horizontal strips, each a gradient of interference colours
-    const rows = clamp(Math.round(R / 2.1), 8, 46), top = b.y - R * 1.28, hgt = R * 2.56, rh = hgt / rows;
+    // rows are 2 px tall with integer edges, so neighbours abut exactly: no overlap stripes, no seams
+    const rtop = Math.floor(b.y - R * 1.28), rbot = Math.ceil(b.y + R * 1.28), RH = 2, rows = Math.ceil((rbot - rtop) / RH);
     for (let j = 0; j < rows; j++) {
-      const y0 = top + j * rh, vm = clamp((y0 + rh / 2 - b.y) / R, -1.2, 1.2);
+      const y0 = rtop + j * RH, rh = RH, vm = clamp((y0 + rh / 2 - b.y) / R, -1.2, 1.2);
       const stops: [number, string][] = [];
-      for (let k = 0; k <= 6; k++) {
-        const u = -1.25 + (2.5 * k) / 6;
+      for (let k = 0; k <= 8; k++) {
+        const u = -1.25 + (2.5 * k) / 8;
         const rim = clamp(1 - Math.max(0, u * u + vm * vm - 0.9) * 0.9, 0.2, 1);
         const c = filmRGB(thickness(b, u, vm, t));
-        stops.push([k / 6, rgba([c[0], c[1], c[2], c[3] * rim])]);
+        stops.push([k / 8, rgba([c[0], c[1], c[2], c[3] * rim])]);
       }
-      marks.push({ rect: [b.x - R * 1.28, y0 - 0.15, R * 2.56, rh + 0.35, 0], grad: { x0: b.x - R * 1.25, y0: 0, x1: b.x + R * 1.25, y1: 0, stops }, clip: ci });
+      marks.push({ rect: [b.x - R * 1.28, y0, R * 2.56, rh, 0], grad: { x0: b.x - R * 1.25, y0: 0, x1: b.x + R * 1.25, y1: 0, stops }, clip: ci });
     }
     // fresnel: the film reflects more toward the edge
     marks.push({ circ: [b.x, b.y, R * 1.02], grad: { radial: true, radius: R * 1.02, x0: b.x - R * 0.08, y0: b.y - R * 0.1, x1: 0, y1: 0, stops: [[0, 'rgba(255,255,255,0)'], [0.62, 'rgba(210,235,250,0.02)'], [0.86, 'rgba(225,242,255,0.14)'], [0.965, 'rgba(255,255,255,0.38)'], [1, 'rgba(255,255,255,0.5)']] }, clip: ci });
     // dark lower edge (film is thicker and darker where it faces the floor)
     marks.push({ circ: [b.x, b.y, R], grad: { radial: true, radius: R, x0: b.x + R * 0.1, y0: b.y - R * 0.5, x1: 0, y1: 0, stops: [[0.7, 'rgba(8,24,34,0)'], [1, 'rgba(8,24,34,0.28)']] }, clip: ci });
-    // window reflection, upper left, bent with the surface
-    const hx = b.x - R * 0.48, hy = b.y - R * 0.5, hw = R * 0.34, hh = R * 0.24;
-    marks.push({ path: `M${f1(hx - hw)} ${f1(hy + hh * 0.2)}Q${f1(hx - hw * 0.9)} ${f1(hy - hh)} ${f1(hx)} ${f1(hy - hh * 1.1)}Q${f1(hx + hw * 0.9)} ${f1(hy - hh * 0.9)} ${f1(hx + hw)} ${f1(hy - hh * 0.1)}Q${f1(hx + hw * 0.2)} ${f1(hy - hh * 0.2)} ${f1(hx - hw * 0.2)} ${f1(hy + hh * 0.5)}Q${f1(hx - hw * 0.6)} ${f1(hy + hh * 0.8)} ${f1(hx - hw)} ${f1(hy + hh * 0.2)}Z`, grad: { x0: hx - hw, y0: hy - hh, x1: hx + hw, y1: hy + hh, stops: [[0, 'rgba(255,255,255,0.92)'], [1, 'rgba(255,248,235,0.45)']] }, clip: ci });
+    // window panes: a bent soft-box reflection with a cross bar, the way a real room shows in a bubble
+    {
+      const wx = b.x - R * 0.44, wy = b.y - R * 0.5, ww = R * 0.24, wh = R * 0.2, sk = 0.3;
+      const q = (a: number, c: number) => `${f1(wx + a * ww + c * wh * sk)} ${f1(wy + c * wh)}`;
+      const pane = (a0: number, a1: number, c0: number, c1: number) => `M${q(a0, c0)}L${q(a1, c0)}L${q(a1, c1)}L${q(a0, c1)}Z`;
+      const g = { x0: wx - ww, y0: wy - wh, x1: wx + ww, y1: wy + wh, stops: [[0, 'rgba(255,255,255,0.7)'], [1, 'rgba(255,248,235,0.22)']] as [number, string][] };
+      marks.push({ path: pane(-1, -0.09, -1, -0.09), grad: g, clip: ci }, { path: pane(0.09, 1, -1, -0.09), grad: g, clip: ci }, { path: pane(-1, -0.09, 0.09, 1), grad: g, clip: ci }, { path: pane(0.09, 1, 0.09, 1), grad: g, clip: ci });
+    }
+    // rim light along the lower right, from the room behind
+    marks.push({ path: `M${f1(b.x + R * 0.2)} ${f1(b.y + R * 0.95)}Q${f1(b.x + R * 0.7)} ${f1(b.y + R * 0.78)} ${f1(b.x + R * 0.92)} ${f1(b.y + R * 0.3)}`, color: '#bfe4ff', stroke: Math.max(1.2, R * 0.03), cap: 'round', alpha: 0.28, clip: ci });
     // second, dimmer reflection on the far side
     marks.push({ path: `M${f1(b.x + R * 0.38)} ${f1(b.y + R * 0.62)}Q${f1(b.x + R * 0.6)} ${f1(b.y + R * 0.46)} ${f1(b.x + R * 0.72)} ${f1(b.y + R * 0.2)}`, color: '#ffe8cc', stroke: Math.max(1.2, R * 0.045), cap: 'round', alpha: 0.4, clip: ci });
     // thin bright rim
