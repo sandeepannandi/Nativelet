@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from 'react';
 import { useReducedMotion } from 'framer-motion';
-import { LL_H, LL_W, createLl, llMove, llRelease, llScene, llSetOptions, llStir, LAVA_DEFAULTS, LAVA_PRESETS, type LavaOptions, llTouch, stepLl, type LlMark } from '../../packages/ui/src/components/lava-lamp/lavaMath';
+import { LL_H, LL_W, createLl, llMove, llRelease, llScene, llSetHeat, llStir, llTouch, stepLl, type LlMark } from '../../packages/ui/src/components/lava-lamp/lavaMath';
 import styles from './lava-lamp.module.css';
 
 function drawMark(ctx: CanvasRenderingContext2D, m: LlMark, clips: Path2D[]) {
@@ -28,11 +28,9 @@ export function LavaLampPreview() {
   const [unavailable, setUnavailable] = useState(false);
   const [slow, setSlow] = useState(false);
   const [hot, setHot] = useState(false);
-  const [o, setO] = useState<LavaOptions>({ ...LAVA_DEFAULTS });
-  const [showAll, setShowAll] = useState(false);
   const reduced = !!useReducedMotion();
   const latest = useRef({ slow, reduced }); latest.current = { slow, reduced };
-  useEffect(() => { llSetOptions(sim.current, { ...o, heat: hot ? 1 : o.heat }); }, [hot, o]);
+  useEffect(() => { llSetHeat(sim.current, hot ? 1 : 0.6); }, [hot]);
   useEffect(() => {
     const el = canvas.current, ctx = el?.getContext('2d');
     if (!el || !ctx) { setUnavailable(true); return; }
@@ -58,10 +56,6 @@ export function LavaLampPreview() {
     el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
     return () => { alive = false; cancelAnimationFrame(raf); el.removeEventListener('pointerdown', down); el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); };
   }, []);
-  const num = (key: 'heat' | 'maxBlobs' | 'blobSize' | 'speed' | 'viscosity' | 'gravity' | 'waxAmount' | 'convection' | 'glow', label: string, min: number, max: number, step: number) =>
-    <label className={styles.slider} key={key}><span>{label}</span><input type="range" min={min} max={max} step={step} value={o[key]} onChange={e => setO(p => ({ ...p, [key]: Number(e.target.value) }))} /><output>{o[key]}</output></label>;
-  const col = (key: 'waxCool' | 'waxHot' | 'liquidTop' | 'liquidBottom', label: string) =>
-    <label className={styles.swatch} key={key}><span>{label}</span><input type="color" value={o[key]} onChange={e => setO(p => ({ ...p, [key]: e.target.value }))} /></label>;
   if (unavailable) return <p role="status">Canvas preview is unavailable in this browser. The native source is in the Code tab.</p>;
   return <div className={styles.stage}>
     <canvas ref={canvas} className={styles.canvas} role="img" aria-label="Lava lamp. Press near the wax to warm it and drag to pull it along. Press at the base to heat the pool." tabIndex={0}
@@ -70,18 +64,6 @@ export function LavaLampPreview() {
       <button onClick={() => llStir(sim.current)}>Stir</button>
       <button aria-pressed={hot} onClick={() => setHot(v => !v)}>{hot ? 'Heat: high' : 'Heat: normal'}</button>
       <button aria-pressed={slow} onClick={() => setSlow(v => !v)}>{slow ? 'Slow motion on' : 'Slow motion'}</button>
-    </div>
-    <div className={styles.panel}>
-      <div className={styles.presets}>{Object.keys(LAVA_PRESETS).map(n => <button key={n} onClick={() => setO(p => ({ ...p, ...LAVA_PRESETS[n] }))}>{n}</button>)}</div>
-      {num('heat', 'Heat', 0, 1, 0.05)}{num('maxBlobs', 'Blobs', 2, 14, 1)}{num('blobSize', 'Blob size', 0.5, 1.8, 0.1)}{num('speed', 'Speed', 0.25, 3, 0.25)}
-      {num('viscosity', 'Thickness', 0.4, 2.5, 0.1)}{num('waxAmount', 'Wax', 0.5, 1.6, 0.1)}{num('glow', 'Glow', 0, 1.5, 0.05)}
-      <button className={styles.more} aria-expanded={showAll} onClick={() => setShowAll(v => !v)}>{showAll ? 'Fewer controls' : 'More controls'}</button>
-      {showAll ? <>
-        {num('gravity', 'Buoyancy', 0.5, 2, 0.1)}{num('convection', 'Convection', 0, 2, 0.1)}
-        <div className={styles.swatches}>{col('waxCool', 'Cool wax')}{col('waxHot', 'Hot wax')}{col('liquidTop', 'Liquid top')}{col('liquidBottom', 'Liquid base')}</div>
-        <div className={styles.presets}>{(['brass', 'chrome', 'black', 'copper'] as const).map(m => <button key={m} aria-pressed={o.metal === m} onClick={() => setO(p => ({ ...p, metal: m }))}>{m}</button>)}
-          <button aria-pressed={o.specks} onClick={() => setO(p => ({ ...p, specks: !p.specks }))}>Specks</button></div>
-      </> : null}
     </div>
   </div>;
 }
