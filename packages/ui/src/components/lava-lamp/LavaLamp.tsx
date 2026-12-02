@@ -2,9 +2,20 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Pressable, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from 'react-native';
 import { Canvas, ClipOp, FillType, Group, PaintStyle, Picture, Skia, StrokeCap, TileMode, type SkPath, type SkPicture } from '@shopify/react-native-skia';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
-import { LL_H, LL_W, createLl, llMove, llRelease, llScene, llSetHeat, llStir, llTouch, stepLl, takeEvents, type LlMark } from './lavaMath';
+import { LL_H, LL_W, createLl, llMove, llRelease, llScene, llSetOptions, llStir, llTouch, stepLl, takeEvents, type LavaOptions, type LlMark } from './lavaMath';
+
+export type { LavaOptions, Metal } from './lavaMath';
+export { LAVA_DEFAULTS, LAVA_PRESETS } from './lavaMath';
 
 export type LavaLampProps = {
+  /** Full control of the wax and the lamp: heat, blob count and size, speed, thickness, buoyancy, convection, colours, glow, metal finish. Any subset, changeable while it runs. */
+  options?: Partial<LavaOptions>;
+  /** Width of the lamp in points. It keeps its proportions. Default: fills the available width, up to 320. */
+  size?: number;
+  /** Freeze the simulation. */
+  paused?: boolean;
+  /** Show the Stir, Heat and Slow motion buttons. Default true. */
+  showControls?: boolean;
   /** Called when two blobs of wax join. */
   onMerge?: () => void;
   /** Called when a blob pinches in two. */
@@ -41,19 +52,21 @@ function drawMark(c: Rec, m: LlMark, clips: (SkPath | null)[]) {
   c.restore();
 }
 
-export function LavaLamp({ onMerge, onSplit, reducedMotion, slowMotion = false, style }: LavaLampProps) {
+export function LavaLamp({ onMerge, onSplit, reducedMotion, slowMotion = false, style, options, size, paused = false, showControls = true }: LavaLampProps) {
   const windowWidth = useWindowDimensions().width;
   const [available, setAvailable] = useState(windowWidth - 32);
-  const scale = Math.max(0.1, Math.min(1, available / LL_W));
-  const sim = useRef(createLl());
+  const scale = Math.max(0.1, size ? Math.min(3, size / LL_W) : Math.min(1, available / LL_W));
+  const sim = useRef(createLl(7, options));
   const [picture, setPicture] = useState<SkPicture | null>(null);
   const [systemReduce, setSystemReduce] = useState(false);
   const [slow, setSlow] = useState(false);
   const [hot, setHot] = useState(false);
-  const latest = useRef({ reduce: reducedMotion ?? systemReduce, slow: slowMotion || slow, onMerge, onSplit });
-  latest.current = { reduce: reducedMotion ?? systemReduce, slow: slowMotion || slow, onMerge, onSplit };
+  const latest = useRef({ reduce: reducedMotion ?? systemReduce, slow: slowMotion || slow, paused, onMerge, onSplit });
+  latest.current = { reduce: reducedMotion ?? systemReduce, slow: slowMotion || slow, paused, onMerge, onSplit };
 
-  useEffect(() => { llSetHeat(sim.current, hot ? 1 : 0.6); }, [hot]);
+  const optionsKey = JSON.stringify(options ?? {});
+  useEffect(() => { llSetOptions(sim.current, options ?? {}); }, [optionsKey]);
+  useEffect(() => { llSetOptions(sim.current, { heat: hot ? 1 : (options?.heat ?? 0.6) }); }, [hot, optionsKey]);
 
   useEffect(() => {
     let mounted = true;
@@ -69,7 +82,7 @@ export function LavaLamp({ onMerge, onSplit, reducedMotion, slowMotion = false, 
       raf = requestAnimationFrame(frame);
       const s = sim.current;
       const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60; last = now;
-      stepLl(s, dt * (latest.current.slow ? 0.25 : 1), latest.current.reduce);
+      if (!latest.current.paused) stepLl(s, dt * (latest.current.slow ? 0.25 : 1), latest.current.reduce);
       for (const e of takeEvents(s)) { if (e === 'merge') latest.current.onMerge?.(); else if (e === 'split') latest.current.onSplit?.(); }
       const scene = llScene(s);
       const clips = scene.clips.map(makePath);
@@ -96,11 +109,11 @@ export function LavaLamp({ onMerge, onSplit, reducedMotion, slowMotion = false, 
         <Canvas style={{ width: LL_W * scale, height: LL_H * scale }}><Group transform={[{ scale }]}>{picture ? <Picture picture={picture} /> : null}</Group></Canvas>
       </View>
     </GestureDetector>
-    <View style={styles.controls}>
+    {showControls ? <View style={styles.controls}>
       <Pressable accessibilityRole="button" onPress={() => llStir(sim.current)} style={styles.button}><Text style={styles.label}>Stir</Text></Pressable>
       <Pressable accessibilityRole="button" accessibilityState={{ selected: hot }} onPress={() => setHot(v => !v)} style={[styles.button, hot && styles.active]}><Text style={styles.label}>{hot ? 'Heat: high' : 'Heat: normal'}</Text></Pressable>
       <Pressable accessibilityRole="button" disabled={slowMotion} accessibilityState={{ selected: slowMotion || slow, disabled: slowMotion }} onPress={() => setSlow(v => !v)} style={[styles.button, (slowMotion || slow) && styles.active]}><Text style={styles.label}>Slow motion</Text></Pressable>
-    </View>
+    </View> : null}
   </GestureHandlerRootView>;
 }
 
