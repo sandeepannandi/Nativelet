@@ -6,7 +6,7 @@ export const LL_H = 560;
 export const CX = LL_W / 2;
 export const TOP = 86;
 export const FLOOR = 470;
-export const MAX_BLOBS = 9;
+export const MAX_BLOBS = 14;
 const STEP = 1 / 120;
 const CELL = 5;
 const NX = Math.ceil(LL_W / CELL) + 1;
@@ -15,11 +15,60 @@ const SUPPORT = 2.0; // kernel reach in blob radii
 const THR = 0.42; // field value where an isolated blob has exactly its radius: (1 - 1/4)^3
 const TAU = Math.PI * 2;
 const G = 92; // px/s^2 per unit of buoyancy
-const MIN_EMIT = 3200;
+const BASE_POOL = 9800;
+
+export type Metal = 'brass' | 'chrome' | 'black' | 'copper';
+/** Everything the lamp lets you tune. All fields are optional and can change while it runs. */
+export type LavaOptions = {
+  /** Heater power, 0 to 1. More heat sheds blobs sooner and lifts them faster. */
+  heat: number;
+  /** Most blobs in the glass at once, 2 to 14. */
+  maxBlobs: number;
+  /** Size of new blobs, 0.5 to 1.8 times normal. */
+  blobSize: number;
+  /** Simulation speed, 0.25 to 3 times real time. */
+  speed: number;
+  /** How thick the wax and liquid are, 0.4 to 2.5. Thick wax moves and stretches slowly. */
+  viscosity: number;
+  /** Buoyancy, 0.5 to 2. How hard hot wax rises and cold wax sinks. */
+  gravity: number;
+  /** Total wax in the lamp, 0.5 to 1.6 times normal. */
+  waxAmount: number;
+  /** Flow of the liquid, 0 to 2. Hot liquid rises in the middle and falls along the glass. */
+  convection: number;
+  /** Colour of cool wax and hot wax, as hex. */
+  waxCool: string; waxHot: string;
+  /** Colour of the liquid at the top and at the bottom, as hex. */
+  liquidTop: string; liquidBottom: string;
+  /** Brightness of the glow around the wax and in the room, 0 to 1.5. */
+  glow: number;
+  /** Finish of the cap and base. */
+  metal: Metal;
+  /** Tiny specks drifting in the liquid. */
+  specks: boolean;
+};
+export const LAVA_DEFAULTS: LavaOptions = {
+  heat: 0.6, maxBlobs: 9, blobSize: 1, speed: 1, viscosity: 1, gravity: 1, waxAmount: 1, convection: 1,
+  waxCool: '#e0306e', waxHot: '#ff8d3d', liquidTop: '#251653', liquidBottom: '#7b2d63', glow: 1, metal: 'brass', specks: true,
+};
+export const LAVA_PRESETS: Record<string, Partial<LavaOptions>> = {
+  classic: {},
+  ocean: { waxCool: '#1fb6d6', waxHot: '#7df0c4', liquidTop: '#0a2a5c', liquidBottom: '#14606f', metal: 'chrome' },
+  toxic: { waxCool: '#5fd02a', waxHot: '#e9ff4d', liquidTop: '#10361a', liquidBottom: '#2b5a1c', metal: 'black' },
+  sunset: { waxCool: '#ff5a36', waxHot: '#ffd23f', liquidTop: '#3b0f4a', liquidBottom: '#a1304a', metal: 'copper' },
+};
+const clampOpt = (o: Partial<LavaOptions>): Partial<LavaOptions> => {
+  const r: Partial<LavaOptions> = { ...o };
+  const lim = (k: 'heat' | 'maxBlobs' | 'blobSize' | 'speed' | 'viscosity' | 'gravity' | 'waxAmount' | 'convection' | 'glow', a: number, b: number) => { const v = r[k]; if (v === undefined) return; r[k] = typeof v === 'number' && Number.isFinite(v) ? clamp(v, a, b) : LAVA_DEFAULTS[k]; };
+  lim('heat', 0, 1); lim('maxBlobs', 2, MAX_BLOBS); lim('blobSize', 0.5, 1.8); lim('speed', 0.25, 3); lim('viscosity', 0.4, 2.5);
+  lim('gravity', 0.5, 2); lim('waxAmount', 0.5, 1.6); lim('convection', 0, 2); lim('glow', 0, 1.5);
+  if (typeof r.maxBlobs === 'number') r.maxBlobs = Math.round(r.maxBlobs);
+  return r;
+};
 
 export type Blob = { id: number; x: number; y: number; vx: number; vy: number; r: number; T: number; st: number; vst: number; ph: number; grp: number; lock: number; kick: number };
 export type Lamp = {
-  t: number; acc: number; rng: number; nextId: number;
+  t: number; acc: number; rng: number; nextId: number; o: LavaOptions; specks: { x: number; y: number; z: number; ph: number }[];
   blobs: Blob[]; pool: number; poolT: number; heat: number; events: string[];
   touch: { x: number; y: number } | null; emitIn: number;
 };
@@ -50,8 +99,10 @@ function newBlob(s: Lamp, x: number, y: number, r: number, T: number): Blob {
   return { id: s.nextId++, x, y, vx: 0, vy: 0, r, T, st: 0, vst: 0, ph: rand(s) * TAU, grp: 0, lock: 0, kick: 0 };
 }
 
-export function createLl(seed = 7): Lamp {
-  const s: Lamp = { t: 0, acc: 0, rng: seed, nextId: 1, blobs: [], pool: 9800, poolT: 0.55, heat: 0.6, events: [], touch: null, emitIn: 0 };
+export function createLl(seed = 7, options: Partial<LavaOptions> = {}): Lamp {
+  const o: LavaOptions = { ...LAVA_DEFAULTS, ...clampOpt(options) };
+  const s: Lamp = { t: 0, acc: 0, rng: seed, nextId: 1, o, specks: [], blobs: [], pool: BASE_POOL * o.waxAmount, poolT: 0.55, heat: o.heat, events: [], touch: null, emitIn: 0 };
+  for (let i = 0; i < 22; i++) { const y = TOP + 12 + rand(s) * (FLOOR - TOP - 30); s.specks.push({ x: (rand(s) * 2 - 1) * 0.85, y, z: 0.4 + rand(s) * 0.6, ph: rand(s) * TAU }); }
   const a = newBlob(s, CX - 18, 300, 27, 0.78); a.vy = -6;
   const b = newBlob(s, CX + 30, 212, 19, 0.6); b.vy = -3;
   const c = newBlob(s, CX - 40, 152, 15, 0.4); c.vy = 5;
@@ -59,13 +110,23 @@ export function createLl(seed = 7): Lamp {
   return s;
 }
 
-export function llSetHeat(s: Lamp, v: number) { s.heat = clamp(v, 0, 1); }
+export function llSetHeat(s: Lamp, v: number) { llSetOptions(s, { heat: v }); }
+/** Change any option while the lamp runs. Out-of-range values are clamped. */
+export function llSetOptions(s: Lamp, patch: Partial<LavaOptions>) {
+  const p = clampOpt(patch);
+  if (typeof p.waxAmount === 'number' && p.waxAmount !== s.o.waxAmount) s.pool = Math.max(1500, s.pool + BASE_POOL * (p.waxAmount - s.o.waxAmount));
+  s.o = { ...s.o, ...p } as LavaOptions;
+  s.heat = s.o.heat;
+}
+const minEmit = (s: Lamp) => 3200 * s.o.waxAmount;
 export function takeEvents(s: Lamp) { const e = s.events; s.events = []; return e; }
 export function poolTop(s: Lamp) { return FLOOR - s.pool / (2 * halfWidth(FLOOR - 20)) - 3; }
 
 function emit(s: Lamp) {
-  if (s.blobs.length >= MAX_BLOBS || s.pool < MIN_EMIT + 2600) return false;
-  const a = clamp(s.pool * (0.17 + 0.16 * rand(s)), 1100, 3300);
+  if (s.blobs.length >= s.o.maxBlobs) return false;
+  const bs2 = s.o.blobSize * s.o.blobSize;
+  const a = clamp(s.pool * (0.17 + 0.16 * rand(s)) * bs2, 1100 * bs2, 3300 * bs2);
+  if (s.pool - a < 2200) return false;
   const r = radiusOf(a);
   const hw = halfWidth(FLOOR - 30) - r - 14;
   const x = CX + (rand(s) * 2 - 1) * hw * 0.8;
@@ -102,6 +163,13 @@ function splitBlob(s: Lamp, i: number) {
 function step(s: Lamp, dt: number) {
   s.t += dt;
   const heat = s.heat, bl = s.blobs;
+  for (const sp of s.specks) { // specks ride the same flow as the blobs
+    const xn = sp.x, u = clamp((sp.y - TOP) / (FLOOR - TOP), 0, 1);
+    sp.y += (-5 * s.o.convection * (0.4 + heat) * (1 - 2 * Math.abs(xn)) * (1 - u * 0.5) * 0.6 + Math.sin(s.t * 0.7 + sp.ph) * 1.5) * dt;
+    sp.x += Math.sin(s.t * 0.4 + sp.ph * 3) * 0.004 * dt * 60 * 0.1;
+    if (sp.y < TOP + 8) { sp.y = FLOOR - 14; } else if (sp.y > FLOOR - 6) sp.y = TOP + 14;
+    sp.x = clamp(sp.x, -0.88, 0.88);
+  }
   // pool warms on the heater and sheds a blob when it is hot enough
   s.poolT = clamp(s.poolT + dt * (0.02 + 0.075 * heat), 0, 1.2);
   if (s.touch && s.touch.y > poolTop(s) - 30 && s.touch.y < FLOOR + 20) s.poolT += dt * 0.35;
@@ -127,10 +195,17 @@ function step(s: Lamp, dt: number) {
     }
     b.T = clamp(b.T, 0, 1);
     const buoy = b.T - 0.46;
-    const drag = 0.9 + 14 / b.r;
-    b.vy += (-(buoy < 0 ? buoy * 1.7 : buoy) * G - drag * b.vy) * dt;
-    const sway = Math.sin(s.t * 0.31 + b.ph) * 9 + Math.sin(s.t * 0.83 + b.ph * 2) * 4;
+    // hot wax is runnier; thick wax and liquid slow everything down
+    const drag = (0.9 + 14 / b.r) * s.o.viscosity * (1.35 - 0.5 * b.T);
+    // the liquid itself circulates: it rises over the heater and falls along the cold glass
+    const xn = clamp((b.x - CX) / halfWidth(b.y), -1, 1);
+    const flow = s.o.convection * (0.4 + heat) * (-3 * (1 - 2 * Math.abs(xn))) * (0.5 + 0.5 * (1 - u));
+    b.vy += (-(buoy < 0 ? buoy * 1.7 : buoy) * G * s.o.gravity - drag * (b.vy - flow)) * dt;
+    const sway = Math.sin(s.t * 0.31 + b.ph) * 9 + Math.sin(s.t * 0.83 + b.ph * 2) * 4 - xn * s.o.convection * 5 * (1 - u);
     b.vx += (sway - drag * 1.3 * b.vx) * dt;
+    // wax that touches the glass drags and loses heat to it
+    const wallGap = (halfWidth(b.y) - Math.abs(b.x - CX)) - b.r * 0.96 - 3;
+    if (wallGap < 3) { b.vy *= 1 - 0.8 * dt; b.T -= 0.03 * dt; }
     b.x += b.vx * dt; b.y += b.vy * dt;
     // stretch follows speed, spring-damped so it wobbles
     const target = clamp(Math.abs(b.vy) / 70, 0, 0.3);
@@ -151,7 +226,7 @@ function step(s: Lamp, dt: number) {
       const locked = a.grp && a.grp === b.grp && s.t < a.lock;
       const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, R = a.r + b.r;
       if (!locked && d < R * 0.58) {
-        if (Math.hypot(a.r, b.r) < 41) { mergePair(s, i, j); i = bl.length; break; }
+        if (Math.hypot(a.r, b.r) < 41 * Math.max(1, s.o.blobSize)) { mergePair(s, i, j); i = bl.length; break; }
         const push = (R * 0.58 - d) * 6 * dt; a.x -= (dx / d) * push; a.y -= (dy / d) * push; b.x += (dx / d) * push; b.y += (dy / d) * push;
       }
       if (!locked && d < R * 1.5) {
@@ -166,8 +241,8 @@ function step(s: Lamp, dt: number) {
   for (let i = 0; i < bl.length; i++) {
     const b = bl[i];
     const u = (b.y - TOP) / (FLOOR - TOP);
-    const big = b.r > 33, mid = b.r > 23 && b.vy < -3 && u < 0.68 && u > 0.2 && b.T < 0.7;
-    if ((big || mid) && bl.length < MAX_BLOBS && s.t > b.lock && rand(s) < dt * (big ? 1.2 : 0.3)) { splitBlob(s, i); break; }
+    const bsz = s.o.blobSize, big = b.r > 33 * bsz, mid = (b.r > 23 * bsz) && b.vy < -3 && u < 0.68 && u > 0.2 && b.T < 0.7;
+    if ((big || mid) && bl.length < s.o.maxBlobs && s.t > b.lock && rand(s) < dt * (big ? 1.2 : 0.3)) { splitBlob(s, i); break; }
   }
   // cooled blobs that reach the pool sink into it
   const pt = poolTop(s);
@@ -176,11 +251,11 @@ function step(s: Lamp, dt: number) {
     if (b.y + b.r * 0.55 >= pt && b.T < 0.62 && b.vy >= -1.5) { s.pool += area(b.r); bl.splice(i, 1); s.poolT = Math.max(0, s.poolT - 0.15); s.events.push('settle'); }
     else if (b.y + b.r > FLOOR - 4) { b.y = FLOOR - 4 - b.r; if (b.vy > 0) b.vy *= -0.1; }
   }
-  if (!bl.length && s.pool > MIN_EMIT) { s.poolT = Math.max(s.poolT, 1); s.emitIn = Math.min(s.emitIn, 0); }
+  if (!bl.length && s.pool > minEmit(s)) { s.poolT = Math.max(s.poolT, 1); s.emitIn = Math.min(s.emitIn, 0); }
 }
 
 export function stepLl(s: Lamp, dt: number, reduce = false) {
-  s.acc += reduce ? dt * 0.4 : dt;
+  s.acc += (reduce ? dt * 0.4 : dt) * s.o.speed;
   let n = 0;
   while (s.acc >= STEP && n < 20) { step(s, STEP); s.acc -= STEP; n++; }
   if (n === 20) s.acc = 0;
@@ -326,56 +401,105 @@ function glassPath(inset = 0) {
 const lin = (x0: number, y0: number, x1: number, y1: number, stops: [number, string][]): LlGrad => ({ x0, y0, x1, y1, stops });
 const rad = (x: number, y: number, radius: number, stops: [number, string][]): LlGrad => ({ radial: true, radius, x0: x, y0: y, x1: 0, y1: 0, stops });
 
+type RGB = [number, number, number];
+function parseColor(c: string, fallback: string): RGB {
+  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec((c || '').trim());
+  const hex = (m ? m[1] : fallback.replace('#', ''));
+  const h = hex.length === 3 ? hex.split('').map(x => x + x).join('') : hex;
+  return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+}
+const mixc = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const rgba = (c: RGB, a: number) => `rgba(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])},${f2(clamp(a, 0, 1))})`;
+const rgb = (c: RGB) => `rgb(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])})`;
+const WHITE: RGB = [255, 255, 255], BLACK: RGB = [0, 0, 0];
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-const waxAt = (T: number) => { // warm wax: deeper pink when cool, orange-gold when hot
-  const r = Math.round(lerp(236, 255, T)), g = Math.round(lerp(58, 168, T)), b = Math.round(lerp(104, 64, T));
-  return `rgb(${r},${g},${b})`;
+
+const METALS: Record<Metal, string[]> = {
+  brass: ['#3b2d2b', '#d3bd9f', '#85705f', '#e0cdb0', '#32261f'],
+  chrome: ['#2a2e36', '#e8edf5', '#7c8594', '#f2f5fa', '#232830'],
+  black: ['#0c0c0f', '#3d3f48', '#17181c', '#4a4c56', '#08080a'],
+  copper: ['#3a1e17', '#e0956b', '#8c4a31', '#efae82', '#2e150f'],
 };
 
 export function llScene(s: Lamp): LlScene {
+  const o = s.o;
   const marks: LlMark[] = [];
   const clips: string[] = [glassPath(1.5)];
   const fb = fieldBlobs(s);
   const field = buildField(fb);
   const main = contourPath(field, THR);
   const g1 = contourPath(field, 0.17), g2 = contourPath(field, 0.07);
-  const glow = 0.6 + 0.4 * s.heat;
+  const glow = (0.35 + 0.65 * s.heat) * o.glow;
+  const cool = parseColor(o.waxCool, LAVA_DEFAULTS.waxCool), hot = parseColor(o.waxHot, LAVA_DEFAULTS.waxHot);
+  const lq0 = parseColor(o.liquidTop, LAVA_DEFAULTS.liquidTop), lq1 = parseColor(o.liquidBottom, LAVA_DEFAULTS.liquidBottom);
+  const lqMid = mixc(lq0, lq1, 0.5);
+  const lamp = mixc(hot, [255, 150, 90], 0.35); // colour of the light the heater throws
   // room and the light the lamp throws on it
   marks.push({ rect: [0, 0, LL_W, LL_H, 0], grad: lin(0, 0, 0, LL_H, [[0, '#0b0813'], [1, '#1b0f1c']]) });
-  marks.push({ circ: [CX, 330, 290], grad: rad(CX, 330, 290, [[0, `rgba(255,120,70,${f2(0.2 * glow)})`], [0.55, `rgba(190,60,90,${f2(0.09 * glow)})`], [1, 'rgba(120,30,90,0)']]) });
-  // glass interior: violet liquid lit from below
-  marks.push({ path: clips[0], grad: lin(0, TOP, 0, FLOOR + 16, [[0, '#251653'], [0.55, '#3a2070'], [1, '#7b2d63']]), clip: [0] });
-  marks.push({ circ: [CX, FLOOR + 6, 170], grad: rad(CX, FLOOR + 6, 170, [[0, `rgba(255,170,90,${f2(0.55 * glow)})`], [0.45, `rgba(255,100,70,${f2(0.2 * glow)})`], [1, 'rgba(255,90,60,0)']]), clip: [0] });
-  // soft halos around the wax
-  if (g2) marks.push({ path: g2, color: 'rgb(255,110,100)', alpha: 0.1 * glow, clip: [0], evenodd: true });
-  if (g1) marks.push({ path: g1, color: 'rgb(255,130,100)', alpha: 0.17 * glow, clip: [0], evenodd: true });
+  marks.push({ circ: [CX, 330, 300], grad: rad(CX, 330, 300, [[0, rgba(lamp, 0.2 * glow)], [0.5, rgba(mixc(cool, lq1, 0.5), 0.09 * glow)], [1, rgba(lq0, 0)]]) });
+  // liquid: lit from below, darker and cooler toward the top
+  marks.push({ path: clips[0], grad: lin(0, TOP, 0, FLOOR + 16, [[0, rgb(lq0)], [0.55, rgb(lqMid)], [1, rgb(lq1)]]), clip: [0] });
+  // a cone of light climbs from the heater through the liquid
+  marks.push({ path: `M${CX - 70} ${FLOOR}L${CX - 20} ${TOP + 20}L${CX + 20} ${TOP + 20}L${CX + 70} ${FLOOR}Z`, grad: lin(0, FLOOR, 0, TOP + 20, [[0, rgba(lamp, 0.2 * glow)], [1, rgba(lamp, 0)]]), clip: [0] });
+  marks.push({ circ: [CX, FLOOR + 6, 175], grad: rad(CX, FLOOR + 6, 175, [[0, rgba(mixc(hot, WHITE, 0.25), 0.6 * glow)], [0.45, rgba(hot, 0.22 * glow)], [1, rgba(hot, 0)]]), clip: [0] });
+  // specks in the liquid catch the light, more near the heater and near the wax
+  if (o.specks) {
+    for (const sp of s.specks) {
+      const x = CX + sp.x * halfWidth(sp.y) * 0.92, u = clamp((sp.y - TOP) / (FLOOR - TOP), 0, 1);
+      let near = 0; for (const b of fb) { const d = Math.hypot(b.x - x, b.y - sp.y); if (d < b.r * 2.4) near = Math.max(near, 1 - d / (b.r * 2.4)); }
+      const tw = 0.6 + 0.4 * Math.sin(s.t * 1.7 + sp.ph * 5);
+      marks.push({ circ: [x, sp.y, 0.7 + sp.z * 0.8], color: rgb(mixc(WHITE, lamp, 0.4)), alpha: clamp((0.06 + 0.3 * u * u + 0.35 * near) * tw * glow, 0, 0.7), clip: [0] });
+    }
+  }
+  // soft halos around the wax: warm light scattered in the liquid
+  if (g2) marks.push({ path: g2, color: rgb(mixc(cool, lamp, 0.5)), alpha: 0.11 * glow, clip: [0], evenodd: true });
+  if (g1) marks.push({ path: g1, color: rgb(mixc(cool, lamp, 0.35)), alpha: 0.18 * glow, clip: [0], evenodd: true });
   if (main) {
     const ci = clips.push(main) - 1;
-    marks.push({ path: main, grad: lin(0, TOP, 0, FLOOR, [[0, '#d92d6c'], [0.5, '#ee4a63'], [1, '#ff8d3d']]), clip: [0], evenodd: true });
-    // inner light: each lump glows where the heater light reaches it
-    marks.push({ circ: [CX, FLOOR + 10, 150], grad: rad(CX, FLOOR + 10, 150, [[0, `rgba(255,226,140,${f2(0.55 + 0.3 * s.poolT)})`], [0.6, 'rgba(255,160,80,0.25)'], [1, 'rgba(255,120,80,0)']]), clip: [0, ci] });
+    // base colour: cool wax above, hot wax where the heater reaches it
+    marks.push({ path: main, grad: lin(0, TOP, 0, FLOOR, [[0, rgb(cool)], [0.5, rgb(mixc(cool, hot, 0.4))], [1, rgb(hot)]]), clip: [0], evenodd: true });
+    // the pool and every lump are lit from below; warm wax is paler and more translucent at the core
+    marks.push({ circ: [CX, FLOOR + 10, 150], grad: rad(CX, FLOOR + 10, 150, [[0, rgba(mixc(hot, WHITE, 0.5), 0.55 + 0.3 * s.poolT)], [0.6, rgba(mixc(hot, WHITE, 0.15), 0.25)], [1, rgba(hot, 0)]]), clip: [0, ci] });
     for (let bi = 0; bi < s.blobs.length; bi++) {
       const b = fb[bi];
-      const R = b.r * 1.15;
-      marks.push({ circ: [b.x, b.y + b.r * 0.3, R], grad: rad(b.x, b.y + b.r * 0.3, R, [[0, `rgba(255,232,150,${f2(0.2 + 0.6 * b.T)})`], [0.55, `rgba(255,170,90,${f2(0.12 + 0.3 * b.T)})`], [1, 'rgba(255,120,80,0)']]), clip: [0, ci] });
-      marks.push({ circ: [b.x - b.r * 0.22, b.y - b.r * 0.34, b.r * 0.55], grad: rad(b.x - b.r * 0.22, b.y - b.r * 0.34, b.r * 0.55, [[0, 'rgba(255,255,255,0.22)'], [1, 'rgba(255,255,255,0)']]), clip: [0, ci] });
+      const R = b.r * 1.15, tc = mixc(cool, hot, b.T);
+      // body tint by temperature
+      marks.push({ circ: [b.x, b.y, R], grad: rad(b.x, b.y, R, [[0, rgba(tc, 0.55)], [0.8, rgba(tc, 0.35)], [1, rgba(tc, 0)]]), clip: [0, ci] });
+      // light from the heater coming up through the wax: bright underside, deeper colour on top
+      marks.push({ circ: [b.x, b.y + b.r * 0.42, R], grad: rad(b.x, b.y + b.r * 0.42, R, [[0, rgba(mixc(hot, WHITE, 0.55), 0.18 + 0.55 * b.T)], [0.5, rgba(mixc(hot, WHITE, 0.2), 0.1 + 0.3 * b.T)], [1, rgba(hot, 0)]]), clip: [0, ci] });
+      // thickness shading: thin edges let more light through, the dense centre-top stays deep
+      marks.push({ circ: [b.x, b.y - b.r * 0.2, b.r * 1.05], grad: rad(b.x, b.y - b.r * 0.2, b.r * 1.05, [[0, rgba(mixc(cool, BLACK, 0.55), 0.22)], [0.7, rgba(mixc(cool, BLACK, 0.55), 0.06)], [1, rgba(cool, 0)]]), clip: [0, ci] });
+      // glass-lit sheen on the upper-left shoulder
+      marks.push({ circ: [b.x - b.r * 0.3, b.y - b.r * 0.42, b.r * 0.5], grad: rad(b.x - b.r * 0.3, b.y - b.r * 0.42, b.r * 0.5, [[0, 'rgba(255,255,255,0.3)'], [1, 'rgba(255,255,255,0)']]), clip: [0, ci] });
     }
-    marks.push({ path: main, color: 'rgb(255,214,170)', alpha: 0.4, stroke: 1.4, clip: [0], evenodd: true });
-    marks.push({ path: main, color: 'rgb(120,10,60)', alpha: 0.22, stroke: 5, clip: [0, ci], evenodd: true });
+    // rim: bright thin edge where light leaves the wax, dark band just inside
+    marks.push({ path: main, color: rgb(mixc(hot, WHITE, 0.55)), alpha: 0.42, stroke: 1.4, clip: [0], evenodd: true });
+    marks.push({ path: main, color: rgb(mixc(cool, BLACK, 0.6)), alpha: 0.26, stroke: 5, clip: [0, ci], evenodd: true });
   }
-  // glass: edge shading and reflections
-  marks.push({ path: clips[0], grad: lin(CX - 112, 0, CX + 112, 0, [[0, 'rgba(0,0,0,0.5)'], [0.2, 'rgba(0,0,0,0.05)'], [0.5, 'rgba(0,0,0,0)'], [0.82, 'rgba(0,0,0,0.08)'], [1, 'rgba(0,0,0,0.55)']]), clip: [0] });
-  marks.push({ path: `M${CX - halfWidth(TOP + 20) + 12} ${TOP + 22}L${CX - halfWidth(FLOOR - 40) + 18} ${FLOOR - 50}`, color: 'rgb(255,255,255)', alpha: 0.2, stroke: 7, cap: 'round', clip: [0] });
-  marks.push({ path: `M${CX - halfWidth(TOP + 20) + 24} ${TOP + 30}L${CX - halfWidth(FLOOR - 40) + 30} ${FLOOR - 120}`, color: 'rgb(255,255,255)', alpha: 0.1, stroke: 3, cap: 'round', clip: [0] });
-  marks.push({ path: `M${CX + halfWidth(TOP + 20) - 10} ${TOP + 50}L${CX + halfWidth(FLOOR - 40) - 14} ${FLOOR - 70}`, color: 'rgb(255,200,170)', alpha: 0.14, stroke: 3, cap: 'round', clip: [0] });
-  marks.push({ path: glassPath(0), color: 'rgb(255,255,255)', alpha: 0.22, stroke: 1.2 });
-  // metal cap and base
+  // glass: heavy edge shading like a thick curved wall, then reflections
+  marks.push({ path: clips[0], grad: lin(CX - 112, 0, CX + 112, 0, [[0, 'rgba(0,0,0,0.62)'], [0.1, 'rgba(0,0,0,0.22)'], [0.24, 'rgba(0,0,0,0.02)'], [0.5, 'rgba(0,0,0,0)'], [0.78, 'rgba(0,0,0,0.04)'], [0.9, 'rgba(0,0,0,0.26)'], [1, 'rgba(0,0,0,0.66)']]), clip: [0] });
+  const gl = (y: number) => CX - halfWidth(y), gr = (y: number) => CX + halfWidth(y);
+  marks.push({ path: `M${gl(TOP + 20) + 12} ${TOP + 22}L${gl(FLOOR - 40) + 18} ${FLOOR - 50}`, color: 'rgb(255,255,255)', alpha: 0.22, stroke: 7, cap: 'round', clip: [0] });
+  marks.push({ path: `M${gl(TOP + 20) + 24} ${TOP + 30}L${gl(FLOOR - 40) + 30} ${FLOOR - 120}`, color: 'rgb(255,255,255)', alpha: 0.1, stroke: 3, cap: 'round', clip: [0] });
+  marks.push({ path: `M${gr(TOP + 20) - 10} ${TOP + 50}L${gr(FLOOR - 40) - 14} ${FLOOR - 70}`, color: rgb(mixc(lamp, WHITE, 0.4)), alpha: 0.16, stroke: 3, cap: 'round', clip: [0] });
+  // the lit wax glows through the glass onto the wall nearest to it
+  for (const b of fb) {
+    const dl = b.x - gl(b.y), dr = gr(b.y) - b.x;
+    const side = dl < dr ? -1 : 1, d = Math.min(dl, dr);
+    if (d < b.r * 1.8 + 16) marks.push({ circ: [side < 0 ? gl(b.y) : gr(b.y), b.y, b.r * 1.2], grad: rad(side < 0 ? gl(b.y) : gr(b.y), b.y, b.r * 1.2, [[0, rgba(mixc(cool, hot, 0.6), 0.22 * glow)], [1, rgba(cool, 0)]]), clip: [0] });
+  }
+  marks.push({ path: glassPath(0), color: 'rgb(255,255,255)', alpha: 0.24, stroke: 1.2 });
+  marks.push({ path: glassPath(3), color: 'rgb(255,255,255)', alpha: 0.07, stroke: 1 });
+  // metal cap and base, with the lamp light spilling onto them
+  const m = METALS[o.metal] ?? METALS.brass;
   const hT = halfWidth(TOP);
-  marks.push({ path: `M${CX - hT - 4} ${TOP + 4}L${CX - hT + 8} ${TOP - 30}Q${CX} ${TOP - 52} ${CX + hT - 8} ${TOP - 30}L${CX + hT + 4} ${TOP + 4}Z`, grad: lin(CX - hT, 0, CX + hT, 0, [[0, '#4a3a38'], [0.28, '#c9b49a'], [0.5, '#8b776a'], [0.8, '#d7c3a8'], [1, '#3a2c2c']]) });
-  marks.push({ rect: [CX - 14, TOP - 52, 28, 12, 6], grad: lin(CX - 14, 0, CX + 14, 0, [[0, '#3a2c2c'], [0.4, '#d7c3a8'], [1, '#3a2c2c']]) });
+  marks.push({ path: `M${CX - hT - 4} ${TOP + 4}L${CX - hT + 8} ${TOP - 30}Q${CX} ${TOP - 52} ${CX + hT - 8} ${TOP - 30}L${CX + hT + 4} ${TOP + 4}Z`, grad: lin(CX - hT, 0, CX + hT, 0, [[0, m[0]], [0.28, m[1]], [0.5, m[2]], [0.8, m[3]], [1, m[4]]]) });
+  marks.push({ path: `M${CX - hT - 4} ${TOP + 4}L${CX + hT + 4} ${TOP + 4}`, color: rgb(lamp), alpha: 0.35 * glow, stroke: 3 });
+  marks.push({ rect: [CX - 14, TOP - 52, 28, 12, 6], grad: lin(CX - 14, 0, CX + 14, 0, [[0, m[4]], [0.4, m[3]], [1, m[4]]]) });
   const hB = halfWidth(FLOOR);
-  marks.push({ path: `M${CX - hB - 2} ${FLOOR + 6}L${CX + hB + 2} ${FLOOR + 6}L${CX + hB + 34} ${LL_H - 18}Q${CX + hB + 34} ${LL_H - 4} ${CX + hB + 16} ${LL_H - 4}L${CX - hB - 16} ${LL_H - 4}Q${CX - hB - 34} ${LL_H - 4} ${CX - hB - 34} ${LL_H - 18}Z`, grad: lin(CX - hB - 34, 0, CX + hB + 34, 0, [[0, '#3c2e2e'], [0.22, '#cdb89d'], [0.45, '#8a7568'], [0.72, '#d9c5aa'], [1, '#352828']]) });
-  marks.push({ rect: [CX - hB - 6, FLOOR + 4, 2 * hB + 12, 10, 5], grad: lin(0, FLOOR, 0, FLOOR + 14, [[0, '#e9d7bd'], [1, '#6c5a4f']]) });
+  marks.push({ path: `M${CX - hB - 2} ${FLOOR + 6}L${CX + hB + 2} ${FLOOR + 6}L${CX + hB + 34} ${LL_H - 18}Q${CX + hB + 34} ${LL_H - 4} ${CX + hB + 16} ${LL_H - 4}L${CX - hB - 16} ${LL_H - 4}Q${CX - hB - 34} ${LL_H - 4} ${CX - hB - 34} ${LL_H - 18}Z`, grad: lin(CX - hB - 34, 0, CX + hB + 34, 0, [[0, m[0]], [0.22, m[1]], [0.45, m[2]], [0.72, m[3]], [1, m[4]]]) });
+  marks.push({ circ: [CX, FLOOR + 12, hB + 30], grad: rad(CX, FLOOR + 12, hB + 30, [[0, rgba(lamp, 0.4 * glow)], [1, rgba(lamp, 0)]]) });
+  marks.push({ rect: [CX - hB - 6, FLOOR + 4, 2 * hB + 12, 10, 5], grad: lin(0, FLOOR, 0, FLOOR + 14, [[0, m[3]], [1, m[2]]]) });
   marks.push({ path: `M${CX - hB - 12} ${FLOOR + 80}L${CX + hB + 12} ${FLOOR + 80}`, color: 'rgb(0,0,0)', alpha: 0.18, stroke: 3 });
   return { marks, clips };
 }
