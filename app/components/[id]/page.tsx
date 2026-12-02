@@ -19,6 +19,7 @@ const COVERS: Partial<Record<ComponentId, string>> = {
   slingshot: "/slingshot-cover.svg",
   liquidrefresh: "/liquid-refresh-cover.svg",
   soapbubble: "/soap-bubble-cover.svg",
+  lavalamp: "/lava-lamp-cover.svg",
   pottery: "/pottery-cover.svg",
   gyro: "/gyroscope-cover.svg",
   zipper: "/zipper-cover.svg",

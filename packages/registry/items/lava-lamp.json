@@ -1,0 +1,18 @@
+{
+  "slug": "lava-lamp",
+  "files": [
+    "LavaLamp.tsx",
+    "lavaMath.ts",
+    "Example.tsx",
+    "README.md",
+    "LICENSE"
+  ],
+  "title": "Lava Lamp",
+  "category": "interaction",
+  "dependencies": [
+    "react",
+    "react-native",
+    "@shopify/react-native-skia",
+    "react-native-gesture-handler"
+  ]
+}
