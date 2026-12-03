@@ -51,6 +51,7 @@ export type Jelly = {
   t: number; acc: number; rng: number; o: JellyOptions;
   pts: Pt[]; springs: Spring[];
   grab: number; finger: { x: number; y: number; vx: number; vy: number };
+  restArea: number; prevArea: number;
   bubbles: { u: number; v: number; r: number; ph: number }[];
   events: string[];
 };
@@ -78,6 +79,7 @@ function layout(s: Jelly) {
     const a = s.pts[sp.i], b = s.pts[sp.j];
     sp.L = Math.hypot(b.rx - a.rx, b.ry - a.ry);
   }
+  s.restArea = bodyArea(s, true);
 }
 
 function addSpring(list: Spring[], pts: Pt[], i: number, j: number, k: number, c: number) {
@@ -102,9 +104,11 @@ export function createJp(seed = 7, options: Partial<JellyOptions> = {}): Jelly {
   const s: Jelly = {
     t: 0, acc: 0, rng: seed, o, pts, springs,
     grab: -1, finger: { x: 0, y: 0, vx: 0, vy: 0 }, bubbles: [], events: [],
+    restArea: 0, prevArea: 0,
   };
   layout(s);
   for (const p of pts) { p.x = p.rx; p.y = p.ry; }
+  s.prevArea = s.restArea;
   for (let i = 0; i < 14; i++) s.bubbles.push({ u: 0.8 + rand(s) * (NX - 1.6), v: 0.6 + rand(s) * (NY - 1.2), r: 1.4 + rand(s) * 2.6, ph: rand(s) * TAU });
   return s;
 }
@@ -184,6 +188,24 @@ function substep(s: Jelly, dt: number) {
     a.vx += nx * F * dt; a.vy += ny * F * dt;
     b.vx -= nx * F * dt; b.vy -= ny * F * dt;
   }
+  { // Volume preservation: the body pushes out along its boundary normals when
+    // squeezed and pulls in when stretched, like water in a membrane. This is what
+    // makes a dent bulge the sides instead of just moving the surface.
+    const b = boundaryPoints(s) as Pt[];
+    const A = bodyArea(s);
+    const dAdt = (A - s.prevArea) / dt;
+    s.prevArea = A;
+    const e = s.restArea - A;
+    const N = b.length;
+    const F = (8 * o.firmness * e - 1.2 * o.firmness * dAdt) / N;
+    for (let i = 0; i < N; i++) {
+      const p = b[i], q = b[(i + 1) % N];
+      const dx = q.x - p.x, dy = q.y - p.y, L = Math.hypot(dx, dy) || 1e-6;
+      const nx = dy / L, ny = -dx / L; // outward for the boundary's winding
+      p.vx += nx * F * dt; p.vy += ny * F * dt;
+      q.vx += nx * F * dt; q.vy += ny * F * dt;
+    }
+  }
   for (const p of s.pts) { // weak pull back to the rest shape, so the cube reforms.
     // Part of gravity is pre-cancelled so the cube keeps a light, slight sag instead of slumping.
     p.vx += (p.rx - p.x) * ka * dt;
@@ -216,13 +238,22 @@ export function stepJp(s: Jelly, dt: number, reduced = false) {
 }
 
 /** Closed boundary of the body: top row, right column, bottom row reversed, left column reversed. */
-export function boundaryPoints(s: Jelly) {
+export function boundaryPoints(s: Jelly, rest = false) {
   const out: { x: number; y: number }[] = [];
-  for (let ix = 0; ix < NX; ix++) out.push(s.pts[ix]);
-  for (let iy = 1; iy < NY; iy++) out.push(s.pts[iy * NX + NX - 1]);
-  for (let ix = NX - 2; ix >= 0; ix--) out.push(s.pts[(NY - 1) * NX + ix]);
-  for (let iy = NY - 2; iy >= 1; iy--) out.push(s.pts[iy * NX]);
+  const pick = (p: Pt) => rest ? { x: p.rx, y: p.ry } : p;
+  for (let ix = 0; ix < NX; ix++) out.push(pick(s.pts[ix]));
+  for (let iy = 1; iy < NY; iy++) out.push(pick(s.pts[iy * NX + NX - 1]));
+  for (let ix = NX - 2; ix >= 0; ix--) out.push(pick(s.pts[(NY - 1) * NX + ix]));
+  for (let iy = NY - 2; iy >= 1; iy--) out.push(pick(s.pts[iy * NX]));
   return out;
+}
+
+/** Signed area of the body polygon (positive for the boundary's winding). */
+export function bodyArea(s: Jelly, rest = false): number {
+  const b = boundaryPoints(s, rest);
+  let a = 0;
+  for (let i = 0; i < b.length; i++) { const p = b[i], q = b[(i + 1) % b.length]; a += p.x * q.y - q.x * p.y; }
+  return a / 2;
 }
 
 /** Smooth closed Catmull-Rom path through the boundary points, as an SVG path string. */
@@ -237,18 +268,6 @@ export function bodyPath(s: Jelly): string {
     d += `C${f2(c1x)} ${f2(c1y)} ${f2(c2x)} ${f2(c2y)} ${f2(p2.x)} ${f2(p2.y)}`;
   }
   return d + 'Z';
-}
-
-/** Smooth open path along the top edge, for the rim light. */
-function topPath(s: Jelly): string {
-  const p: Pt[] = [];
-  for (let ix = 0; ix < NX; ix++) p.push(s.pts[ix]);
-  let d = `M${f2(p[0].x)} ${f2(p[0].y)}`;
-  for (let i = 0; i < p.length - 1; i++) {
-    const p0 = p[Math.max(0, i - 1)], p1 = p[i], p2 = p[i + 1], p3 = p[Math.min(p.length - 1, i + 2)];
-    d += `C${f2(p1.x + (p2.x - p0.x) / 6)} ${f2(p1.y + (p2.y - p0.y) / 6)} ${f2(p2.x - (p3.x - p1.x) / 6)} ${f2(p2.y - (p3.y - p1.y) / 6)} ${f2(p2.x)} ${f2(p2.y)}`;
-  }
-  return d;
 }
 
 /** Position inside the body from lattice coordinates, following the deformation. */
@@ -298,10 +317,33 @@ export function jpScene(s: Jelly): JpScene {
     const p = inside(s, b.u, b.v);
     marks.push({ circ: [p.x, p.y + Math.sin(s.t * 0.8 + b.ph) * 1.2, b.r], color: '#ffffff', alpha: 0.22 });
   }
-  // Rim light along the top and a gloss dot near the top-left curve.
-  marks.push({ path: topPath(s), stroke: 3, cap: 'round', color: '#ffffff', alpha: 0.5 });
-  const g1 = inside(s, 1.6, 0.8), g2 = inside(s, 2.6, 1.5);
-  marks.push({ circ: [g1.x, g1.y, 7.5], color: '#ffffff', alpha: 0.3 });
-  marks.push({ circ: [g2.x, g2.y, 3.5], color: '#ffffff', alpha: 0.35 });
+  // Subsurface glow: light pools inside the jelly near the base, as in the real thing.
+  marks.push({ path: ellipsePath(baseX, PLATE_Y - BASE_H * o.size * 0.22, baseW * 0.85, 20 * o.size), grad: { radial: true, x0: baseX, y0: PLATE_Y - BASE_H * o.size * 0.2, radius: baseW, x1: 0, y1: 0, stops: [[0, mix(o.jelly, '#ffffff', 0.6)], [1, '#ffffff00']] }, alpha: 0.4 });
+  // 3D rim lighting: the boundary is lit edge by edge from the top-left, so it
+  // brightens where the surface tilts toward the light and darkens away from it.
+  const b = boundaryPoints(s) as Pt[];
+  const NB = b.length;
+  let cx = 0, cy = 0;
+  for (const p of b) { cx += p.x; cy += p.y; }
+  cx /= NB; cy /= NB;
+  const LX = -0.45, LY = -0.89;
+  let best = -1, bestLit = 0.25;
+  for (let i = 0; i < NB; i++) {
+    const p = b[i], q = b[(i + 1) % NB];
+    const dx = q.x - p.x, dy = q.y - p.y, L = Math.hypot(dx, dy) || 1e-6;
+    const nx = dy / L, ny = -dx / L;
+    const lit = nx * LX + ny * LY;
+    if (lit > 0.04) marks.push({ path: `M${f2(p.x)} ${f2(p.y)}L${f2(q.x)} ${f2(q.y)}`, stroke: 2.6, cap: 'round', color: '#ffffff', alpha: 0.1 + 0.5 * lit });
+    else if (lit < -0.04) marks.push({ path: `M${f2(p.x)} ${f2(p.y)}L${f2(q.x)} ${f2(q.y)}`, stroke: 3, cap: 'round', color: o.jellyDeep, alpha: 0.08 + 0.3 * -lit });
+    if ((p.y + q.y) / 2 < cy && lit > bestLit) { bestLit = lit; best = i; }
+  }
+  // The specular highlight sits on the boundary point that faces the light most,
+  // so it slides over the surface as the jelly deforms.
+  if (best >= 0) {
+    const p = b[best];
+    const gx = p.x + (cx - p.x) * 0.16, gy = p.y + (cy - p.y) * 0.16;
+    marks.push({ circ: [gx, gy, 7.5], color: '#ffffff', alpha: 0.25 + 0.25 * bestLit });
+    marks.push({ circ: [gx + 9, gy + 7, 3.2], color: '#ffffff', alpha: 0.3 });
+  }
   return { marks, clips: [] };
 }

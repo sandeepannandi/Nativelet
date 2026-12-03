@@ -2,7 +2,7 @@
 
 A soft-body jelly cube on a plate. Poke it and a dent rings through the body; grab an edge and pull and the cube stretches after your finger, then snaps back and jiggles until it settles into its shape again. A Wobble button shakes the whole cube.
 
-Built with React Native Skia and Gesture Handler. All motion lives in `jellyMath.ts`, a plain TypeScript solver stepped at a fixed 120 Hz: a lattice of point masses held together by structural, shear and bend springs, a weak pull back to the rest shape so the cube reforms, and a plate with soft bounce and friction. The body you see is a smooth closed spline through the boundary points, shaded with a vertical gradient, a rim light on the top edge, a gloss dot and tiny bubbles suspended in the jelly that move with the deformation.
+Built with React Native Skia and Gesture Handler. All motion lives in `jellyMath.ts`, a plain TypeScript solver stepped at a fixed 120 Hz: a lattice of point masses held together by structural, shear and bend springs, volume preservation so a dent bulges the sides instead of shrinking the body, a weak pull back to the rest shape so the cube reforms, and a plate with soft bounce and friction. A poke travels through the lattice as a wave. The body you see is a smooth closed spline through the boundary points, shaded in 3D: the rim is lit edge by edge from the top-left so it brightens and darkens with the surface tilt, a specular highlight slides over the point that faces the light most, light pools near the base as subsurface glow, and tiny bubbles suspended in the jelly move with the deformation.
 
 ```tsx
 <JellyPoke onSquish={() => Haptics.selectionAsync()} />

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createJp, stepJp, takeEvents, jpScene, jpTouch, jpMove, jpRelease, jpWobble, jpSetOptions, JELLY_DEFAULTS, JP_W, JP_H, PLATE_Y } from './jellyMath.ts';
+import { createJp, stepJp, takeEvents, jpScene, jpTouch, jpMove, jpRelease, jpWobble, jpSetOptions, bodyArea, JELLY_DEFAULTS, JP_W, JP_H, PLATE_Y } from './jellyMath.ts';
 
 const run = (s, sec, dt = 1 / 60) => { const ev = []; for (let t = 0; t < sec; t += dt) { stepJp(s, dt); ev.push(...takeEvents(s)); } return ev; };
 const spread = s => Math.max(...s.pts.map(p => Math.hypot(p.x - p.rx, p.y - p.ry)));
@@ -81,4 +81,43 @@ test('options clamp, apply live and change the behaviour', () => {
   assert.ok(spread(firm) < spread(soft), 'firm jelly holds its shape better');
   assert.ok(JELLY_DEFAULTS.jelly.startsWith('#'));
   for (const m of jpScene(createJp(7, { jelly: 'bad', specks: false })).marks) assert.ok(m);
+});
+
+test('the body conserves volume: a hard dent bulges instead of shrinking it', () => {
+  const s = createJp();
+  run(s, 3);
+  const A0 = bodyArea(s);
+  const top = s.pts[4]; // middle of the top edge
+  jpTouch(s, top.x, top.y);
+  let minA = A0;
+  for (let t = 0; t < 0.35; t += 1 / 60) { jpMove(s, top.x, top.y + 42); stepJp(s, 1 / 60); minA = Math.min(minA, bodyArea(s)); }
+  jpRelease(s);
+  for (let t = 0; t < 1; t += 1 / 60) { stepJp(s, 1 / 60); minA = Math.min(minA, bodyArea(s)); }
+  assert.ok(minA / A0 > 0.6, `volume holds under a hard dent (min ${(minA / A0).toFixed(2)} of rest)`);
+  run(s, 8);
+  assert.ok(Math.abs(bodyArea(s) - A0) / A0 < 0.05, 'the rest volume is recovered');
+});
+
+test('a poke travels through the body as a wave, not an instant whole-body wobble', () => {
+  const s = createJp();
+  run(s, 3);
+  const left = s.pts[3 * 10], right = s.pts[3 * 10 + 9]; // same row, opposite edges
+  const r0 = { x: right.x, y: right.y }; // where the far side sits at poke time (it sags at rest)
+  jpTouch(s, left.x - 4, left.y);
+  for (let i = 0; i < 3; i++) stepJp(s, 1 / 120);
+  const early = Math.hypot(right.x - r0.x, right.y - r0.y);
+  assert.ok(early < 0.6, `the far side is still at rest right after the poke (${early.toFixed(3)})`);
+  let late = 0;
+  for (let t = 0; t < 0.6; t += 1 / 60) { stepJp(s, 1 / 60); late = Math.max(late, Math.hypot(right.x - r0.x, right.y - r0.y)); }
+  assert.ok(late > 0.6, 'the wave reaches the far side later');
+});
+
+test('the rim is lit edge by edge from the light, and the highlight sits on the litest point', () => {
+  const s = createJp();
+  const scene = jpScene(s);
+  const segs = scene.marks.filter(m => m.stroke && m.cap === 'round' && m.path);
+  assert.ok(segs.length >= 20, 'the rim is drawn as lit segments');
+  const alphas = segs.map(m => m.alpha ?? 1);
+  assert.ok(Math.max(...alphas) - Math.min(...alphas) > 0.2, 'brightness varies with the surface normal');
+  assert.ok(scene.marks.some(m => m.circ && m.circ[2] === 7.5), 'the specular highlight is drawn');
 });
