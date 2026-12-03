@@ -121,3 +121,18 @@ test('the rim is lit edge by edge from the light, and the highlight sits on the 
   assert.ok(Math.max(...alphas) - Math.min(...alphas) > 0.2, 'brightness varies with the surface normal');
   assert.ok(scene.marks.some(m => m.circ && m.circ[2] === 7.5), 'the specular highlight is drawn');
 });
+
+test('a poke raises an expanding ripple ring, and the plate shows a caustic', () => {
+  const s = createJp();
+  run(s, 1);
+  const top = s.pts[4];
+  jpTouch(s, top.x, top.y);
+  const scene = jpScene(s);
+  const ring = scene.marks.find(m => m.circ && m.stroke && m.cap === 'round');
+  assert.ok(ring, 'a ripple ring is drawn after a poke');
+  assert.ok((ring.alpha ?? 1) > 0.2, 'the ring starts bright');
+  run(s, 1);
+  assert.ok(!jpScene(s).marks.some(m => m.circ && m.stroke && m.cap === 'round'), 'the ring fades away');
+  const s2 = createJp();
+  assert.ok(jpScene(s2).clips.length === 1, 'the body clips its inner shading layers');
+});
