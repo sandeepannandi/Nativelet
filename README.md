@@ -30,6 +30,7 @@ Nativelet is a growing collection of gesture- and physics-driven components for 
 - Cable Patchbay: unplug either end of a weighted cable, let it swing, and reconnect to an empty socket. Gravity, bending, socket capture and a visual signal, with slow motion.
 
 
+- Detent Bottom Sheet: a sheet with collapsed, half and full stops. Drag follows the finger one to one with rubber banding past the ends, a gentle release springs to the nearest stop, and a hard fling sails straight to the far stop. Colours, springiness, dim and rows are all props, with slow motion.
 - Jelly Poke: a soft-body jelly cube on a plate. Poke it and a dent rings through the body; grab an edge, pull and release to fling it, and the cube jiggles back into shape on structural, shear and bend springs. Firmness, bounciness, colours, size and gravity are all props, with wobble and slow motion.
 - Lava Lamp: wax warms on the heater, sheds a blob and rises, cools near the top and sinks back into the pool. Blobs merge when they meet and pinch in two when they get big. Press near the wax to warm it and drag to pull it along, with stir, heat and slow motion. Shaded by temperature with curved glass, and every part is a prop: heat, blob count and size, speed, thickness, colours, glow, metal and lamp size.
 - Soap Bubble: press and hold to blow a bubble, release to let it drift. Thin-film interference colours swirl and drain toward black, bubbles wobble, merge when they touch, and burst into droplets when poked.
