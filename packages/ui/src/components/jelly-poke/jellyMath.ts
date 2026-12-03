@@ -52,6 +52,7 @@ export type Jelly = {
   pts: Pt[]; springs: Spring[];
   grab: number; finger: { x: number; y: number; vx: number; vy: number };
   restArea: number; prevArea: number;
+  rings: { x: number; y: number; t: number }[];
   bubbles: { u: number; v: number; r: number; ph: number }[];
   events: string[];
 };
@@ -104,7 +105,7 @@ export function createJp(seed = 7, options: Partial<JellyOptions> = {}): Jelly {
   const s: Jelly = {
     t: 0, acc: 0, rng: seed, o, pts, springs,
     grab: -1, finger: { x: 0, y: 0, vx: 0, vy: 0 }, bubbles: [], events: [],
-    restArea: 0, prevArea: 0,
+    restArea: 0, prevArea: 0, rings: [],
   };
   layout(s);
   for (const p of pts) { p.x = p.rx; p.y = p.ry; }
@@ -139,6 +140,8 @@ export function jpTouch(s: Jelly, x: number, y: number): 'poke' | 'miss' {
   if (d > 46) { s.grab = -1; return 'miss'; }
   s.grab = i;
   s.events.push('squish');
+  s.rings.push({ x, y, t: s.t });
+  if (s.rings.length > 4) s.rings.shift();
   for (const p of s.pts) { // radial dent: push the surface in around the finger
     const dx = p.x - x, dy = p.y - y, dist = Math.hypot(dx, dy);
     if (dist > 1 && dist < 78) {
@@ -174,9 +177,9 @@ export function jpWobble(s: Jelly) {
 
 function substep(s: Jelly, dt: number) {
   const o = s.o;
-  const g = 700 * o.gravity;
-  const ka = 30 * o.firmness, kMul = o.firmness;
-  const drag = Math.exp((-0.8 / o.bounciness) * dt);
+  const g = 650 * o.gravity;
+  const ka = 26 * o.firmness, kMul = o.firmness;
+  const drag = Math.exp((-0.6 / o.bounciness) * dt);
   const dampMul = 1 / o.bounciness;
   for (const sp of s.springs) {
     const a = s.pts[sp.i], b = s.pts[sp.j];
@@ -213,8 +216,8 @@ function substep(s: Jelly, dt: number) {
   }
   if (s.grab >= 0) { // the finger drags one point on a stiff spring
     const p = s.pts[s.grab], f = s.finger;
-    p.vx += ((f.x - p.x) * 130 - (p.vx - f.vx) * 14) * dt;
-    p.vy += ((f.y - p.y) * 130 - (p.vy - f.vy) * 14) * dt;
+    p.vx += ((f.x - p.x) * 170 - (p.vx - f.vx) * 18) * dt;
+    p.vy += ((f.y - p.y) * 170 - (p.vy - f.vy) * 18) * dt;
   }
   for (const p of s.pts) {
     p.vy += g * dt;
@@ -307,15 +310,28 @@ export function jpScene(s: Jelly): JpScene {
   // Plate.
   marks.push({ rect: [CX - 124, PLATE_Y + 6, 248, 20, 10], grad: { x0: 0, y0: PLATE_Y + 6, x1: 0, y1: PLATE_Y + 26, stops: [[0, '#ffffff'], [1, '#dccfc6']] } });
   marks.push({ rect: [CX - 124, PLATE_Y + 6, 248, 20, 10], stroke: 1.2, color: '#b39a8c', alpha: 0.6 });
+  // Caustic: light passing through the jelly pools on the plate under it.
+  marks.push({ path: ellipsePath(baseX, PLATE_Y + 13, baseW * 0.78, 5.5), color: mix(o.jelly, '#ffffff', 0.55), alpha: 0.5 });
   // Body.
   const body = bodyPath(s);
   const topY = Math.min(...s.pts.slice(0, NX).map(p => p.y));
-  marks.push({ path: body, grad: { x0: 0, y0: topY, x1: 0, y1: PLATE_Y, stops: [[0, mix(o.jelly, '#ffffff', 0.55)], [0.3, o.jelly], [1, o.jellyDeep]] }, alpha: 0.94 });
+  marks.push({ path: body, grad: { x0: 0, y0: topY, x1: 0, y1: PLATE_Y, stops: [[0, mix(o.jelly, '#ffffff', 0.55)], [0.3, o.jelly], [1, o.jellyDeep]] }, alpha: 0.9 });
   marks.push({ path: body, grad: { radial: true, x0: baseX - baseW * 0.5, y0: topY + 24, radius: baseW * 1.9, x1: 0, y1: 0, stops: [[0, '#ffffff40'], [0.45, '#ffffff00'], [1, '#00000026']] } });
   // Bubbles suspended in the jelly, moving with the body.
   if (o.specks) for (const b of s.bubbles) {
     const p = inside(s, b.u, b.v);
     marks.push({ circ: [p.x, p.y + Math.sin(s.t * 0.8 + b.ph) * 1.2, b.r], color: '#ffffff', alpha: 0.22 });
+  }
+  // Inner light: the body is brightest at its heart, where it is thinnest to the eye.
+  const midY = (topY + PLATE_Y) / 2;
+  marks.push({ path: ellipsePath(baseX - baseW * 0.18, midY - 6, baseW * 0.95, (PLATE_Y - topY) * 0.52), grad: { radial: true, x0: baseX - baseW * 0.18, y0: midY - 6, radius: baseW * 1.15, x1: 0, y1: 0, stops: [[0, mix(o.jelly, '#ffffff', 0.8)], [1, '#ffffff00']] }, alpha: 0.3, clip: [0] });
+  // Contact darkening: the base sits heavier on the plate.
+  marks.push({ rect: [0, PLATE_Y - 26 * o.size, JP_W, 26 * o.size, 0], grad: { x0: 0, y0: PLATE_Y - 26 * o.size, x1: 0, y1: PLATE_Y, stops: [[0, '#00000000'], [1, o.jellyDeep]] }, alpha: 0.4, clip: [0] });
+  // Ripple rings from recent pokes, expanding and fading on the surface.
+  s.rings = s.rings.filter(r => s.t - r.t <= 0.6);
+  for (const r of s.rings) {
+    const age = s.t - r.t;
+    marks.push({ circ: [r.x, r.y, 10 + age * 130], stroke: 2.4 * (1 - age / 0.6), cap: 'round', color: '#ffffff', alpha: 0.45 * (1 - age / 0.6), clip: [0] });
   }
   // Subsurface glow: light pools inside the jelly near the base, as in the real thing.
   marks.push({ path: ellipsePath(baseX, PLATE_Y - BASE_H * o.size * 0.22, baseW * 0.85, 20 * o.size), grad: { radial: true, x0: baseX, y0: PLATE_Y - BASE_H * o.size * 0.2, radius: baseW, x1: 0, y1: 0, stops: [[0, mix(o.jelly, '#ffffff', 0.6)], [1, '#ffffff00']] }, alpha: 0.4 });
@@ -334,7 +350,7 @@ export function jpScene(s: Jelly): JpScene {
     const nx = dy / L, ny = -dx / L;
     const lit = nx * LX + ny * LY;
     if (lit > 0.04) marks.push({ path: `M${f2(p.x)} ${f2(p.y)}L${f2(q.x)} ${f2(q.y)}`, stroke: 2.6, cap: 'round', color: '#ffffff', alpha: 0.1 + 0.5 * lit });
-    else if (lit < -0.04) marks.push({ path: `M${f2(p.x)} ${f2(p.y)}L${f2(q.x)} ${f2(q.y)}`, stroke: 3, cap: 'round', color: o.jellyDeep, alpha: 0.08 + 0.3 * -lit });
+    else if (lit < -0.04) marks.push({ path: `M${f2(p.x)} ${f2(p.y)}L${f2(q.x)} ${f2(q.y)}`, stroke: 3, cap: 'round', color: o.jellyDeep, alpha: 0.06 + 0.24 * -lit });
     if ((p.y + q.y) / 2 < cy && lit > bestLit) { bestLit = lit; best = i; }
   }
   // The specular highlight sits on the boundary point that faces the light most,
@@ -345,5 +361,5 @@ export function jpScene(s: Jelly): JpScene {
     marks.push({ circ: [gx, gy, 7.5], color: '#ffffff', alpha: 0.25 + 0.25 * bestLit });
     marks.push({ circ: [gx + 9, gy + 7, 3.2], color: '#ffffff', alpha: 0.3 });
   }
-  return { marks, clips: [] };
+  return { marks, clips: [body] };
 }
