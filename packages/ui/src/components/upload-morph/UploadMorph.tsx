@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Pressable, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from 'react-native';
-import { Canvas, Circle, DashPathEffect, Group, Path, RoundedRect, Skia, Text as SkiaText, matchFont } from '@shopify/react-native-skia';
+import { Blur, Canvas, Circle, ColorMatrix, DashPathEffect, Group, LinearGradient, Mask, Paint, Path, Rect, RoundedRect, Skia, Text as SkiaText, matchFont, vec } from '@shopify/react-native-skia';
 import { ARROW, CHECK, CLOUD, MARK, UP_DURATION, UP_H, UP_W, uploadFrame } from './uploadMath';
 
 export type UploadMorphProps = {
@@ -18,6 +18,8 @@ export type UploadMorphProps = {
 };
 
 const GREEN = '#118647';
+const GOO = [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 30, -12.5];
+const mix = (a: number[], b: number[], k: number) => '#' + a.map((c, i) => Math.round(c + (b[i] - c) * k).toString(16).padStart(2, '0')).join('');
 const cloudPath = Skia.Path.MakeFromSVGString(CLOUD);
 const arrowPath = Skia.Path.MakeFromSVGString(ARROW);
 const checkPath = Skia.Path.MakeFromSVGString(CHECK);
@@ -52,6 +54,14 @@ export function UploadMorph({ size, paused = false, showControls = true, onCompl
   const f = uploadFrame(t);
   const x0 = f.pillX - f.pillW / 2, y0 = f.pillY - f.pillH / 2, r = f.pillH / 2;
   const fade = t > UP_DURATION - 0.3 ? Math.max(0, (UP_DURATION - t) / 0.3) : 1;
+  const body = mix([0xe6, 0xe3, 0xdf], [0xcf, 0xe9, 0xd8], f.hover);
+  const edge = x0 + f.pillW + 36 - (f.pillW + 60) * f.green;
+  const shape = (grow: number, color: string) => (
+    <>
+      <RoundedRect x={x0 - grow} y={y0 - grow} width={f.pillW + grow * 2} height={f.pillH + grow * 2} r={r + grow} color={color} />
+      {f.lumpH > 0 && <RoundedRect x={f.lumpX - f.lumpW / 2 - grow} y={f.lumpY - f.lumpH / 2 - grow} width={f.lumpW + grow * 2} height={f.lumpH + grow * 2} r={Math.min(f.lumpW, f.lumpH) / 2 + grow} color={color} />}
+    </>
+  );
   const label = font && f.label ? font.measureText(f.label).width : 0;
   const tick = f.icon === 'tick-text';
   const labelX = (tick ? f.pillX + 8 : f.pillX + 18) - label / 2;
@@ -62,13 +72,28 @@ export function UploadMorph({ size, paused = false, showControls = true, onCompl
     <View style={[styles.wrap, style]} accessible accessibilityLabel="Upload button animation. A file drops onto the pill, a percentage counts up, the pill fills green and settles into an Uploaded check.">
       <Canvas style={{ width, height: UP_H * k, borderRadius: 14, backgroundColor: '#f2eff0' }}>
         <Group transform={[{ scale: k }]} opacity={fade}>
-          <RoundedRect x={x0 - 3} y={y0 - 3} width={f.pillW + 6} height={f.pillH + 6} r={r + 3} color="#ffffff" />
-          <RoundedRect x={x0} y={y0} width={f.pillW} height={f.pillH} r={r} color="#e6e3df" />
-          {f.hover > 0 && <RoundedRect x={x0} y={y0} width={f.pillW} height={f.pillH} r={r} color="#cfe9d8" opacity={f.hover} />}
-          {f.green > 0 && (
-            <Group clip={Skia.RRectXY(Skia.XYWHRect(x0, y0, f.pillW, f.pillH), r, r)}>
-              <RoundedRect x={x0 + f.pillW * (1 - f.green) - 8} y={y0} width={f.pillW * f.green + 8} height={f.pillH} r={0} color={GREEN} />
+          {/* Goo: blur the shapes, then threshold the alpha, so the pill and the lump melt into one liquid outline. */}
+          <Group layer={<Paint><Blur blur={7.5} /><ColorMatrix matrix={GOO} /></Paint>}>
+            {shape(3.5, '#ffffff')}
+          </Group>
+          {!f.done && (
+            <Group layer={<Paint><Blur blur={7.5} /><ColorMatrix matrix={GOO} /></Paint>}>
+              {shape(0, body)}
             </Group>
+          )}
+          {f.done && (
+            <Group layer={<Paint><Blur blur={7.5} /><ColorMatrix matrix={GOO} /></Paint>}>
+              {shape(0, GREEN)}
+              {f.bubbles.map((b, i) => <Circle key={i} cx={b.x} cy={b.y} r={b.r} color={GREEN} />)}
+            </Group>
+          )}
+          {!f.done && f.green > 0 && (
+            <Mask mode="alpha" mask={<Group layer={<Paint><Blur blur={7.5} /><ColorMatrix matrix={GOO} /></Paint>}>{shape(0, '#ffffff')}</Group>}>
+              <Rect x={edge - 30} y={0} width={UP_W} height={UP_H}>
+                <LinearGradient start={vec(edge - 30, 0)} end={vec(edge, 0)} colors={['#11864700', GREEN]} />
+              </Rect>
+              <Rect x={edge} y={0} width={UP_W} height={UP_H} color={GREEN} />
+            </Mask>
           )}
           {f.cap > 0 && (
             <Group clip={Skia.RRectXY(Skia.XYWHRect(x0, y0, f.pillW, f.pillH), r, r)}>
@@ -100,7 +125,6 @@ export function UploadMorph({ size, paused = false, showControls = true, onCompl
             <RoundedRect x={-12} y={5} width={14} height={7} r={1.6} color="#d52b2b" />
           </Group>
           {small && <SkiaText x={x0 + 30 - pctW / 2} y={y0 - 8} text={pctText} font={small} color={f.pct >= 100 ? GREEN : f.pct >= 80 ? '#c88a1a' : '#777777'} opacity={f.pctAlpha} />}
-          {f.bubbles.map((b, i) => <Circle key={i} cx={b.x} cy={b.y} r={b.r} color="#6fb78f" style="stroke" strokeWidth={1.2} opacity={b.a} />)}
         </Group>
       </Canvas>
       {showControls && (

@@ -33,3 +33,18 @@ test('the pill ends smaller than it starts and the loop is seamless', () => {
 test('every number is finite across the timeline', () => {
   for (let i = 0; i < 700; i++) { const f = uploadFrame(i / 100); for (const v of Object.values(f)) if (typeof v === 'number') assert.ok(Number.isFinite(v)); }
 });
+test('goo: a tab rises while hovering, a lump wraps the file and rides it, then retracts', () => {
+  assert.equal(uploadFrame(0.3).lumpH, 0);
+  assert.ok(uploadFrame(1.4).lumpH > uploadFrame(1.4).pillH, 'hover tab taller than the pill');
+  const mid = uploadFrame(3.0), end = uploadFrame(MARK.wipe + 0.9);
+  assert.ok(mid.lumpH > mid.pillH + 20 && mid.lumpW > 40, 'lump wraps the file');
+  assert.ok(Math.abs(mid.lumpX - mid.fileX) < 1, 'lump follows the file');
+  assert.equal(end.lumpH, 0, 'lump is gone once the pill is green');
+});
+test('goo: the finished pill is green and buds droplets that shrink away', () => {
+  assert.equal(uploadFrame(MARK.shrink + 0.1).done, true);
+  assert.equal(uploadFrame(3).done, false);
+  const d = uploadFrame(MARK.bubbles + 0.4).bubbles;
+  assert.ok(d.length > 0 && d.every(b => b.r > 0));
+  assert.equal(uploadFrame(MARK.bubbles + 2).bubbles.length, 0);
+});
