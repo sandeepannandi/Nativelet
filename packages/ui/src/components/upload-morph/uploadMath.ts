@@ -10,6 +10,8 @@ export const CHECK = 'M6.5 12.8l3.7 3.7 7.3-8.2';
 export type UploadFrame = {
   pillX: number; pillY: number; pillW: number; pillH: number; // pill rectangle (centre-anchored)
   bulge: number;          // 0..1 blob stretch while a file travels inside
+  lumpX: number; lumpY: number; lumpW: number; lumpH: number; // goo lump that merges into the pill (centre + size)
+  done: boolean;          // pill is finished: drawn solid green with droplets
   cap: number;            // 0..1 darker icon segment at the left end of the idle pill
   dashed: number;         // 0..1 dashed drop outline
   hover: number;          // 0..1 pale green drop tint
@@ -60,9 +62,10 @@ export function uploadFrame(time: number): UploadFrame {
   // The pill: a calm capsule, a stretched blob while a file is inside, a small capsule at the end.
   let pillW = lerp(idleW, upW, ease(dropT));
   pillW = lerp(pillW, doneW, shrinkT);
-  const bulgeIn = ease(seg(t, MARK.drop, MARK.drop + 0.25)) * (1 - ease(seg(t, MARK.up1, MARK.up1 + 0.2)));
+  const bulgeIn = ease(seg(t, MARK.drop - 0.05, MARK.drop + 0.3)) * (1 - ease(seg(t, MARK.wipe + 0.05, MARK.wipe + 0.5)));
   const bulge = bulgeIn;
-  const pillH = lerp(h, h, 1) + bulge * 6 * Math.sin(Math.PI * clamp(upT * 1.0)) + bulge * 2;
+  const shrinkLin = seg(t, MARK.shrink, MARK.shrink + 0.6);
+  const pillH = h * (1 + 0.16 * Math.sin(Math.PI * shrinkLin) * (1 - shrinkLin) * 2.2);
 
   // The file: floats and tilts above the pill, hovers at the corner, drops in, then rides the progress.
   let fileX = 62 + Math.sin(t * 2.2) * 4, fileY = 54 + Math.sin(t * 3.1) * 5, fileRot = -8 + Math.sin(t * 2.7) * 7;
@@ -72,10 +75,11 @@ export function uploadFrame(time: number): UploadFrame {
   const left = cx - upW / 2 + 36, right = cx + upW / 2 - 34;
   if (t >= MARK.drop) {
     const d = out(seg(t, MARK.drop, MARK.drop + 0.35));
-    fileX = lerp(66, left, d); fileY = lerp(84, cy, d); fileRot = lerp(fileRot, 0, d); fileScale = lerp(1, 0.78, d);
+    fileX = lerp(66, left, d); fileY = lerp(84, cy, d); fileRot = lerp(fileRot, 0, d); fileScale = lerp(1, 0.95, d);
     fileX = lerp(fileX, right, ease(upT));
   }
-  if (t > MARK.up1) fileAlpha = 1 - ease(seg(t, MARK.up1 - 0.05, MARK.up1 + 0.25));
+  if (t >= MARK.drop + 0.2) fileAlpha = 0.62;
+  if (t > MARK.up1) fileAlpha = 0.62 * (1 - ease(seg(t, MARK.up1 - 0.05, MARK.up1 + 0.3)));
 
   const showName = t >= MARK.name && t < MARK.wipe + 0.2;
   let label = 'Drop file to upload', labelAlpha = 1;
@@ -101,16 +105,29 @@ export function uploadFrame(time: number): UploadFrame {
   if (t >= MARK.cloud + 0.3) { icon = 'check'; iconScale = lerp(1.1, 1.3, out(checkT)); iconAlpha = 1; }
   if (t >= MARK.shrink) { icon = 'tick-text'; iconX = cx - 30; iconScale = lerp(1.3, 0.7, ease(seg(t, MARK.shrink, MARK.shrink + 0.3))); }
 
-  // Bubbles: five small rings that drift up and away from the top right corner of the finished pill.
+  // Droplets: filled green drops that bud out of the finished pill's top right edge, drift up and shrink away.
   const bubbles: UploadFrame['bubbles'] = [];
-  const seed = [[0, 0.1, 3], [12, 0.0, 4.5], [-8, 0.22, 2.8], [20, 0.3, 3.4], [4, 0.45, 2.4]];
+  const seed = [[0, 0.0, 12], [22, 0.14, 10], [-18, 0.28, 9.5], [38, 0.4, 9]];
   for (const [dx, delay, r] of seed) {
-    const u = seg(t, MARK.bubbles + delay, MARK.bubbles + delay + 0.9);
-    if (u > 0 && u < 1) bubbles.push({ x: cx + doneW / 2 - 10 + dx + Math.sin(u * 6 + dx) * 3, y: cy - h / 2 - 6 - u * 34, r: r * (1 - 0.3 * u), a: 1 - u });
+    const u = seg(t, MARK.bubbles + delay, MARK.bubbles + delay + 1.1);
+    if (u > 0 && u < 1) bubbles.push({ x: cx + doneW / 2 - 18 + dx + Math.sin(u * 5 + dx) * 2.5, y: cy - h / 2 + 8 - ease(u) * 54, r: r * (0.5 + 0.5 * Math.min(1, u * 3)) * (1 - u * u * 0.85), a: 1 });
   }
+
+  // Goo lump. While hovering it is a tab that rises from the pill's top left toward the file.
+  // After the drop it wraps the file and rides with it, then retracts as the green wipe takes over.
+  const pillLeft = cx - pillW / 2;
+  const hoverLump = ease(seg(t, MARK.hover - 0.1, MARK.hover + 0.25)) * (1 - ease(seg(t, MARK.drop - 0.05, MARK.drop + 0.2)));
+  const wrap = bulgeIn;
+  const lumpOn = Math.max(hoverLump, wrap);
+  const lumpCx = lerp(pillLeft + 26, fileX, ease(seg(t, MARK.drop - 0.05, MARK.drop + 0.3)));
+  const lumpW = lerp(34, 66, wrap);
+  const lumpH = pillH + 26 * hoverLump * (1 - wrap) + 30 * wrap;
+  const lumpCy = cy - 13 * hoverLump * (1 - wrap);
+  const done = t >= MARK.shrink;
 
   return {
     pillX: cx, pillY: cy, pillW, pillH, bulge,
+    lumpX: lumpCx, lumpY: lumpCy, lumpW: lumpW * lumpOn, lumpH: lumpOn > 0.01 ? lumpH : 0, done,
     cap: 1 - ease(seg(t, MARK.drop - 0.1, MARK.drop + 0.2)),
     dashed: hov, hover: hov,
     green: stage === 3 ? Math.max(wipeT, t > MARK.wipe + 0.45 ? 1 : 0) : 0,
