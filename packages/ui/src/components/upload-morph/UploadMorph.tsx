@@ -66,6 +66,7 @@ export function UploadMorph({ size, paused = false, showControls = true, onCompl
   const pctFill = f.pctTone === 'green' ? GREEN : f.pctTone === 'amber' ? '#b08a3e' : '#666666';
   const pctText = f.pct + '%', pctW = small ? small.measureText(pctText).width : 0;
   const ico = [{ translateX: f.iconX }, { translateY: f.pillY }, { scaleX: f.iconScale * f.iconSx }, { scaleY: f.iconScale * f.iconSy }, { translateX: -12 }, { translateY: -12 }];
+  const dropLayer = <Paint><Blur blur={3.8} /><ColorMatrix matrix={GOO} /></Paint>;
   const gooLayer = <Paint><Blur blur={6.5} /><ColorMatrix matrix={GOO} /></Paint>;
 
   return (
@@ -75,6 +76,7 @@ export function UploadMorph({ size, paused = false, showControls = true, onCompl
           {/* Goo: blur the shapes, then threshold the alpha, so the pill and the lump melt into one liquid outline. */}
           <Group layer={gooLayer}>{shape(3.5, '#fefafb')}</Group>
           <Group layer={gooLayer}>{shape(0, body)}</Group>
+          {f.bubbles.length > 0 && <Group layer={dropLayer}>{shape(0, GREEN)}{f.bubbles.map((b, i) => <Circle key={i} cx={b.x} cy={b.y} r={b.r} color={GREEN} />)}</Group>}
           {f.green > 0 && (
             <Mask mode="alpha" mask={<Group layer={gooLayer}>{shape(0, '#ffffff')}</Group>}>
               <Rect x={edge} y={0} width={24} height={UP_H}>
@@ -120,12 +122,6 @@ export function UploadMorph({ size, paused = false, showControls = true, onCompl
               <Path path={cursorPath} color="#ffffff" style="stroke" strokeWidth={1} />
             </Group>
           )}
-          {f.bubbles.map((b, i) => (
-            <Group key={i} opacity={b.a}>
-              <Circle cx={b.x} cy={b.y} r={b.r} color="#e9f3ec" opacity={0.5} />
-              <Circle cx={b.x} cy={b.y} r={b.r} color="#9fd0b2" style="stroke" strokeWidth={0.9} />
-            </Group>
-          ))}
         </Group>
       </Canvas>
       {showControls && (
