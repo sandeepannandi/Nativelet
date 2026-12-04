@@ -17,11 +17,12 @@ export type UploadMorphProps = {
   style?: ViewStyle;
 };
 
-const GREEN = '#118647';
+const GREEN = '#128143';
 const GOO = [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 30, -12.5];
 const mix = (a: number[], b: number[], k: number) => '#' + a.map((c, i) => Math.round(c + (b[i] - c) * k).toString(16).padStart(2, '0')).join('');
 const cloudPath = Skia.Path.MakeFromSVGString(CLOUD);
 const arrowPath = Skia.Path.MakeFromSVGString(ARROW);
+const cursorPath = Skia.Path.MakeFromSVGString('M0 0v13l3.2-3 2.4 5.2 2-.9-2.4-5.1H10Z');
 const checkPath = Skia.Path.MakeFromSVGString(CHECK);
 
 export function UploadMorph({ size, paused = false, showControls = true, onComplete, reducedMotion, slowMotion, style }: UploadMorphProps) {
@@ -38,9 +39,9 @@ export function UploadMorph({ size, paused = false, showControls = true, onCompl
     const frame = (now: number) => {
       if (!alive) return; raf = requestAnimationFrame(frame);
       const dt = last ? Math.min(0.05, (now - last) / 1000) : 0; last = now;
-      if (live.current.reduced) clock = MARK.shrink + 0.9;
+      if (live.current.reduced) clock = MARK.shrink1 + 0.8;
       else if (!live.current.paused) clock += dt * (live.current.slow ? 0.25 : 1);
-      if (clock >= MARK.shrink + 0.5 && !fired) { fired = true; live.current.onComplete?.(); }
+      if (clock >= MARK.shrink1 + 0.2 && !fired) { fired = true; live.current.onComplete?.(); }
       if (clock >= UP_DURATION) fired = false;
       setT(clock);
     };
@@ -48,83 +49,83 @@ export function UploadMorph({ size, paused = false, showControls = true, onCompl
     return () => { alive = false; cancelAnimationFrame(raf); };
   }, [run]);
 
-  const font = useMemo(() => { try { return matchFont({ fontFamily: 'sans-serif', fontSize: 13, fontWeight: '600' }); } catch { return null; } }, []);
-  const small = useMemo(() => { try { return matchFont({ fontFamily: 'sans-serif', fontSize: 10, fontWeight: '600' }); } catch { return null; } }, []);
+  const font = useMemo(() => { try { return matchFont({ fontFamily: 'sans-serif', fontSize: 15.5, fontWeight: '700' }); } catch { return null; } }, []);
+  const small = useMemo(() => { try { return matchFont({ fontFamily: 'sans-serif', fontSize: 12.5, fontWeight: '700' }); } catch { return null; } }, []);
   const width = size ?? Math.min(320, win.width - 32), k = width / UP_W;
   const f = uploadFrame(t);
   const x0 = f.pillX - f.pillW / 2, y0 = f.pillY - f.pillH / 2, r = f.pillH / 2;
-  const fade = t > UP_DURATION - 0.3 ? Math.max(0, (UP_DURATION - t) / 0.3) : 1;
-  const body = mix([0xe6, 0xe3, 0xdf], [0xcf, 0xe9, 0xd8], f.hover);
-  const edge = x0 + f.pillW + 36 - (f.pillW + 60) * f.green;
+  const body = mix([0xe7, 0xe5, 0xe1], [0xde, 0xeb, 0xe0], f.hover);
+  const edge = x0 + 211 + 10 - 260 * f.green;
   const shape = (grow: number, color: string) => (
     <>
       <RoundedRect x={x0 - grow} y={y0 - grow} width={f.pillW + grow * 2} height={f.pillH + grow * 2} r={r + grow} color={color} />
       {f.lumpH > 0 && <RoundedRect x={f.lumpX - f.lumpW / 2 - grow} y={f.lumpY - f.lumpH / 2 - grow} width={f.lumpW + grow * 2} height={f.lumpH + grow * 2} r={Math.min(f.lumpW, f.lumpH) / 2 + grow} color={color} />}
     </>
   );
-  const label = font && f.label ? font.measureText(f.label).width : 0;
-  const tick = f.icon === 'tick-text';
-  const labelX = (tick ? f.pillX + 8 : f.pillX + 18) - label / 2;
+  const ink = f.iconWhite ? '#ffffff' : '#555555';
+  const pctFill = f.pctTone === 'green' ? GREEN : f.pctTone === 'amber' ? '#b08a3e' : '#666666';
   const pctText = f.pct + '%', pctW = small ? small.measureText(pctText).width : 0;
-  const ico = (cx: number, s: number) => [{ translateX: cx }, { translateY: f.pillY }, { scale: s }, { translateX: -12 }, { translateY: -12 }];
+  const ico = [{ translateX: f.iconX }, { translateY: f.pillY }, { scaleX: f.iconScale * f.iconSx }, { scaleY: f.iconScale * f.iconSy }, { translateX: -12 }, { translateY: -12 }];
+  const gooLayer = <Paint><Blur blur={6.5} /><ColorMatrix matrix={GOO} /></Paint>;
 
   return (
     <View style={[styles.wrap, style]} accessible accessibilityLabel="Upload button animation. A file drops onto the pill, a percentage counts up, the pill fills green and settles into an Uploaded check.">
-      <Canvas style={{ width, height: UP_H * k, borderRadius: 14, backgroundColor: '#f2eff0' }}>
-        <Group transform={[{ scale: k }]} opacity={fade}>
+      <Canvas style={{ width, height: UP_H * k, borderRadius: 14, backgroundColor: '#f3eeef' }}>
+        <Group transform={[{ scale: k }]}>
           {/* Goo: blur the shapes, then threshold the alpha, so the pill and the lump melt into one liquid outline. */}
-          <Group layer={<Paint><Blur blur={7.5} /><ColorMatrix matrix={GOO} /></Paint>}>
-            {shape(3.5, '#ffffff')}
-          </Group>
-          {!f.done && (
-            <Group layer={<Paint><Blur blur={7.5} /><ColorMatrix matrix={GOO} /></Paint>}>
-              {shape(0, body)}
-            </Group>
-          )}
-          {f.done && (
-            <Group layer={<Paint><Blur blur={7.5} /><ColorMatrix matrix={GOO} /></Paint>}>
-              {shape(0, GREEN)}
-              {f.bubbles.map((b, i) => <Circle key={i} cx={b.x} cy={b.y} r={b.r} color={GREEN} />)}
-            </Group>
-          )}
-          {!f.done && f.green > 0 && (
-            <Mask mode="alpha" mask={<Group layer={<Paint><Blur blur={7.5} /><ColorMatrix matrix={GOO} /></Paint>}>{shape(0, '#ffffff')}</Group>}>
-              <Rect x={edge - 30} y={0} width={UP_W} height={UP_H}>
-                <LinearGradient start={vec(edge - 30, 0)} end={vec(edge, 0)} colors={['#11864700', GREEN]} />
+          <Group layer={gooLayer}>{shape(3.5, '#fefafb')}</Group>
+          <Group layer={gooLayer}>{shape(0, body)}</Group>
+          {f.green > 0 && (
+            <Mask mode="alpha" mask={<Group layer={gooLayer}>{shape(0, '#ffffff')}</Group>}>
+              <Rect x={edge} y={0} width={24} height={UP_H}>
+                <LinearGradient start={vec(edge, 0)} end={vec(edge + 24, 0)} colors={['#12814300', GREEN]} />
               </Rect>
-              <Rect x={edge} y={0} width={UP_W} height={UP_H} color={GREEN} />
+              <Rect x={edge + 24} y={0} width={UP_W} height={UP_H} color={GREEN} />
             </Mask>
           )}
-          {f.cap > 0 && (
-            <Group clip={Skia.RRectXY(Skia.XYWHRect(x0, y0, f.pillW, f.pillH), r, r)}>
-              <RoundedRect x={x0} y={y0} width={50} height={f.pillH} r={r} color="#d8d5d0" opacity={f.cap * (1 - f.hover * 0.5)} />
-            </Group>
-          )}
-          {f.dashed > 0 && (
-            <RoundedRect x={x0 - 1} y={y0 - 1} width={f.pillW + 2} height={f.pillH + 2} r={r + 1} color={GREEN} style="stroke" strokeWidth={1.4} opacity={f.dashed}>
-              <DashPathEffect intervals={[4, 3]} />
+          {f.cap > 0 && <Rect x={x0 + 49} y={y0} width={2} height={f.pillH} color="#ffffff" opacity={f.cap} />}
+          {f.hover > 0 && (
+            <RoundedRect x={x0 + 0.5} y={y0 + 0.5} width={f.pillW - 1} height={f.pillH - 1} r={r - 0.5} color="#6b8f7d" style="stroke" strokeWidth={1} opacity={f.hover}>
+              <DashPathEffect intervals={[4, 2.5]} />
             </RoundedRect>
           )}
-          {f.icon === 'cloud' && cloudPath && arrowPath && (
-            <Group transform={ico(f.iconX, f.iconScale)} opacity={f.iconAlpha}>
-              <Path path={cloudPath} style="stroke" strokeWidth={1.7} strokeCap="round" strokeJoin="round" color={f.green > 0.5 ? '#ffffff' : '#2c2c2c'} />
-              <Path path={arrowPath} style="stroke" strokeWidth={1.7} strokeCap="round" strokeJoin="round" color={f.green > 0.5 ? '#ffffff' : '#2c2c2c'} opacity={f.arrow} />
+          {cloudPath && arrowPath && checkPath && (
+            <Group transform={ico} opacity={f.iconAlpha}>
+              {f.icon === 'cloud' && <>
+                <Path path={cloudPath} style="stroke" strokeWidth={1.5} strokeCap="round" strokeJoin="round" color={ink} />
+                <Path path={arrowPath} style="stroke" strokeWidth={1.5} strokeCap="round" strokeJoin="round" color={ink} opacity={f.arrow} />
+              </>}
+              {f.icon === 'check' && <Path path={checkPath} style="stroke" strokeWidth={0.9} strokeCap="round" strokeJoin="round" color="#ffffff" />}
             </Group>
           )}
-          {(f.icon === 'check' || tick) && checkPath && (
-            <Group transform={ico(f.iconX, f.iconScale * (tick ? 1.1 : 1))} opacity={tick ? f.labelAlpha : f.iconAlpha}>
-              <Path path={checkPath} style="stroke" strokeWidth={2.2} strokeCap="round" strokeJoin="round" color="#ffffff" />
-            </Group>
-          )}
-          {font && <SkiaText x={labelX} y={f.pillY + 4.5} text={f.label} font={font} color={tick ? '#ffffff' : '#2a2a2a'} opacity={f.labelAlpha} />}
-          <Group transform={[{ translateX: f.fileX }, { translateY: f.fileY }, { rotate: (f.fileRot * Math.PI) / 180 }, { scale: f.fileScale }]} opacity={f.fileAlpha}>
+          {font && f.labels.map((l, i) => {
+            if (l.alpha <= 0.01) return null;
+            const w = font.measureText(l.text).width;
+            const text = <SkiaText key={i} x={l.x - w / 2} y={f.pillY + 5.4} text={l.text} font={font} color={i === 3 ? '#ffffff' : '#222222'} opacity={l.alpha * (i === 2 ? 0.9 : 1)} />;
+            return i === 3 ? <Group key={i} clip={Skia.XYWHRect(l.x - w / 2 - 2, 0, (w + 4) * l.clip, UP_H)}>{text}</Group> : text;
+          })}
+          <Group transform={[{ translateX: f.fileX }, { translateY: f.fileY }, { rotate: (f.fileRot * Math.PI) / 180 }, { scale: 1.6 }]} opacity={f.fileAlpha}>
             <RoundedRect x={-13} y={-17} width={26} height={34} r={3} color="#ffffff" />
             <RoundedRect x={-8} y={-11} width={13} height={2} r={1} color="#c9c6c6" />
             <RoundedRect x={-8} y={-6.5} width={16} height={2} r={1} color="#c9c6c6" />
             <RoundedRect x={-8} y={-2} width={10} height={2} r={1} color="#c9c6c6" />
             <RoundedRect x={-12} y={5} width={14} height={7} r={1.6} color="#d52b2b" />
+            <Circle cx={13} cy={-8} r={2.2} color="#ffffff" opacity={f.ring} />
+            <Circle cx={13} cy={-8} r={2.2} color="#9a9797" style="stroke" strokeWidth={0.8} opacity={f.ring} />
           </Group>
-          {small && <SkiaText x={x0 + 30 - pctW / 2} y={y0 - 8} text={pctText} font={small} color={f.pct >= 100 ? GREEN : f.pct >= 80 ? '#c88a1a' : '#777777'} opacity={f.pctAlpha} />}
+          {small && <SkiaText x={f.pctX - pctW / 2} y={f.pctY} text={pctText} font={small} color={pctFill} opacity={f.pctAlpha} />}
+          {f.cursor.a > 0.01 && cursorPath && (
+            <Group transform={[{ translateX: f.cursor.x }, { translateY: f.cursor.y }]} opacity={f.cursor.a}>
+              <Path path={cursorPath} color="#222222" />
+              <Path path={cursorPath} color="#ffffff" style="stroke" strokeWidth={1} />
+            </Group>
+          )}
+          {f.bubbles.map((b, i) => (
+            <Group key={i} opacity={b.a}>
+              <Circle cx={b.x} cy={b.y} r={b.r} color="#e9f3ec" opacity={0.5} />
+              <Circle cx={b.x} cy={b.y} r={b.r} color="#9fd0b2" style="stroke" strokeWidth={0.9} />
+            </Group>
+          ))}
         </Group>
       </Canvas>
       {showControls && (
