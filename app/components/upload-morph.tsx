@@ -46,10 +46,12 @@ export function UploadMorphPreview() {
     <svg className={styles.svg} viewBox={`0 0 ${UP_W} ${UP_H}`} role="img" aria-label="Upload button animation. A file drops onto the pill, the pill stretches around it like liquid, a percentage counts up, the pill fills green and settles into an Uploaded check.">
       <defs>
         <filter id="um-goo" x="-30%" y="-80%" width="160%" height="260%" colorInterpolationFilters="sRGB"><feGaussianBlur stdDeviation="6.5" /><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 30 -12.5" /></filter>
-        <filter id="um-goo2" x="-30%" y="-150%" width="160%" height="400%" colorInterpolationFilters="sRGB"><feGaussianBlur stdDeviation="3.8" /><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 30 -12.5" /></filter>
+        <filter id="um-goo2" x="-30%" y="-150%" width="160%" height="400%" colorInterpolationFilters="sRGB"><feGaussianBlur stdDeviation="7.5" /><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 30 -12.5" /></filter>
         <filter id="um-sh" x="-20%" y="-60%" width="140%" height="240%"><feDropShadow dx="0" dy="2" stdDeviation="3" floodColor="#000" floodOpacity="0.12" /></filter>
         <linearGradient id="um-wipe" gradientUnits="userSpaceOnUse" x1={edge} y1="0" x2={edge + 24} y2="0"><stop offset="0" stopColor={GREEN} stopOpacity="0" /><stop offset="1" stopColor={GREEN} /></linearGradient>
         <clipPath id="um-up"><rect x={f.pillX - 35} y={0} width={80 * f.labels[3].clip} height={UP_H} /></clipPath>
+        <pattern id="um-dash" width="6.5" height="6.5" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><rect width="4" height="6.5" fill="#6b8f7d" /></pattern>
+        <mask id="um-ring" maskUnits="userSpaceOnUse" x="0" y="0" width={UP_W} height={UP_H}><g filter="url(#um-goo)">{shape(0.9, '#fff')}</g><g filter="url(#um-goo)">{shape(-0.9, '#000')}</g></mask>
         <mask id="um-mask" maskUnits="userSpaceOnUse" x="0" y="0" width={UP_W} height={UP_H}><g filter="url(#um-goo)">{shape(0, '#fff')}</g></mask>
       </defs>
       <g filter="url(#um-sh)"><g filter="url(#um-goo)">{shape(3.5, '#fefafb')}</g></g>
@@ -57,7 +59,7 @@ export function UploadMorphPreview() {
       {f.bubbles.length > 0 && <g filter="url(#um-goo2)">{shape(0, GREEN)}{f.bubbles.map((b, i) => <circle key={i} cx={b.x} cy={b.y} r={b.r} fill={GREEN} />)}</g>}
       {f.green > 0 && <g mask="url(#um-mask)"><rect x={edge} y={0} width={UP_W} height={UP_H} fill="url(#um-wipe)" /><rect x={edge + 24} y={0} width={UP_W} height={UP_H} fill={GREEN} /></g>}
       {f.cap > 0 && <rect x={x0 + 49} y={y0} width={2} height={f.pillH} fill="#fff" opacity={f.cap} />}
-      {f.hover > 0 && <rect x={x0 + 0.5} y={y0 + 0.5} width={f.pillW - 1} height={f.pillH - 1} rx={rx - 0.5} fill="none" stroke="#6b8f7d" strokeWidth={1} strokeDasharray="4 2.5" opacity={f.hover} />}
+      {f.hover > 0 && <g mask="url(#um-ring)" opacity={f.hover}><rect x={0} y={0} width={UP_W} height={UP_H} fill="url(#um-dash)" /></g>}
       <g transform={`translate(${f.iconX} ${f.pillY}) scale(${f.iconScale * f.iconSx} ${f.iconScale * f.iconSy}) translate(-12 -12)`} opacity={f.iconAlpha} fill="none" stroke={ink} strokeWidth={f.icon === 'check' ? 0.9 : 1.5} strokeLinecap="round" strokeLinejoin="round">
         {f.icon === 'cloud' && <><path d={CLOUD} /><path d={ARROW} opacity={f.arrow} /></>}
         {f.icon === 'check' && <path d={CHECK} />}

@@ -3,7 +3,7 @@
 // Every key time below was measured from the reference reel, frame by frame at 30 fps.
 export const UP_W = 320;
 export const UP_H = 200;
-export const UP_DURATION = 6.57;
+export const UP_DURATION = 7.2;
 export const CLOUD = 'M6.5 18a4.5 4.5 0 0 1-.4-8.98A6 6 0 0 1 17.6 8.4 4.8 4.8 0 0 1 17.5 18Z';
 export const ARROW = 'M12 16V10M9.4 12.4 12 9.8l2.6 2.6';
 export const CHECK = 'M6.5 12.8l3.7 3.7 7.3-8.2';
@@ -45,7 +45,7 @@ export const MARK = {
   hover1: [0.5, 1.08], hover2: [1.43, 1.88],
   drop: 1.85, name: 2.35, up0: 2.5, up1: 3.65,
   wipe0: 3.65, wipe1: 4.1, pctOut: 4.15, iconMove: 4.25, arrowOut: 4.45, chev: 4.75, check: 4.85,
-  shrink0: 5.2, shrink1: 5.45, bubbles: 5.9,
+  shrink0: 5.2, shrink1: 5.45, bubbles: 5.7,
 } as const;
 
 // Percentages read off the reel, time to percent. Uneven on purpose: a slow start, a stall, a burst, a fast finish.
@@ -91,12 +91,13 @@ export function uploadFrame(time: number): UploadFrame {
 
   // Goo lump: a tab that rises toward the file while hovering, then a bulge that wraps the file and rides with it.
   const wrapIn = ease(seg(t, M.drop, M.drop + 0.25)) * (1 - ease(seg(t, M.up1 + 0.05, M.up1 + 0.3)));
-    const lumpOn = wrapIn;
-  const lumpW = lerp(30, 72, wrapIn) * lumpOn;
+  const hoverLump = hoverShown;
+  const lumpOn = Math.max(hoverLump, wrapIn);
+  const lumpW = lerp(34, 72, wrapIn) * lumpOn;
   const wrapH = lerp(86, 68, ease(seg(t, M.drop + 0.35, M.drop + 1.0)));
-  const lumpH = lumpOn < 0.01 ? 0 : lerp(PILL_H, wrapH, wrapIn);
-  const lumpX = lerp(L0 + 24, fileX, ease(seg(t, M.drop - 0.05, M.drop + 0.25)));
-  const lumpY = cy;
+  const lumpH = lumpOn < 0.01 ? 0 : lerp(PILL_H + 26 * hoverLump, wrapH, wrapIn);
+  const lumpX = lerp(L0 + 26, fileX, ease(seg(t, M.drop - 0.05, M.drop + 0.25)));
+  const lumpY = cy - 13 * hoverLump * (1 - wrapIn);
 
   // Labels.
   const labels: Label[] = [];
@@ -135,12 +136,12 @@ export function uploadFrame(time: number): UploadFrame {
   const curA = ease(seg(t, M.drop - 0.02, M.drop + 0.05)) * (1 - ease(seg(t, 2.5, 2.75)));
   const cur = { x: lerp(L0 + 20, L0 + 14, ease(seg(t, 2.3, 2.6))), y: lerp(64, 48, ease(seg(t, 2.3, 2.6))), a: curA };
 
-  // Gooey droplets: green drops bud off the top right of the finished pill and rise away.
+  // Gooey droplets, same as v2: filled green drops bud out of the finished pill's top right edge, drift up and shrink away.
   const bubbles: UploadFrame['bubbles'] = [];
-  const seed: [number, number, number, number][] = [[0, 0, 6, 0], [-15, 3, 5, 0.1], [12, 2, 4.6, 0.16]];
-  for (const [dx, dy, r, delay] of seed) {
-    const u = seg(t, M.bubbles + delay, UP_DURATION);
-    if (u > 0) bubbles.push({ x: cx + END_W / 2 - 18 + dx + 4 * u, y: cy - PILL_H / 2 + 6 + dy - 46 * out(u), r: r * Math.min(1, u * 8) * (1 - ease(seg(u, 0.75, 1))), a: 1 });
+  const seed = [[0, 0.0, 12], [22, 0.14, 10], [-18, 0.28, 9.5], [38, 0.4, 9]];
+  for (const [dx, delay, r] of seed) {
+    const u = seg(t, M.bubbles + delay, M.bubbles + delay + 1.1);
+    if (u > 0 && u < 1) bubbles.push({ x: cx + END_W / 2 - 18 + dx + Math.sin(u * 5 + dx) * 2.5, y: cy - PILL_H / 2 + 8 - ease(u) * 54, r: r * (0.5 + 0.5 * Math.min(1, u * 3)) * (1 - u * u * 0.85), a: 1 });
   }
 
   return {

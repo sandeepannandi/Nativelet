@@ -22,6 +22,9 @@ const GOO = [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 30, -12.5];
 const mix = (a: number[], b: number[], k: number) => '#' + a.map((c, i) => Math.round(c + (b[i] - c) * k).toString(16).padStart(2, '0')).join('');
 const cloudPath = Skia.Path.MakeFromSVGString(CLOUD);
 const arrowPath = Skia.Path.MakeFromSVGString(ARROW);
+// Diagonal stripes, 4 on / 2.5 off, clipped by the goo outline ring so the dashes follow the pill and the tab.
+const DASH_LINES = Array.from({ length: 90 }, (_, i) => -60 + i * 6.5);
+const dashLine = (x: number) => Skia.Path.MakeFromSVGString(`M${x} 260L${x + 260} 0`)!;
 const cursorPath = Skia.Path.MakeFromSVGString('M0 0v13l3.2-3 2.4 5.2 2-.9-2.4-5.1H10Z');
 const checkPath = Skia.Path.MakeFromSVGString(CHECK);
 
@@ -66,7 +69,7 @@ export function UploadMorph({ size, paused = false, showControls = true, onCompl
   const pctFill = f.pctTone === 'green' ? GREEN : f.pctTone === 'amber' ? '#b08a3e' : '#666666';
   const pctText = f.pct + '%', pctW = small ? small.measureText(pctText).width : 0;
   const ico = [{ translateX: f.iconX }, { translateY: f.pillY }, { scaleX: f.iconScale * f.iconSx }, { scaleY: f.iconScale * f.iconSy }, { translateX: -12 }, { translateY: -12 }];
-  const dropLayer = <Paint><Blur blur={3.8} /><ColorMatrix matrix={GOO} /></Paint>;
+  const dropLayer = <Paint><Blur blur={7.5} /><ColorMatrix matrix={GOO} /></Paint>;
   const gooLayer = <Paint><Blur blur={6.5} /><ColorMatrix matrix={GOO} /></Paint>;
 
   return (
@@ -87,9 +90,11 @@ export function UploadMorph({ size, paused = false, showControls = true, onCompl
           )}
           {f.cap > 0 && <Rect x={x0 + 49} y={y0} width={2} height={f.pillH} color="#ffffff" opacity={f.cap} />}
           {f.hover > 0 && (
-            <RoundedRect x={x0 + 0.5} y={y0 + 0.5} width={f.pillW - 1} height={f.pillH - 1} r={r - 0.5} color="#6b8f7d" style="stroke" strokeWidth={1} opacity={f.hover}>
-              <DashPathEffect intervals={[4, 2.5]} />
-            </RoundedRect>
+            <Mask mode="luminance" mask={<Group><Group layer={gooLayer}>{shape(0.9, '#ffffff')}</Group><Group layer={gooLayer}>{shape(-0.9, '#000000')}</Group></Group>}>
+              <Group opacity={f.hover}>
+                {DASH_LINES.map(x => <Path key={x} path={dashLine(x)} style="stroke" strokeWidth={2.8} color="#6b8f7d" />)}
+              </Group>
+            </Mask>
           )}
           {cloudPath && arrowPath && checkPath && (
             <Group transform={ico} opacity={f.iconAlpha}>
