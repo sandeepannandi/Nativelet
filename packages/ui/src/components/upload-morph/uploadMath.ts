@@ -91,13 +91,12 @@ export function uploadFrame(time: number): UploadFrame {
 
   // Goo lump: a tab that rises toward the file while hovering, then a bulge that wraps the file and rides with it.
   const wrapIn = ease(seg(t, M.drop, M.drop + 0.25)) * (1 - ease(seg(t, M.up1 + 0.05, M.up1 + 0.3)));
-  const hoverLump = hover * (1 - ease(seg(t, M.drop, M.drop + 0.2)));
-  const lumpOn = Math.max(hoverLump, wrapIn);
+    const lumpOn = wrapIn;
   const lumpW = lerp(30, 72, wrapIn) * lumpOn;
   const wrapH = lerp(86, 68, ease(seg(t, M.drop + 0.35, M.drop + 1.0)));
-  const lumpH = lumpOn < 0.01 ? 0 : lerp(PILL_H + 16 * hoverLump, wrapH, wrapIn);
+  const lumpH = lumpOn < 0.01 ? 0 : lerp(PILL_H, wrapH, wrapIn);
   const lumpX = lerp(L0 + 24, fileX, ease(seg(t, M.drop - 0.05, M.drop + 0.25)));
-  const lumpY = cy - 8 * hoverLump * (1 - wrapIn);
+  const lumpY = cy;
 
   // Labels.
   const labels: Label[] = [];
@@ -118,9 +117,9 @@ export function uploadFrame(time: number): UploadFrame {
 
   // Icon: a small cloud at the left, travels to the middle and grows, loses its arrow, then a check, then a small check beside "Uploaded".
   let icon: UploadFrame['icon'] = 'cloud', arrow = 1;
-  let iconX = L0 + 26, iconScale = 0.6, iconSx = 1, iconSy = 1, iconAlpha = 1;
+  let iconX = L0 + 26, iconScale = 0.78, iconSx = 1, iconSy = 1, iconAlpha = 1;
   const mv = ease(seg(t, M.iconMove, M.iconMove + 0.18));
-  iconX = lerp(L0 + 26, cx, mv); iconScale = lerp(0.6, 1.05, mv);
+  iconX = lerp(L0 + 26, cx, mv); iconScale = lerp(0.78, 1.05, mv);
   if (t >= M.arrowOut) { arrow = 1 - ease(seg(t, M.arrowOut, M.arrowOut + 0.25)); iconScale = lerp(1.05, 1.15, ease(seg(t, M.arrowOut, M.arrowOut + 0.25))); }
   if (t >= M.chev) {
     icon = 'check';
@@ -136,12 +135,12 @@ export function uploadFrame(time: number): UploadFrame {
   const curA = ease(seg(t, M.drop - 0.02, M.drop + 0.05)) * (1 - ease(seg(t, 2.5, 2.75)));
   const cur = { x: lerp(L0 + 20, L0 + 14, ease(seg(t, 2.3, 2.6))), y: lerp(64, 48, ease(seg(t, 2.3, 2.6))), a: curA };
 
-  // Bubbles: a few small hollow rings that rise from the top right corner of the finished pill.
+  // Gooey droplets: green drops bud off the top right of the finished pill and rise away.
   const bubbles: UploadFrame['bubbles'] = [];
-  const seed: [number, number, number, number][] = [[0, 0, 3.4, 0], [-4, 5, 2, 0.1], [5, 3, 1.7, 0.18]];
+  const seed: [number, number, number, number][] = [[0, 0, 6, 0], [-15, 3, 5, 0.1], [12, 2, 4.6, 0.16]];
   for (const [dx, dy, r, delay] of seed) {
     const u = seg(t, M.bubbles + delay, UP_DURATION);
-    if (u > 0) bubbles.push({ x: cx + END_W / 2 - 9 + dx + 5 * u + Math.sin(u * 9 + dx) * 1.5, y: cy - PILL_H / 2 - 2 + dy - 17 * u, r: r * (0.6 + 0.4 * Math.min(1, u * 5)), a: 0.9 });
+    if (u > 0) bubbles.push({ x: cx + END_W / 2 - 18 + dx + 4 * u, y: cy - PILL_H / 2 + 6 + dy - 46 * out(u), r: r * Math.min(1, u * 8) * (1 - ease(seg(u, 0.75, 1))), a: 1 });
   }
 
   return {

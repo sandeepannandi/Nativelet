@@ -46,6 +46,7 @@ export function UploadMorphPreview() {
     <svg className={styles.svg} viewBox={`0 0 ${UP_W} ${UP_H}`} role="img" aria-label="Upload button animation. A file drops onto the pill, the pill stretches around it like liquid, a percentage counts up, the pill fills green and settles into an Uploaded check.">
       <defs>
         <filter id="um-goo" x="-30%" y="-80%" width="160%" height="260%" colorInterpolationFilters="sRGB"><feGaussianBlur stdDeviation="6.5" /><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 30 -12.5" /></filter>
+        <filter id="um-goo2" x="-30%" y="-150%" width="160%" height="400%" colorInterpolationFilters="sRGB"><feGaussianBlur stdDeviation="3.8" /><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 30 -12.5" /></filter>
         <filter id="um-sh" x="-20%" y="-60%" width="140%" height="240%"><feDropShadow dx="0" dy="2" stdDeviation="3" floodColor="#000" floodOpacity="0.12" /></filter>
         <linearGradient id="um-wipe" gradientUnits="userSpaceOnUse" x1={edge} y1="0" x2={edge + 24} y2="0"><stop offset="0" stopColor={GREEN} stopOpacity="0" /><stop offset="1" stopColor={GREEN} /></linearGradient>
         <clipPath id="um-up"><rect x={f.pillX - 35} y={0} width={80 * f.labels[3].clip} height={UP_H} /></clipPath>
@@ -53,6 +54,7 @@ export function UploadMorphPreview() {
       </defs>
       <g filter="url(#um-sh)"><g filter="url(#um-goo)">{shape(3.5, '#fefafb')}</g></g>
       <g filter="url(#um-goo)">{shape(0, body)}</g>
+      {f.bubbles.length > 0 && <g filter="url(#um-goo2)">{shape(0, GREEN)}{f.bubbles.map((b, i) => <circle key={i} cx={b.x} cy={b.y} r={b.r} fill={GREEN} />)}</g>}
       {f.green > 0 && <g mask="url(#um-mask)"><rect x={edge} y={0} width={UP_W} height={UP_H} fill="url(#um-wipe)" /><rect x={edge + 24} y={0} width={UP_W} height={UP_H} fill={GREEN} /></g>}
       {f.cap > 0 && <rect x={x0 + 49} y={y0} width={2} height={f.pillH} fill="#fff" opacity={f.cap} />}
       {f.hover > 0 && <rect x={x0 + 0.5} y={y0 + 0.5} width={f.pillW - 1} height={f.pillH - 1} rx={rx - 0.5} fill="none" stroke="#6b8f7d" strokeWidth={1} strokeDasharray="4 2.5" opacity={f.hover} />}
@@ -64,7 +66,6 @@ export function UploadMorphPreview() {
       <File x={f.fileX} y={f.fileY} rot={f.fileRot} s={1.6} a={f.fileAlpha} ring={f.ring} />
       <text x={f.pctX} y={f.pctY} fontSize={12.5} fontWeight={700} fontFamily={FONT} fill={pctFill} opacity={f.pctAlpha} textAnchor="middle" style={{ fontVariantNumeric: 'tabular-nums' }}>{f.pct}%</text>
       {f.cursor.a > 0.01 && <path d="M0 0v13l3.2-3 2.4 5.2 2-.9-2.4-5.1H10Z" transform={`translate(${f.cursor.x} ${f.cursor.y})`} fill="#222" stroke="#fff" strokeWidth={1} opacity={f.cursor.a} />}
-      {f.bubbles.map((b, i) => <circle key={i} cx={b.x} cy={b.y} r={b.r} fill="#e9f3ec" fillOpacity={0.5} stroke="#9fd0b2" strokeWidth={0.9} opacity={b.a} />)}
     </svg>
     <div className={styles.controls}>
       <button onClick={() => setRun(r => r + 1)}>Replay</button>
