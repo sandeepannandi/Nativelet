@@ -1,0 +1,18 @@
+{
+  "slug": "smoke-flow",
+  "files": [
+    "SmokeFlow.tsx",
+    "smokeMath.ts",
+    "Example.tsx",
+    "README.md",
+    "LICENSE"
+  ],
+  "title": "Smoke Flow",
+  "category": "interaction",
+  "dependencies": [
+    "react",
+    "react-native",
+    "@shopify/react-native-skia",
+    "react-native-gesture-handler"
+  ]
+}
