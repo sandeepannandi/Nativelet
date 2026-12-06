@@ -1,0 +1,17 @@
+{
+  "slug": "context-menu",
+  "files": [
+    "ContextMenu.tsx",
+    "ctxMath.ts",
+    "Example.tsx",
+    "README.md",
+    "LICENSE"
+  ],
+  "title": "Context Menu",
+  "category": "interaction",
+  "dependencies": [
+    "react",
+    "react-native",
+    "@shopify/react-native-skia"
+  ]
+}
