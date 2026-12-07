@@ -1,0 +1,18 @@
+{
+  "slug": "storm-rod",
+  "files": [
+    "StormRod.tsx",
+    "stormMath.ts",
+    "Example.tsx",
+    "README.md",
+    "LICENSE"
+  ],
+  "title": "Storm Rod",
+  "category": "interaction",
+  "dependencies": [
+    "react",
+    "react-native",
+    "@shopify/react-native-skia",
+    "react-native-gesture-handler"
+  ]
+}
