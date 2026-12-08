@@ -1,0 +1,18 @@
+{
+  "slug": "splash-tank",
+  "files": [
+    "SplashTank.tsx",
+    "splashMath.ts",
+    "Example.tsx",
+    "README.md",
+    "LICENSE"
+  ],
+  "title": "Splash Tank",
+  "category": "interaction",
+  "dependencies": [
+    "react",
+    "react-native",
+    "@shopify/react-native-skia",
+    "react-native-gesture-handler"
+  ]
+}
