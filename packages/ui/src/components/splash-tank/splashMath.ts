@@ -97,9 +97,9 @@ const REST_RHO = latticeKernel(2);
 // fraction of this, so the surface tracks the bulk. SPLAT_R and wt are
 // re-declared at the scene; keep the two in sync.
 const REST_CELL = (() => {
-  const w = (d: number) => { const a = Math.max(0, 1 - Math.abs(d) / 7); return a * a; };
+  const w = (d: number) => { const a = Math.max(0, 1 - Math.abs(d) / 12); return a * a; };
   let sum = 0;
-  for (let row = -3; row <= 3; row++) for (let col = -3; col <= 3; col++) {
+  for (let row = -4; row <= 4; row++) for (let col = -4; col <= 4; col++) {
     const dx = (col + (row % 2 ? 0.5 : 0)) * SPACING, dy = row * SPACING * 0.866;
     sum += w(dx) * w(dy);
   }
@@ -350,15 +350,15 @@ const mix = (a: string, b: string, t: number) => {
   const ch = (sh: number) => Math.round(((na >> sh & 255) * (1 - t) + (nb >> sh & 255) * t));
   return `#${((ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).padStart(6, '0')}`;
 };
-const SPLAT_R = 7;
+const SPLAT_R = 12;
 const wt = (d: number) => { const a = Math.max(0, 1 - Math.abs(d) / SPLAT_R); return a * a; };
 
 function splat(s: Splash) {
   const m = s.mass; m.fill(0);
   for (let i = 0; i < s.n; i++) {
     const gx = (s.x[i] - GX0) / CELL, gy = (s.y[i] - GY0) / CELL;
-    const x0 = Math.max(0, Math.floor(gx - 2)), x1 = Math.min(GW - 1, Math.ceil(gx + 2));
-    const y0 = Math.max(0, Math.floor(gy - 2)), y1 = Math.min(GH - 1, Math.ceil(gy + 2));
+    const x0 = Math.max(0, Math.floor(gx - 3)), x1 = Math.min(GW - 1, Math.ceil(gx + 3));
+    const y0 = Math.max(0, Math.floor(gy - 3)), y1 = Math.min(GH - 1, Math.ceil(gy + 3));
     for (let yy = y0; yy <= y1; yy++) for (let xx = x0; xx <= x1; xx++) {
       const w = wt((gx - xx) * CELL) * wt((gy - yy) * CELL);
       if (w > 0) m[yy * GW + xx] += w;
@@ -408,7 +408,7 @@ export function splashScene(s: Splash): SpScene {
   const marks: SpMark[] = [];
   const o = s.o;
   splat(s);
-  const iso = 0.45 * REST_CELL;
+  const iso = 0.5 * REST_CELL;
   const { fill, line } = msquares(s.mass, iso);
   // Bulk surface height for events and the water gradient.
   let top = TY1;
