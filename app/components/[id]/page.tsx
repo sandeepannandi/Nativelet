@@ -22,7 +22,7 @@ const COVERS: Partial<Record<ComponentId, string>> = {
   lavalamp: "/lava-lamp-cover.svg",
   jelly: "/jelly-poke-cover.svg",
   storm: "/storm-rod-cover.svg",
-  forcechains: "/force-chains-cover.svg",
+  forcechains: "/force-chains-cover.png",
   upload: "/upload-morph-cover.svg",
   schrodinger: "/schrodinger-tank-cover.svg",
   pottery: "/pottery-cover.svg",

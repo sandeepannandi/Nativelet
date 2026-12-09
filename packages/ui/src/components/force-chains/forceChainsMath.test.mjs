@@ -119,3 +119,20 @@ test('retardation maps to black then to the first orders', () => {
   const second = fcFringeColor(1100);
   assert.ok(Math.abs(second[0] - fcFringeColor(0)[0]) > 0.1, 'higher orders cycle');
 });
+
+test('the load paths run as threads through the pile', () => {
+  const s = createForceChains();
+  run(s, 0.5);
+  assert.ok(s.links.length > s.discs.length, `expected a contact network, got ${s.links.length} links`);
+  const byForce = [...s.links].sort((a, b) => b.f - a.f);
+  const strong = byForce[Math.floor(byForce.length * 0.02)];
+  const weak = byForce[byForce.length - 1];
+  const raster = forceChainsRaster(s, 1);
+  const sample = (l) => {
+    const x = Math.min(raster.w - 1, Math.max(0, Math.round((l.ax + l.bx) / 2)));
+    const y = Math.min(raster.h - 1, Math.max(0, Math.round((l.ay + l.by) / 2)));
+    const o = (y * raster.w + x) * 4;
+    return raster.data[o] + raster.data[o + 1] + raster.data[o + 2];
+  };
+  assert.ok(sample(strong) > sample(weak) * 1.5, `the loaded path is the bright one (${sample(strong)} vs ${sample(weak)})`);
+});

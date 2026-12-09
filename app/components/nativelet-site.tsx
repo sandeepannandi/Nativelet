@@ -647,7 +647,7 @@ export default function NativeletSite({
                 <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 62</span><strong>Liquid Pull-to-Refresh</strong><small>Pull the list down · a drop of water stretches, snaps and refreshes</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
               </button>
               <button className={gallery.tile} hidden={!matches("Force Chains", "Squeeze the pile · rainbow fringes trace the load paths")} onClick={(event) => openComponent(event, "forcechains")} aria-haspopup="dialog" aria-label="Open Force Chains web preview">
-                <div className={gallery.study} aria-hidden="true"><img src="/force-chains-cover.svg" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
+                <div className={gallery.study} aria-hidden="true"><img src="/force-chains-cover.png" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
                 <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 69</span><strong>Force Chains</strong><small>Squeeze the pile · rainbow fringes trace the load paths</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
               </button>
               <button className={gallery.tile} hidden={!matches("Storm Rod", "Drag the wand · fractal lightning forks to the ground rods")} onClick={(event) => openComponent(event, "storm")} aria-haspopup="dialog" aria-label="Open Storm Rod web preview">
