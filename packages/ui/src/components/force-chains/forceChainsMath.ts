@@ -14,7 +14,7 @@ const TOP = FC_PLATE.y;
 const FLOOR = FC_PLATE.y + FC_PLATE.h;
 
 const H = 1 / 240;
-const G = 1400;
+const G = 700;
 const MU = 0.55;
 const SLOP = 0.06;
 const BETA = 0.2;
@@ -31,15 +31,19 @@ export type FcOptions = {
   analyzer: number;
 };
 
-export const FC_DEFAULTS: FcOptions = { gain: 0.014, polarizer: "circular", analyzer: 0 };
+export const FC_DEFAULTS: FcOptions = { gain: 0.06, polarizer: "circular", analyzer: 0 };
 
 export const FC_PRESETS = {
-  field: { gain: 0.014, polarizer: "circular" as FcPolarizer },
-  stress: { gain: 0.03, polarizer: "circular" as FcPolarizer },
-  isoclinic: { gain: 0.014, polarizer: "linear" as FcPolarizer, analyzer: 0.5 },
+  field: { gain: 0.06, polarizer: "circular" as FcPolarizer },
+  stress: { gain: 0.11, polarizer: "circular" as FcPolarizer },
+  isoclinic: { gain: 0.06, polarizer: "linear" as FcPolarizer, analyzer: 0.5 },
 };
 
 export type FcOptContact = { x: number; y: number; fx: number; fy: number };
+
+/** One hop of a load path: from a disc centre (or a wall contact) through the
+ * contact point to the other disc centre (or the other wall contact). */
+export type FcLink = { ax: number; ay: number; bx: number; by: number; f: number };
 
 export type FcDisc = {
   x: number;
@@ -80,6 +84,10 @@ export type FcSim = {
   jawForce: number;
   meanForce: number;
   peakForce: number;
+  /** Live contact points with the normal force each one carries, world units. */
+  contactPts: { x: number; y: number; f: number }[];
+  /** Load paths through the contact network: centre to contact to centre. */
+  links: FcLink[];
 };
 
 type Ct = {
@@ -165,6 +173,8 @@ export function createForceChains(seed = 7, options: Partial<FcOptions> = {}, co
     jawForce: 0,
     meanForce: 0,
     peakForce: 0,
+    contactPts: [],
+    links: [],
   };
   layout(sim, count);
   charge(sim);
@@ -443,6 +453,27 @@ function updateOptics(sim: FcSim, cts: Ct[], h: number, blend: number) {
   let jawForce = 0;
   for (const c of cts) if (c.i === -3) jawForce += c.jn / h;
   sim.jawForce = jawForce;
+  const pts: { x: number; y: number; f: number }[] = [];
+  for (const c of cts) {
+    const fn = c.jn / h;
+    if (fn > 0) pts.push({ x: c.px, y: c.py, f: fn });
+  }
+  sim.contactPts = pts;
+  const links: FcLink[] = [];
+  for (const c of cts) {
+    const fn = c.jn / h;
+    if (fn <= 0) continue;
+    const bi = c.i >= 0 ? ds[c.i] : null;
+    const bj = c.j >= 0 ? ds[c.j] : null;
+    links.push({
+      ax: bi ? bi.x : c.px,
+      ay: bi ? bi.y : c.py,
+      bx: bj ? bj.x : c.px,
+      by: bj ? bj.y : c.py,
+      f: fn,
+    });
+  }
+  sim.links = links;
   for (const d of ds) {
     for (const o of d.opt) {
       const mag = Math.hypot(o.fx, o.fy);
@@ -538,29 +569,94 @@ export function forceChainsReset(sim: FcSim, seed = sim.seed) {
 
 /* ---- optics ------------------------------------------------------------ */
 
-const LAMBDAS = [650, 532, 450];
 const MAXD = 2400;
-const TAB = LAMBDAS.map((lam) => {
-  const t = new Float32Array(MAXD + 2);
-  for (let i = 0; i <= MAXD + 1; i++) {
-    const s = Math.sin((Math.PI * i) / lam);
-    t[i] = s * s;
+
+/**
+ * White-light fringe colour. A crossed circular polariscope extinguishes each
+ * wavelength by sin^2(pi d / lambda), so integrating that over the visible
+ * spectrum gives the tint sequence real photoelastic fringes show: black at
+ * zero, then grey, white, yellow, red, violet, blue, green as the retardation
+ * climbs. Precomputed once into a lookup table.
+ */
+const FRINGE_LUT = (() => {
+  const lut = new Float32Array((MAXD + 2) * 3);
+  const raw = new Float32Array((MAXD + 2) * 3);
+  const lam: number[] = [];
+  const cr: number[] = [];
+  const cg: number[] = [];
+  const cb: number[] = [];
+  for (let w = 400; w <= 700; w += 5) {
+    let r = 0;
+    let g = 0;
+    let b = 0;
+    if (w < 440) {
+      r = -(w - 440) / 60;
+      b = 1;
+    } else if (w < 490) {
+      g = (w - 440) / 50;
+      b = 1;
+    } else if (w < 510) {
+      g = 1;
+      b = -(w - 510) / 20;
+    } else if (w < 580) {
+      r = (w - 510) / 70;
+      g = 1;
+    } else if (w < 645) {
+      r = 1;
+      g = -(w - 645) / 65;
+    } else {
+      r = 1;
+    }
+    let f = 1;
+    if (w > 700) f = 0.3 + (0.7 * (780 - w)) / 80;
+    else if (w < 420) f = 0.3 + (0.7 * (w - 380)) / 40;
+    lam.push(w);
+    cr.push(r * f);
+    cg.push(g * f);
+    cb.push(b * f);
   }
-  return t;
-});
+  let mr = 0;
+  let mg = 0;
+  let mb = 0;
+  for (let i = 0; i <= MAXD + 1; i++) {
+    let sr = 0;
+    let sg = 0;
+    let sb = 0;
+    for (let k = 0; k < lam.length; k++) {
+      const sn = Math.sin((Math.PI * i) / lam[k]);
+      const v = sn * sn;
+      sr += cr[k] * v;
+      sg += cg[k] * v;
+      sb += cb[k] * v;
+    }
+    raw[i * 3] = sr;
+    raw[i * 3 + 1] = sg;
+    raw[i * 3 + 2] = sb;
+    if (sr > mr) mr = sr;
+    if (sg > mg) mg = sg;
+    if (sb > mb) mb = sb;
+  }
+  for (let i = 0; i <= MAXD + 1; i++) {
+    lut[i * 3] = raw[i * 3] / mr;
+    lut[i * 3 + 1] = raw[i * 3 + 1] / mg;
+    lut[i * 3 + 2] = raw[i * 3 + 2] / mb;
+  }
+  return lut;
+})();
 
 const GAMMA = new Uint8Array(256);
 for (let i = 0; i < 256; i++) GAMMA[i] = Math.round(Math.pow(i / 255, 1.3) * 255);
 
-/** Fringe colour for a retardation in nanometres, crossed circular polariscope. */
+/** Fringe colour for a retardation in nanometres, crossed white-light polariscope. */
 export function fcFringeColor(delta: number): [number, number, number] {
   const d = clamp(delta, 0, MAXD);
   const i0 = d | 0;
   const f = d - i0;
+  const o = i0 * 3;
   return [
-    TAB[0][i0] * (1 - f) + TAB[0][i0 + 1] * f,
-    TAB[1][i0] * (1 - f) + TAB[1][i0 + 1] * f,
-    TAB[2][i0] * (1 - f) + TAB[2][i0 + 1] * f,
+    FRINGE_LUT[o] * (1 - f) + FRINGE_LUT[o + 3] * f,
+    FRINGE_LUT[o + 1] * (1 - f) + FRINGE_LUT[o + 4] * f,
+    FRINGE_LUT[o + 2] * (1 - f) + FRINGE_LUT[o + 5] * f,
   ];
 }
 
@@ -613,9 +709,11 @@ export function forceChainsRaster(sim: FcSim, scale = 1): FcRaster {
   const ana = sim.options.analyzer;
   const k2 = -2 / Math.PI;
   const inv = 1 / scale;
-  const tR = TAB[0];
-  const tG = TAB[1];
-  const tB = TAB[2];
+  const lut = FRINGE_LUT;
+
+  const ord = new Float32Array(w * h);
+  const isoc = new Float32Array(w * h);
+  const msk = new Uint8Array(w * h);
 
   for (let py = 0; py < h; py++) {
     const wy = (py + 0.5) * inv;
@@ -656,26 +754,158 @@ export function forceChainsRaster(sim: FcSim, scale = 1): FcRaster {
       }
       const dxx = sxx - syy;
       const dsig = Math.sqrt(dxx * dxx + 4 * sxy * sxy);
-      let delta = dsig * gain;
-      if (delta > MAXD) delta = MAXD;
-      const i0 = delta | 0;
-      const f = delta - i0;
-      let r = tR[i0] * (1 - f) + tR[i0 + 1] * f;
-      let g = tG[i0] * (1 - f) + tG[i0 + 1] * f;
-      let b = tB[i0] * (1 - f) + tB[i0 + 1] * f;
+      const idx = py * w + px;
+      ord[idx] = dsig * gain;
+      msk[idx] = 1;
       if (linear) {
         const phi = 0.5 * Math.atan2(2 * sxy, dxx);
-        const iso = Math.sin(2 * (phi - ana));
-        const m = iso * iso;
-        r *= m;
-        g *= m;
-        b *= m;
+        const s = Math.sin(2 * (phi - ana));
+        isoc[idx] = s * s;
       }
-      const o = (py * w + px) * 4;
-      data[o] = GAMMA[(r * 255) | 0];
-      data[o + 1] = GAMMA[(g * 255) | 0];
-      data[o + 2] = GAMMA[(b * 255) | 0];
-      data[o + 3] = 255;
+    }
+  }
+
+  // The field is singular at a contact, so at pixel scale the orders there alias
+  // into confetti. Average the retardation over the patch the camera would
+  // resolve: the bands come out smooth and the loaded path stays a thread.
+  const sm = new Float32Array(w * h);
+  for (let py = 0; py < h; py++) {
+    for (let px = 0; px < w; px++) {
+      const i = py * w + px;
+      if (!msk[i]) continue;
+      let sum = 0;
+      let cnt = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        const y = py + dy;
+        if (y < 0 || y >= h) continue;
+        for (let dx = -1; dx <= 1; dx++) {
+          const x = px + dx;
+          if (x < 0 || x >= w) continue;
+          const j = y * w + x;
+          if (!msk[j]) continue;
+          sum += ord[j];
+          cnt++;
+        }
+      }
+      sm[i] = cnt ? sum / cnt : ord[i];
+    }
+  }
+
+  for (let i = 0; i < w * h; i++) {
+    if (!msk[i]) continue;
+    const order = sm[i];
+    const delta = order > MAXD ? MAXD : order;
+    const i0 = delta | 0;
+    const f = delta - i0;
+    const lo = i0 * 3;
+    let r = lut[lo] * (1 - f) + lut[lo + 3] * f;
+    let g = lut[lo + 1] * (1 - f) + lut[lo + 4] * f;
+    let b = lut[lo + 2] * (1 - f) + lut[lo + 5] * f;
+    if (linear) {
+      const m = isoc[i];
+      r *= m;
+      g *= m;
+      b *= m;
+    }
+    const o = i * 4;
+    data[o] = GAMMA[(r * 255) | 0] * 0.56;
+    data[o + 1] = GAMMA[(g * 255) | 0] * 0.56;
+    data[o + 2] = GAMMA[(b * 255) | 0] * 0.56;
+    data[o + 3] = 255;
+  }
+
+  // Load paths through the contact network: each link runs from a disc centre
+  // through the contact point it carries to the next disc centre, weighted by
+  // the normal force there. The fringes sit on these paths, so drawing the paths
+  // turns a row of separate stars into one continuous chain.
+  const links = sim.links;
+  if (links.length) {
+    // Reference force is the 60th percentile of the contacts, so the whole pile
+    // shows its load paths and the few chains carrying most of it still stand out.
+    const fs = links.map((l) => l.f).sort((a, b) => a - b);
+    const fref = Math.max(1, fs[Math.floor(fs.length * 0.8)]);
+    const s2 = 1 / (2 * 3.0 * 3.0);
+    const pad = Math.ceil(4.2 * scale) + 1;
+    for (let i = 0; i < links.length; i++) {
+      const L = links[i];
+      const t = L.f / fref;
+      const u = clamp((t - 0.7) / 1.0, 0, 1);
+      const amp = 0.06 + 0.72 * (u * u * (3 - 2 * u));
+      if (amp < 0.04) continue;
+      const wCore = 0.72 + 0.5 * u;
+      const s1 = 1 / (2 * wCore * wCore);
+      const ax = L.ax * scale;
+      const ay = L.ay * scale;
+      const bx = L.bx * scale;
+      const by = L.by * scale;
+      const vx = bx - ax;
+      const vy = by - ay;
+      const vv = vx * vx + vy * vy;
+      const x0 = Math.max(0, Math.floor(Math.min(ax, bx) - pad));
+      const x1 = Math.min(w - 1, Math.ceil(Math.max(ax, bx) + pad));
+      const y0 = Math.max(0, Math.floor(Math.min(ay, by) - pad));
+      const y1 = Math.min(h - 1, Math.ceil(Math.max(ay, by) + pad));
+      const inv2 = 1 / (scale * scale);
+      for (let y = y0; y <= y1; y++) {
+        const qy = y + 0.5 - ay;
+        for (let x = x0; x <= x1; x++) {
+          const qx = x + 0.5 - ax;
+          let u = vv > 0 ? (qx * vx + qy * vy) / vv : 0;
+          if (u < 0) u = 0;
+          else if (u > 1) u = 1;
+          const dx = qx - vx * u;
+          const dy = qy - vy * u;
+          const d2 = (dx * dx + dy * dy) * inv2;
+          const g1 = Math.exp(-d2 * s1);
+          const g2 = Math.exp(-d2 * s2);
+          if (g2 < 0.02 && g1 < 0.02) continue;
+          const o = (y * w + x) * 4;
+          const core = amp * g1;
+          const halo = amp * 0.5 * g2;
+          data[o] += core * 255 + halo * 116;
+          data[o + 1] += core * 250 + halo * 168;
+          data[o + 2] += core * 236 + halo * 255;
+          data[o + 3] = 255;
+        }
+      }
+    }
+  }
+
+  // The discs nearly touch, so the field at a contact bridges the thin gap
+  // between them: stamp the contact singularity with the force it carries so a
+  // chain runs on from disc to disc instead of stopping at every rim.
+  const pts = sim.contactPts;
+  if (pts.length) {
+    let fmax = 1;
+    for (let i = 0; i < pts.length; i++) if (pts[i].f > fmax) fmax = pts[i].f;
+    const ref = fmax * 0.5;
+    const sig2 = 1 / (2 * 1.7 * 1.7);
+    const rad = Math.max(2, Math.ceil(5 * scale));
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      const t = p.f > ref ? 1 : p.f / ref;
+      const a = t * t * (3 - 2 * t) * 0.8;
+      if (a < 0.04) continue;
+      const cx = p.x * scale;
+      const cy = p.y * scale;
+      const x0 = Math.max(0, Math.floor(cx - rad));
+      const x1 = Math.min(w - 1, Math.ceil(cx + rad));
+      const y0 = Math.max(0, Math.floor(cy - rad));
+      const y1 = Math.min(h - 1, Math.ceil(cy + rad));
+      for (let y = y0; y <= y1; y++) {
+        const dy = (y + 0.5 - cy) / scale;
+        for (let x = x0; x <= x1; x++) {
+          const dx = (x + 0.5 - cx) / scale;
+          const g2 = Math.exp(-(dx * dx + dy * dy) * sig2);
+          if (g2 < 0.03) continue;
+          const o = (y * w + x) * 4;
+          const v = a * g2;
+          data[o] += v * 240;
+          data[o + 1] += v * 232;
+          data[o + 2] += v * 210;
+          data[o + 3] = 255;
+        }
+      }
     }
   }
   sim.raster = { w, h, data, scale, version: (cached ? cached.version : 0) + 1 };
