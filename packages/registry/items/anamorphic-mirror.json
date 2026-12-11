@@ -1,0 +1,17 @@
+{
+  "slug": "anamorphic-mirror",
+  "files": [
+    "AnamorphicMirror.tsx",
+    "mirrorMath.ts",
+    "Example.tsx",
+    "README.md",
+    "LICENSE"
+  ],
+  "title": "Anamorphic Mirror",
+  "category": "interaction",
+  "dependencies": [
+    "react",
+    "react-native",
+    "@shopify/react-native-skia"
+  ]
+}
