@@ -420,20 +420,73 @@ function bandPath(a: P2, b: P2, half: number): string {
   return polyPath(p, Math.min(half, l / 2));
 }
 
-/** Brushed metal: a soft vertical ramp with a bright band and a dark rim. */
-function plateFill(a: P2, b: P2, bright: number) {
-  return {
-    lin: [a.x, a.y, b.x, b.y] as [number, number, number, number],
-    stops: [
-      [0, `rgb(${Math.round(72 * bright)},${Math.round(79 * bright)},${Math.round(92 * bright)})`],
-      [0.26, `rgb(${Math.round(150 * bright)},${Math.round(160 * bright)},${Math.round(178 * bright)})`],
-      [0.46, `rgb(${Math.round(104 * bright)},${Math.round(112 * bright)},${Math.round(128 * bright)})`],
-      [0.72, `rgb(${Math.round(62 * bright)},${Math.round(68 * bright)},${Math.round(80 * bright)})`],
-      [1, `rgb(${Math.round(30 * bright)},${Math.round(34 * bright)},${Math.round(42 * bright)})`],
-    ] as [number, string][],
-  };
+/** The studio key light in world space: upper left, slightly toward the camera. */
+const LIGHT: V3 = { x: -0.418, y: 0.796, z: 0.438 };
+
+function cross(a: V3, b: V3): V3 {
+  return { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x };
 }
 
+function unit(a: V3): V3 {
+  const l = len(a) || 1;
+  return { x: a.x / l, y: a.y / l, z: a.z / l };
+}
+
+/** Cool steel in rgb units, kept a touch blue the way brushed metal reads. */
+function steel(v: number): string {
+  const r = Math.round(clamp(v * 0.95, 0, 255));
+  const g = Math.round(clamp(v * 0.98, 0, 255));
+  const b = Math.round(clamp(v * 1.06, 0, 255));
+  return `rgb(${r},${g},${b})`;
+}
+
+/** Deterministic per-streak jitter, so the brush grain is not a stripe pattern. */
+function grain(i: number): number {
+  const s = Math.sin(i * 12.9898 + 78.233) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+/** A line through `c` along `u` at an offset along `v`, clipped to a triangle. */
+function clipToTri(
+  c: { x: number; y: number },
+  u: { x: number; y: number },
+  v: { x: number; y: number },
+  off: number,
+  tri: [number, number][],
+): [[number, number], [number, number]] | null {
+  const px = c.x + v.x * off;
+  const py = c.y + v.y * off;
+  const gx = (tri[0][0] + tri[1][0] + tri[2][0]) / 3;
+  const gy = (tri[0][1] + tri[1][1] + tri[2][1]) / 3;
+  let lo = -4000;
+  let hi = 4000;
+  for (let i = 0; i < 3; i += 1) {
+    const a = tri[i];
+    const b = tri[(i + 1) % 3];
+    let nx = -(b[1] - a[1]);
+    let ny = b[0] - a[0];
+    if (nx * (gx - a[0]) + ny * (gy - a[1]) < 0) {
+      nx = -nx;
+      ny = -ny;
+    }
+    const da = nx * (px - a[0]) + ny * (py - a[1]);
+    const du = nx * u.x + ny * u.y;
+    if (Math.abs(du) < 1e-6) {
+      if (da < 0) return null;
+    } else {
+      const t = -da / du;
+      if (du > 0) lo = Math.max(lo, t);
+      else hi = Math.min(hi, t);
+      if (lo > hi) return null;
+    }
+  }
+  return [
+    [px + u.x * lo, py + u.y * lo],
+    [px + u.x * hi, py + u.y * hi],
+  ];
+}
+
+/** Polished tube: a narrow hot band with a dark body either side of it. */
 function strutFill(a: P2, b: P2) {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
@@ -446,13 +499,14 @@ function strutFill(a: P2, b: P2) {
   return {
     lin: [mx + nx * w, my + ny * w, mx - nx * w, my - ny * w] as [number, number, number, number],
     stops: [
-      [0, '#1b1f27'],
-      [0.12, '#525b6a'],
-      [0.26, '#c3cddc'],
-      [0.36, '#7c8697'],
-      [0.55, '#3c434f'],
-      [0.78, '#232830'],
-      [1, '#12151b'],
+      [0, '#0a0d13'],
+      [0.10, '#2b323d'],
+      [0.19, '#c9d5e8'],
+      [0.25, '#78849a'],
+      [0.36, '#282e37'],
+      [0.62, '#191e26'],
+      [0.85, '#0a0d12'],
+      [1, '#030508'],
     ] as [number, string][],
   };
 }
@@ -534,62 +588,129 @@ export function ttScene(s: TtState): TtScene {
     const dy = thick * ((top[0].s + top[1].s + top[2].s) / 3);
     const face = top.map((p) => [p.x, p.y] as [number, number]);
     const side = top.map((p) => [p.x, p.y + dy] as [number, number]);
+    const cx = (face[0][0] + face[1][0] + face[2][0]) / 3;
+    const cy = (face[0][1] + face[1][1] + face[2][1]) / 3;
+    const R = Math.max(...face.map((p) => Math.hypot(p[0] - cx, p[1] - cy)));
+
+    // How hard the key light hits the plate, from its own normal, so the shading
+    // follows the plate as it tilts.
+    const w0 = s.nodes[idx[0]].p;
+    const w1 = s.nodes[idx[1]].p;
+    const w2 = s.nodes[idx[2]].p;
+    let nrm = unit(cross(sub(w1, w0), sub(w2, w0)));
+    if (nrm.y < 0) nrm = { x: -nrm.x, y: -nrm.y, z: -nrm.z };
+    const ndl = clamp(nrm.x * LIGHT.x + nrm.y * LIGHT.y + nrm.z * LIGHT.z, 0, 1);
+    const grazing = clamp(1 - Math.abs(nrm.z), 0, 1);
+
+    // Screen direction of the light, so the lit side of the plate is the bright one.
+    const wc = { x: (w0.x + w1.x + w2.x) / 3, y: (w0.y + w1.y + w2.y) / 3, z: (w0.z + w1.z + w2.z) / 3 };
+    const pc = project(wc);
+    const pl = project({ x: wc.x + LIGHT.x * 14, y: wc.y + LIGHT.y * 14, z: wc.z + LIGHT.z * 14 });
+    const lx0 = pl.x - pc.x;
+    const ly0 = pl.y - pc.y;
+    const ll = Math.hypot(lx0, ly0) || 1;
+    const lx = lx0 / ll;
+    const ly = ly0 / ll;
+
+    // The brush runs along one plate edge; the shading ramp runs across it.
+    const ex0 = face[1][0] - face[0][0];
+    const ey0 = face[1][1] - face[0][1];
+    const el0 = Math.hypot(ex0, ey0) || 1;
+    const u = { x: ex0 / el0, y: ey0 / el0 };
+    let v = { x: -u.y, y: u.x };
+    if (v.x * lx + v.y * ly < 0) v = { x: -v.x, y: -v.y };
+
+    // Mid tone of the plate in rgb units: bright metal, darker where the light grazes off.
+    const mid = bright * (82 + 74 * ndl);
+    const bandI = clamp(mid * 1.35 + 35, 0, 250);
+    const tBand = clamp(0.60 + 0.3 * (1 - ndl) - 0.1 * grazing, 0.58, 0.86);
+
     items.push({
       z: zc,
       draw: () => {
-        // Thickness first, then the brushed top face over it.
+        // Thickness first, each side shaded by which way it turns.
         for (let i = 0; i < 3; i += 1) {
           const a = face[i];
           const b = face[(i + 1) % 3];
           const a2 = side[i];
           const b2 = side[(i + 1) % 3];
+          let nx = -(b[1] - a[1]);
+          let ny = b[0] - a[0];
+          const nl = Math.hypot(nx, ny) || 1;
+          nx /= nl;
+          ny /= nl;
+          if (nx * (cx - a[0]) + ny * (cy - a[1]) < 0) {
+            nx = -nx;
+            ny = -ny;
+          }
+          const lam = clamp(0.5 + 0.5 * (nx * lx + ny * ly), 0, 1);
           marks.push({
             d: `M ${f2(a[0])} ${f2(a[1])} L ${f2(b[0])} ${f2(b[1])} L ${f2(b2[0])} ${f2(b2[1])} L ${f2(a2[0])} ${f2(a2[1])} Z`,
             fill: {
               lin: [a[0], a[1], a2[0], a2[1]],
               stops: [
-                [0, `rgb(${Math.round(74 * bright)},${Math.round(80 * bright)},${Math.round(92 * bright)})`],
-                [1, `rgb(${Math.round(34 * bright)},${Math.round(38 * bright)},${Math.round(46 * bright)})`],
+                [0, steel(mid * (0.30 + 0.52 * lam))],
+                [1, steel(mid * 0.20)],
               ],
             },
           });
         }
-        const cx = top.reduce((a, p) => a + p.x, 0) / 3;
-        const cy = top.reduce((a, p) => a + p.y, 0) / 3;
-        const rr = Math.min(...top.map((p) => Math.hypot(p.x - cx, p.y - cy)));
-        marks.push({ d: polyPath(face, 9), fill: plateFill({ x: cx, y: cy - rr, s: 1, z: 0 }, { x: cx, y: cy + rr, s: 1, z: 0 }, bright) });
-        // Brushed streaks and a specular edge.
+
+        // The brushed top face: dark body, a narrow specular band on the lit side.
         marks.push({
           d: polyPath(face, 9),
           fill: {
-            lin: [cx - rr, cy, cx + rr, cy],
+            lin: [cx - v.x * R, cy - v.y * R, cx + v.x * R, cy + v.y * R],
             stops: [
-              [0, 'rgba(255,255,255,0.05)'],
-              [0.4, 'rgba(255,255,255,0.16)'],
-              [0.6, 'rgba(255,255,255,0.06)'],
-              [1, 'rgba(0,0,0,0.10)'],
+              [0, steel(mid * 0.34)],
+              [0.20, steel(mid * 0.58)],
+              [0.42, steel(mid * 0.84)],
+              [tBand - 0.13, steel(mid * 0.97)],
+              [tBand - 0.05, steel(mid * 1.04)],
+              [tBand, `rgb(${Math.round(bandI)},${Math.round(Math.min(255, bandI + 5))},${Math.round(Math.min(255, bandI + 14))})`],
+              [Math.min(0.96, tBand + 0.05), steel(mid * 1.0)],
+              [1, steel(mid * 0.60)],
             ],
           },
         });
-        // Brushed grain: fine streaks along the plate.
-        const ux = top[1].x - top[0].x;
-        const uy = top[1].y - top[0].y;
-        const ul = Math.hypot(ux, uy) || 1;
-        for (let k = 1; k <= 7; k += 1) {
-          const t = k / 8;
-          const ax = top[0].x + (top[2].x - top[0].x) * t;
-          const ay = top[0].y + (top[2].y - top[0].y) * t;
-          const bx = ax + (ux / ul) * rr * 1.4;
-          const by = ay + (uy / ul) * rr * 1.4;
+
+        // Brush grain: fine streaks along the plate, clipped to the face.
+        const streakN = 18;
+        for (let k = 0; k < streakN; k += 1) {
+          const off = (-0.94 + (1.88 * (k + 0.5)) / streakN) * R;
+          const seg = clipToTri({ x: cx, y: cy }, u, v, off, face);
+          if (!seg) continue;
+          const g = grain(k);
           marks.push({
-            d: `M ${f2(ax)} ${f2(ay)} L ${f2(bx)} ${f2(by)}`,
-            stroke: k % 2 ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.10)',
-            sw: 0.7,
+            d: `M ${f2(seg[0][0])} ${f2(seg[0][1])} L ${f2(seg[1][0])} ${f2(seg[1][1])}`,
+            stroke: g > 0.5 ? `rgba(240,247,255,${f2(0.04 + 0.09 * g)})` : `rgba(6,10,16,${f2(0.03 + 0.07 * g)})`,
+            sw: 0.6 + 0.5 * g,
             cap: 'butt',
           });
         }
-        marks.push({ d: polyPath(face, 9), stroke: 'rgba(236,244,255,0.62)', sw: 1.2 });
-        marks.push({ d: polyPath(side, 9), stroke: 'rgba(150,164,186,0.18)', sw: 0.9 });
+
+        // Edges: hot where the plate turns into the light, dark away from it.
+        for (let i = 0; i < 3; i += 1) {
+          const a = face[i];
+          const b = face[(i + 1) % 3];
+          let nx = -(b[1] - a[1]);
+          let ny = b[0] - a[0];
+          const nl = Math.hypot(nx, ny) || 1;
+          nx /= nl;
+          ny /= nl;
+          if (nx * (cx - a[0]) + ny * (cy - a[1]) < 0) {
+            nx = -nx;
+            ny = -ny;
+          }
+          const lam = nx * lx + ny * ly;
+          marks.push({
+            d: `M ${f2(a[0])} ${f2(a[1])} L ${f2(b[0])} ${f2(b[1])}`,
+            stroke: lam > 0.15 ? `rgba(240,247,255,${f2(0.15 + 0.30 * lam)})` : 'rgba(4,7,12,0.45)',
+            sw: lam > 0.15 ? 1.0 + 0.4 * lam : 1.0,
+            cap: 'butt',
+          });
+        }
+        marks.push({ d: polyPath(side, 9), stroke: 'rgba(128,142,166,0.16)', sw: 0.8 });
       },
     });
   };
@@ -607,13 +728,25 @@ export function ttScene(s: TtState): TtScene {
         draw: () => {
           const half = STRUT_R * ((a.s + b.s) / 2);
           marks.push({ d: bandPath(a, b, half), fill: strutFill(a, b) });
-          marks.push({ d: bandPath(a, b, half * 0.34), fill: 'rgba(255,255,255,0.16)' });
+          marks.push({ d: bandPath(a, b, half * 0.20), fill: 'rgba(255,255,255,0.34)' });
           marks.push({ d: bandPath(a, b, half), stroke: 'rgba(18,22,30,0.55)', sw: 0.8 });
           for (const p of [a, b]) {
             marks.push({
               d: `M ${f2(p.x - half)} ${f2(p.y)} A ${half} ${half * 0.62} 0 1 0 ${f2(p.x + half)} ${f2(p.y)} A ${half} ${half * 0.62} 0 1 0 ${f2(p.x - half)} ${f2(p.y)} Z`,
-              fill: '#9aa4b4',
-              alpha: 0.9,
+              fill: {
+                rad: [p.x - half * 0.3, p.y - half * 0.35, half * 1.5],
+                stops: [
+                  [0, '#cfd9e8'],
+                  [0.5, '#8e99ab'],
+                  [1, '#2b323c'],
+                ],
+              },
+              alpha: 0.95,
+            });
+            marks.push({
+              d: `M ${f2(p.x - half)} ${f2(p.y)} A ${half} ${half * 0.62} 0 1 0 ${f2(p.x + half)} ${f2(p.y)} A ${half} ${half * 0.62} 0 1 0 ${f2(p.x - half)} ${f2(p.y)} Z`,
+              stroke: 'rgba(6,9,14,0.55)',
+              sw: 0.8,
             });
           }
         },
@@ -624,8 +757,8 @@ export function ttScene(s: TtState): TtScene {
         draw: () => {
           const w = 1.9 * ((a.s + b.s) / 2);
           marks.push({ d: `M ${f2(a.x)} ${f2(a.y)} L ${f2(b.x)} ${f2(b.y)}`, stroke: 'rgba(6,9,14,0.95)', sw: w + 1.8, cap: 'round' });
-          marks.push({ d: `M ${f2(a.x)} ${f2(a.y)} L ${f2(b.x)} ${f2(b.y)}`, stroke: '#6d7789', sw: w, cap: 'round' });
-          marks.push({ d: `M ${f2(a.x - w * 0.3)} ${f2(a.y - w * 0.3)} L ${f2(b.x - w * 0.3)} ${f2(b.y - w * 0.3)}`, stroke: 'rgba(240,246,255,0.72)', sw: Math.max(0.7, w * 0.42), cap: 'round' });
+          marks.push({ d: `M ${f2(a.x)} ${f2(a.y)} L ${f2(b.x)} ${f2(b.y)}`, stroke: '#98a6bb', sw: w, cap: 'round' });
+          marks.push({ d: `M ${f2(a.x - w * 0.3)} ${f2(a.y - w * 0.3)} L ${f2(b.x - w * 0.3)} ${f2(b.y - w * 0.3)}`, stroke: 'rgba(252,255,255,0.92)', sw: Math.max(0.8, w * 0.46), cap: 'round' });
         },
       });
     }
