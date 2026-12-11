@@ -163,7 +163,7 @@ export type Rgb = [number, number, number];
 
 const GOLD: Rgb = [214, 173, 111];
 const CREAM: Rgb = [244, 238, 224];
-const DEEP: Rgb = [17, 22, 38];
+const DEEP: Rgb = [44, 58, 86];
 
 function distToSeg(px: number, py: number, ax: number, ay: number, bx: number, by: number) {
   const vx = bx - ax;
@@ -356,24 +356,32 @@ const SOFTBOX = Math.cos(19 * DEG);
 
 /** What the studio looks like in a given reflected direction. */
 export function mmStudio(r: V3): Rgb {
-  const t = clamp(0.5 + r.y * 2.2, 0, 1);
-  const back: Rgb = [13, 17, 24];
-  const floor: Rgb = [40, 42, 48];
+  // A reflected ray that leaves the cylinder shallowly travels further across
+  // the studio, where the table runs into the lit backdrop; a steep one lands on
+  // the dark table close to the sheet. That is what draws the horizon across the
+  // middle of the cylinder and the cool light above it.
+  const down = clamp(-r.y, 0, 1);
+  const far = clamp((0.82 - down) / 0.42, 0, 1);
+  const near: Rgb = [186, 182, 172];
+  const lit: Rgb = [238, 234, 224];
   let c: Rgb = [
-    floor[0] + (back[0] - floor[0]) * t,
-    floor[1] + (back[1] - floor[1]) * t,
-    floor[2] + (back[2] - floor[2]) * t,
+    near[0] + (lit[0] - near[0]) * far,
+    near[1] + (lit[1] - near[1]) * far,
+    near[2] + (lit[2] - near[2]) * far,
   ];
+  const up = clamp(r.y * 3.4, 0, 1);
+  if (up > 0) {
+    const back: Rgb = [176, 180, 186];
+    c = [c[0] + (back[0] - c[0]) * up, c[1] + (back[1] - c[1]) * up, c[2] + (back[2] - c[2]) * up];
+  }
   const d = r.x * MM_LIGHT.x + r.y * MM_LIGHT.y + r.z * MM_LIGHT.z;
   if (d > SOFTBOX) {
     const k = Math.pow(clamp((d - SOFTBOX) / (1 - SOFTBOX), 0, 1), 0.55);
-    c = [c[0] + 210 * k, c[1] + 216 * k, c[2] + 226 * k];
+    c = [c[0] + 208 * k, c[1] + 214 * k, c[2] + 224 * k];
   }
-  // The overhead panel: what actually makes chrome read as chrome, a broad soft
-  // light on the ceiling caught along the top of the cylinder.
-  const up = clamp((r.y - 0.55) / 0.45, 0, 1);
-  if (up > 0) {
-    const k = Math.pow(up, 1.6) * 150;
+  const panel = clamp((r.y - 0.55) / 0.45, 0, 1);
+  if (panel > 0) {
+    const k = Math.pow(panel, 1.6) * 148;
     c = [c[0] + k * 0.94, c[1] + k * 0.97, c[2] + k];
   }
   return c;
@@ -392,10 +400,13 @@ export function mmShadeMirror(sx: number, sy: number, cyl: Cyl, tab: PrintTable)
   if (P) base = mmSamplePrint(tab, P);
   if (!base) base = mmStudio(r);
   const amb = 4 + 5 * Math.pow(1 - Q.y / CYL_H, 2);
+  // Where the surface curves away the studio falls off, which is what makes a
+  // cylinder read as round rather than as a flat black card.
+  const round = 0.42 + 0.58 * Math.pow(ndv, 0.55);
   return [
-    base[0] * fres * 0.97 + amb * 0.9,
-    base[1] * fres * 0.99 + amb * 1.0,
-    base[2] * fres * 1.02 + amb * 1.2,
+    base[0] * fres * round * 0.97 + amb * 0.9,
+    base[1] * fres * round * 0.99 + amb * 1.0,
+    base[2] * fres * round * 1.02 + amb * 1.2,
   ];
 }
 

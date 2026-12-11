@@ -125,10 +125,18 @@ function drawScene(c: Rec, scene: MirrorScene, image: SkImageType | null) {
   // The cap.
   const cap = Skia.Path.Make();
   cap.addOval(Skia.XYWHRect(scene.cap.cx - scene.cap.rx, scene.cap.cy - scene.cap.ry, scene.cap.rx * 2, scene.cap.ry * 2));
-  c.drawPath(
-    cap,
-    paintOf(['#39414e', '#96a2b4', '#5a6574', '#2b313b'], [0, 0.42, 0.72, 1], { x: scene.cap.cx, y: scene.cap.cy - scene.cap.ry }, { x: scene.cap.cx, y: scene.cap.cy + scene.cap.ry }),
+  const capPaint = Skia.Paint();
+  capPaint.setAntiAlias(true);
+  capPaint.setShader(
+    Skia.Shader.MakeRadialGradient(
+      { x: scene.cap.cx, y: scene.cap.cy - scene.cap.ry * 0.22 },
+      Math.max(0.6, scene.cap.rx),
+      [Skia.Color('#aab6c8'), Skia.Color('#7d899b'), Skia.Color('#333a46')],
+      [0, 0.55, 1],
+      TileMode.Clamp,
+    ),
   );
+  c.drawPath(cap, capPaint);
   const capEdge = Skia.Paint();
   capEdge.setAntiAlias(true);
   capEdge.setStyle(PaintStyle.Stroke);

@@ -32,9 +32,9 @@ function pathOf(pts: [number, number][], hole?: [number, number][]) {
 
 function drawBackdrop(ctx: CanvasRenderingContext2D) {
   const g = ctx.createLinearGradient(0, 0, 0, MM_H);
-  g.addColorStop(0, '#0d1119');
-  g.addColorStop(0.45, '#121822');
-  g.addColorStop(1, '#080a0e');
+  g.addColorStop(0, '#fbf9f3');
+  g.addColorStop(0.45, '#f4f1e8');
+  g.addColorStop(1, '#e9e5da');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, MM_W, MM_H);
   const pool = ctx.createRadialGradient(MM_W / 2, 148, 0, MM_W / 2, 148, 200);
@@ -47,9 +47,9 @@ function drawBackdrop(ctx: CanvasRenderingContext2D) {
 
 function drawTable(ctx: CanvasRenderingContext2D) {
   const g = ctx.createLinearGradient(0, 150, 0, MM_H);
-  g.addColorStop(0, '#1b1f27');
-  g.addColorStop(0.5, '#23272f');
-  g.addColorStop(1, '#15181e');
+  g.addColorStop(0, '#e6e1d5');
+  g.addColorStop(0.5, '#ded9cc');
+  g.addColorStop(1, '#cfc9bb');
   ctx.fillStyle = g;
   ctx.fillRect(0, 150, MM_W, MM_H - 150);
 }
@@ -61,9 +61,9 @@ function drawSheet(ctx: CanvasRenderingContext2D, scene: MirrorScene) {
   ctx.shadowBlur = 12;
   ctx.shadowOffsetY = 3;
   const g = ctx.createLinearGradient(60, 180, 300, 420);
-  g.addColorStop(0, '#615d54');
-  g.addColorStop(0.42, '#514e48');
-  g.addColorStop(1, '#33322e');
+  g.addColorStop(0, '#f8f4e9');
+  g.addColorStop(0.42, '#f1ece0');
+  g.addColorStop(1, '#e4ded0');
   ctx.fillStyle = g;
   ctx.fill(p);
   ctx.restore();
@@ -112,11 +112,12 @@ function drawCap(ctx: CanvasRenderingContext2D, scene: MirrorScene) {
   ctx.save();
   ctx.beginPath();
   ctx.ellipse(cx, cy, Math.max(0.5, rx), Math.max(0.5, ry), 0, 0, Math.PI * 2);
-  const g = ctx.createLinearGradient(cx, cy - ry, cx, cy + ry);
-  g.addColorStop(0, '#39414e');
-  g.addColorStop(0.42, '#96a2b4');
-  g.addColorStop(0.72, '#5a6574');
-  g.addColorStop(1, '#2b313b');
+  // The same studio response as the body: the panel above caught across the
+  // middle of the cap, falling off to the rim so it reads as one object.
+  const g = ctx.createRadialGradient(cx, cy - ry * 0.22, Math.max(0.5, ry * 0.12), cx, cy, Math.max(0.6, rx));
+  g.addColorStop(0, '#e2e6ec');
+  g.addColorStop(0.55, '#b9c0ca');
+  g.addColorStop(1, '#7f8792');
   ctx.fillStyle = g;
   ctx.fill();
   ctx.strokeStyle = 'rgba(226,236,250,0.38)';
