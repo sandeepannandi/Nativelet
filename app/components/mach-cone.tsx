@@ -10,7 +10,6 @@ import {
   machReset,
   machScene,
   machSetOptions,
-  machStats,
   stepMach,
   type McMark,
 } from '../../packages/ui/src/components/mach-cone/machMath';
@@ -60,7 +59,7 @@ export function MachConePreview() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const sim = useRef(createMachCone());
   const [mach, setMach] = useState(sim.current.options.mach);
-  const [readout, setReadout] = useState({ mach: sim.current.machLive, cone: 0, theory: 0 });
+  const [readout, setReadout] = useState({ cone: 0, theory: 0 });
   const [unavailable, setUnavailable] = useState(false);
   const reduced = !!useReducedMotion();
   const latest = useRef({ reduced });
@@ -90,10 +89,13 @@ export function MachConePreview() {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, MC_W, MC_H);
       for (const m of scene.marks) drawMark(ctx, m);
-      if (now - lastRead > 200) {
+      if (now - lastRead > 250) {
         lastRead = now;
-        const live = machStats(sim.current);
-        setReadout({ mach: live.mach, cone: live.coneDeg, theory: live.theoryDeg });
+        const cone = machConeAngle(sim.current);
+        setReadout({
+          cone: ((cone.measured ?? 0) * 180) / Math.PI,
+          theory: ((cone.theory ?? 0) * 180) / Math.PI,
+        });
       }
     };
     raf = requestAnimationFrame(frame);
@@ -115,7 +117,7 @@ export function MachConePreview() {
         ref={canvas}
         className={styles.canvas}
         role="img"
-        aria-label={`A source at Mach ${mach.toFixed(1)}, emitting wavefronts into a medium streaming past it. Above the wave speed the fronts pile up into a shock cone of about ${readout.cone.toFixed(0)} degrees.`}
+        aria-label={`A source flying at Mach ${mach.toFixed(1)}, emitting wavefronts. Above the wave speed the fronts pile up into a shock cone of about ${readout.cone.toFixed(0)} degrees.`}
         tabIndex={0}
         onKeyDown={(e) => {
           if (e.key === ' ' || e.key === 'Enter') {
@@ -133,9 +135,8 @@ export function MachConePreview() {
         <button onClick={() => machReset(sim.current)}>Reset</button>
       </div>
       <p className={styles.readout}>
-        Mach {readout.mach.toFixed(2)} · cone {readout.cone.toFixed(1)}° · asin(c/v) = {readout.theory.toFixed(1)}°
+        Mach {mach.toFixed(1)} · cone {readout.cone.toFixed(1)}° · asin(c/v) = {readout.theory.toFixed(1)}°
       </p>
-      <p className={styles.caption}>Drawn in the source frame: the source holds still and the medium streams past it.</p>
     </div>
   );
 }

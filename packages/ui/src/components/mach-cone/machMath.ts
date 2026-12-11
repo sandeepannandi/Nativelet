@@ -1,17 +1,13 @@
 /* Mach Cone — headless math and scene builder.
  *
- * A source holds still in the frame and the medium streams past it at the
- * source speed, which is a straight run seen from the moving source. It emits a
- * wavefront on a fixed clock; each front is a circle whose centre recedes with
- * the medium at v and whose radius grows at the wave speed c. So a front born
- * `age` ago sits a distance v*age behind the source with radius c*age, and the
- * tangent from the source to it is at asin(c*age / v*age) = asin(c/v): the shock
- * cone, exact at every speed, with no path curvature to blur it.
- *
- * Below Mach 1 the source is inside every front it has emitted, so there is no
- * tangent and no cone; above it the fronts pile up ahead of the source and the
- * envelope is the cone. Nothing draws that envelope: it is the tangent line the
- * fronts share, and the additive blend makes it the brightest thing on screen.
+ * A point source flies a closed path at a set speed and emits a wavefront at a
+ * fixed rate. Each front is a circle centred where the source was at the moment
+ * it was emitted, growing at the wave speed, so the picture is nothing but the
+ * retarded emission history. Below the wave speed the fronts spread evenly in
+ * front of the source; above it they pile up ahead of it and their envelope is
+ * the shock cone, whose half-angle is asin(c / v). The cone is never drawn: it
+ * is the tangent line that every front shares, and the additive brightness at
+ * the tangency points is where they crowd together.
  *
  * Shared by the React Native component and the web preview.
  */
@@ -22,8 +18,10 @@ export const MC_H = 440;
 /** Wave speed in pixels per second. The source speed is set as a multiple of it. */
 export const MC_WAVE = 92;
 
-/** Where the source sits in the frame. The cone opens away from it. */
-export const MC_SOURCE = { x: MC_W * 0.76, y: MC_H * 0.5 };
+const CX = MC_W / 2;
+const CY = MC_H / 2;
+const PATH_A = 118;
+const PATH_B = 26;
 
 export type Pt = { x: number; y: number };
 
@@ -34,13 +32,11 @@ export type McOptions = {
   emitEvery: number;
   /** Seconds a front stays on screen. */
   maxAge: number;
-  /** Seconds a front takes to fade in, so the apex does not turn into mush. */
-  fadeIn: number;
   /** Draw the faint dot grid. */
   showGrid: boolean;
 };
 
-export const MC_DEFAULTS: McOptions = { mach: 1.6, emitEvery: 0.085, maxAge: 2.4, fadeIn: 0.3, showGrid: true };
+export const MC_DEFAULTS: McOptions = { mach: 1.6, emitEvery: 0.05, maxAge: 2.2, showGrid: true };
 
 export const MC_PRESETS = {
   sub: { mach: 0.7 },
@@ -49,21 +45,19 @@ export const MC_PRESETS = {
   fast: { mach: 2.7 },
 } satisfies Record<string, Partial<McOptions>>;
 
-export type McFront = { t0: number };
+export type McFront = { x: number; y: number; t0: number };
 
 export type McState = {
   options: McOptions;
-  /** The speed the field is actually drawn at: eased towards options.mach so a
-      speed change opens or closes the cone instead of snapping it. */
-  machLive: number;
   t: number;
+  theta: number;
+  source: Pt;
+  prev: Pt;
+  vel: Pt;
   fronts: McFront[];
   emitAcc: number;
   version: number;
 };
-
-/** Time constant for easing towards a new speed, in seconds. */
-const MACH_EASE = 0.4;
 
 export type McMark = {
   path?: string;
@@ -86,13 +80,10 @@ export type McMark = {
 };
 
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
-const smoothstep = (t: number) => {
-  const x = clamp(t, 0, 1);
-  return x * x * (3 - 2 * x);
-};
 
 /** Fresh fronts run warm, old ones cool: the air at a shock is the hot part. */
 function frontColor(life: number): string {
+  // life 1 is a brand new front: warm. life 0 is one about to fade: cool blue.
   const t = clamp(1 - life, 0, 1);
   const r = Math.round(255 + (127 - 255) * t);
   const g = Math.round(232 + (208 - 232) * t);
@@ -100,31 +91,37 @@ function frontColor(life: number): string {
   return `rgb(${r},${g},${b})`;
 }
 
+/** Where the source is at path phase theta: a long shallow sweep that stays inside the card. */
+export function pathPoint(theta: number): Pt {
+  return { x: CX + PATH_A * Math.sin(theta), y: CY + PATH_B * Math.sin(2 * theta) };
+}
+
+/** How fast the path phase moves per pixel travelled, so the source holds a constant speed. */
+export function pathScale(theta: number): number {
+  const dx = PATH_A * Math.cos(theta);
+  const dy = 2 * PATH_B * Math.cos(2 * theta);
+  return Math.hypot(dx, dy) || 1;
+}
+
 export function sourceSpeed(mach: number): number {
   return Math.max(0, mach) * MC_WAVE;
-}
-
-/** Where a front's centre is now: the medium has carried it away from the source. */
-export function frontCentre(s: McState, f: McFront): Pt {
-  return { x: MC_SOURCE.x - sourceSpeed(s.machLive) * (s.t - f.t0), y: MC_SOURCE.y };
-}
-
-/** Radius of a front now: the wave speed times the time since it was emitted. */
-export function frontRadius(s: McState, f: McFront): number {
-  return MC_WAVE * (s.t - f.t0);
 }
 
 export function createMachCone(options?: Partial<McOptions>): McState {
   const s: McState = {
     options: { ...MC_DEFAULTS, ...options },
-    machLive: (options && options.mach) ?? MC_DEFAULTS.mach,
     t: 0,
+    theta: 0,
+    source: pathPoint(0),
+    prev: pathPoint(0),
+    vel: { x: 0, y: 0 },
     fronts: [],
     emitAcc: 0,
     version: 0,
   };
-  // Fill the frame before the first look, so the card is never an empty stage.
-  for (let t = 0; t < s.options.maxAge; t += 1 / 60) stepMach(s, 1 / 60);
+  // Start with a filled frame so the first look is not an empty card.
+  const warm = 1.8;
+  for (let t = 0; t < warm; t += 1 / 60) stepMach(s, 1 / 60);
   return s;
 }
 
@@ -135,24 +132,32 @@ export function machSetOptions(s: McState, options: Partial<McOptions>) {
 
 export function machReset(s: McState) {
   s.t = 0;
+  s.theta = 0;
+  s.source = pathPoint(0);
+  s.prev = s.source;
+  s.vel = { x: 0, y: 0 };
   s.fronts = [];
   s.emitAcc = 0;
   s.version += 1;
 }
 
-/** Advance the clock and let the source emit. A front remembers only when it was born. */
+/** Advance the source and let it emit. Each front remembers only where and when it was born. */
 export function stepMach(s: McState, dt: number) {
   const d = clamp(dt, 0, 0.05);
   if (!(d > 0)) return;
   s.t += d;
-  const target = s.options.mach;
-  s.machLive += (target - s.machLive) * (1 - Math.exp(-d / MACH_EASE));
-  if (Math.abs(target - s.machLive) < 1e-4) s.machLive = target;
+  const v = sourceSpeed(s.options.mach);
+  s.theta += (v / pathScale(s.theta)) * d;
+  const p = pathPoint(s.theta);
+  s.prev = s.source;
+  s.source = p;
+  s.vel = { x: (p.x - s.prev.x) / d, y: (p.y - s.prev.y) / d };
+
   s.emitAcc += d;
   let guard = 0;
   while (s.emitAcc >= s.options.emitEvery && guard < 40) {
     s.emitAcc -= s.options.emitEvery;
-    s.fronts.push({ t0: s.t });
+    s.fronts.push({ x: p.x, y: p.y, t0: s.t });
     guard += 1;
   }
   if (s.fronts.length && s.t - s.fronts[0].t0 > s.options.maxAge) {
@@ -161,63 +166,64 @@ export function stepMach(s: McState, dt: number) {
   s.version += 1;
 }
 
-/** The tangent point from the source to a front: one edge of the shock cone. */
+/** Radius of a front now: the wave speed times the time since it was emitted. */
+export function frontRadius(s: McState, f: McFront): number {
+  return MC_WAVE * (s.t - f.t0);
+}
+
+/**
+ * The cone, read off the picture rather than assumed. `theory` is asin(c / v).
+ * `measured` is the angle at the source to the tangent of the newest front old
+ * enough to have left the source behind, which is the same line by construction
+ * if the fronts really are circles of radius c * age.
+ */
+export function machConeAngle(s: McState): { mach: number; measured: number | null; theory: number | null } {
+  const v = sourceSpeed(s.options.mach);
+  const theory = v > MC_WAVE ? Math.asin(MC_WAVE / v) : null;
+  let measured: number | null = null;
+  for (let i = s.fronts.length - 1; i >= 0; i -= 1) {
+    const f = s.fronts[i];
+    const age = s.t - f.t0;
+    if (age < 0.12) continue;
+    const r = MC_WAVE * age;
+    const d = Math.hypot(s.source.x - f.x, s.source.y - f.y);
+    if (d > r) {
+      measured = Math.asin(r / d);
+      break;
+    }
+  }
+  return { mach: s.options.mach, measured, theory };
+}
+
+/** One tangent point from the source to a front: the edge of the shock cone. */
 export function machTangent(s: McState, f: McFront): Pt | null {
   const r = frontRadius(s, f);
-  const c = frontCentre(s, f);
-  const dx = c.x - MC_SOURCE.x;
-  const dy = c.y - MC_SOURCE.y;
+  const dx = f.x - s.source.x;
+  const dy = f.y - s.source.y;
   const d = Math.hypot(dx, dy);
   if (!(d > r) || d === 0) return null;
   const a = (d * d - r * r) / d;
   const h = (r * Math.sqrt(d * d - r * r)) / d;
   const ux = dx / d;
   const uy = dy / d;
-  return { x: MC_SOURCE.x + ux * a - uy * h, y: MC_SOURCE.y + uy * a + ux * h };
-}
-
-/**
- * The cone, measured off the picture rather than assumed. `measured` is the
- * angle at the source between the line to a front's centre and the tangent to
- * that front, taken from the actual tangent point. `theory` is asin(c / v).
- */
-export function machConeAngle(s: McState): { mach: number; measured: number | null; theory: number | null } {
-  const v = sourceSpeed(s.machLive);
-  const theory = v > MC_WAVE ? Math.asin(MC_WAVE / v) : null;
-  let measured: number | null = null;
-  for (let i = s.fronts.length - 1; i >= 0; i -= 1) {
-    const f = s.fronts[i];
-    const age = s.t - f.t0;
-    if (age < 0.1) continue;
-    const touch = machTangent(s, f);
-    if (!touch) continue;
-    const c = frontCentre(s, f);
-    const toCentre = Math.atan2(c.y - MC_SOURCE.y, c.x - MC_SOURCE.x);
-    const toTouch = Math.atan2(touch.y - MC_SOURCE.y, touch.x - MC_SOURCE.x);
-    let diff = Math.abs(toTouch - toCentre);
-    if (diff > Math.PI) diff = Math.PI * 2 - diff;
-    measured = diff;
-    break;
-  }
-  return { mach: s.machLive, measured, theory };
+  return { x: s.source.x + ux * a - uy * h, y: s.source.y + uy * a + ux * h };
 }
 
 export type McScene = { marks: McMark[]; version: number; source: Pt; fronts: number; cone: ReturnType<typeof machConeAngle> };
 
 export function machScene(s: McState): McScene {
   const marks: McMark[] = [];
-  const { maxAge, fadeIn } = s.options;
-  const v = sourceSpeed(s.machLive);
+  const { maxAge } = s.options;
 
   marks.push({
     rect: [0, 0, MC_W, MC_H, 18],
     grad: {
       radial: true,
-      x0: MC_SOURCE.x,
-      y0: MC_SOURCE.y,
-      radius: MC_H * 0.78,
+      x0: CX,
+      y0: CY,
+      radius: MC_H * 0.72,
       stops: [
-        [0, '#0e141e'],
+        [0, '#0d131c'],
         [1, '#05070b'],
       ],
     },
@@ -231,65 +237,63 @@ export function machScene(s: McState): McScene {
     }
   }
 
-  // The line the medium streams along, so the cone has an axis to sit on.
-  marks.push({ path: `M 8 ${MC_SOURCE.y} L ${MC_SOURCE.x} ${MC_SOURCE.y}`, stroke: 0.6, color: '#233149', alpha: 0.75 });
-  marks.push({ circ: [MC_SOURCE.x, MC_SOURCE.y, 1.6], color: '#8ea6cc', alpha: 0.35 });
-
   for (const f of s.fronts) {
     const age = s.t - f.t0;
     const r = MC_WAVE * age;
-    if (r < 8) continue;
+    if (r < 0.5) continue;
     const life = clamp(1 - age / maxAge, 0, 1);
-    const born = smoothstep(age / Math.max(0.001, fadeIn));
-    const fall = 1 / (1 + r / 260);
-    const a = born * Math.pow(life, 1.1) * fall * 0.74;
-    if (a < 0.012) continue;
-    const c = frontCentre(s, f);
+    const fall = 1 / (1 + r / 240);
+    const a = Math.pow(life, 1.3) * fall * 0.62;
+    if (a < 0.01) continue;
     const color = frontColor(life);
-    marks.push({ circ: [c.x, c.y, r], stroke: 4.6, color: '#2f7fa8', alpha: a * 0.24, plus: true });
-    marks.push({ circ: [c.x, c.y, r], stroke: 1.35, color, alpha: a, plus: true });
+    marks.push({ circ: [f.x, f.y, r], stroke: 3.6, color: '#2f7fa8', alpha: a * 0.3, plus: true });
+    marks.push({ circ: [f.x, f.y, r], stroke: 1.2, color, alpha: a, plus: true });
   }
 
-  // The source, with the medium streaming past it towards the left.
+  const speed = Math.hypot(s.vel.x, s.vel.y);
+  if (speed > 1) {
+    const ux = s.vel.x / speed;
+    const uy = s.vel.y / speed;
+    const len = Math.min(34, speed * 0.09);
+    marks.push({
+      path: `M ${s.source.x.toFixed(2)} ${s.source.y.toFixed(2)} L ${(s.source.x - ux * len).toFixed(2)} ${(s.source.y - uy * len).toFixed(2)}`,
+      stroke: 2.6,
+      color: '#ffcf8a',
+      alpha: 0.6,
+      cap: 'round',
+      plus: true,
+    });
+  }
+
   marks.push({
-    path: `M ${MC_SOURCE.x.toFixed(2)} ${MC_SOURCE.y.toFixed(2)} L ${(MC_SOURCE.x - Math.min(40, v * 0.14)).toFixed(2)} ${MC_SOURCE.y.toFixed(2)}`,
-    stroke: 2.8,
-    color: '#ffcf8a',
-    alpha: 0.55,
-    cap: 'round',
-    plus: true,
-  });
-  marks.push({
-    circ: [MC_SOURCE.x, MC_SOURCE.y, 14],
+    circ: [s.source.x, s.source.y, 13],
     grad: {
       radial: true,
-      x0: MC_SOURCE.x,
-      y0: MC_SOURCE.y,
-      radius: 14,
+      x0: s.source.x,
+      y0: s.source.y,
+      radius: 13,
       stops: [
         [0, 'rgba(255,248,232,0.95)'],
-        [0.4, 'rgba(255,206,138,0.42)'],
+        [0.4, 'rgba(255,206,138,0.4)'],
         [1, 'rgba(255,190,110,0)'],
       ],
     },
     alpha: 0.95,
     plus: true,
   });
-  marks.push({ circ: [MC_SOURCE.x, MC_SOURCE.y, 2.8], color: '#fffdf6' });
+  marks.push({ circ: [s.source.x, s.source.y, 2.6], color: '#fffdf6' });
 
-  return { marks, version: s.version, source: { ...MC_SOURCE }, fronts: s.fronts.length, cone: machConeAngle(s) };
+  return { marks, version: s.version, source: { ...s.source }, fronts: s.fronts.length, cone: machConeAngle(s) };
 }
 
 export function machStats(s: McState) {
-  const v = sourceSpeed(s.machLive);
-  const cone = machConeAngle(s);
+  const v = sourceSpeed(s.options.mach);
   return {
-    mach: s.machLive,
-    target: s.options.mach,
+    mach: s.options.mach,
     speed: v,
     wave: MC_WAVE,
     fronts: s.fronts.length,
-    coneDeg: ((cone.measured ?? 0) * 180) / Math.PI,
-    theoryDeg: ((cone.theory ?? 0) * 180) / Math.PI,
+    coneDeg: (machConeAngle(s).measured ?? 0) * (180 / Math.PI),
+    theoryDeg: (machConeAngle(s).theory ?? 0) * (180 / Math.PI),
   };
 }
