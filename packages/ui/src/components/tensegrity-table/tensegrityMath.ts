@@ -516,16 +516,16 @@ export function ttScene(s: TtState): TtScene {
   const { showFloor } = s.options;
   const P = s.nodes.map((n) => project(n.p));
 
-  // Backdrop: a dark studio with a soft pool of light behind the table.
-  marks.push({ d: `M 0 0 H ${TT_W} V ${TT_H} H 0 Z`, fill: '#0a0d13' });
+  // Backdrop: a pale studio, paper wall over a lit floor, so the steel reads against it.
+  marks.push({ d: `M 0 0 H ${TT_W} V ${TT_H} H 0 Z`, fill: '#fbf9f3' });
   marks.push({
     d: `M 0 0 H ${TT_W} V ${TT_H} H 0 Z`,
     fill: {
       lin: [0, 0, 0, TT_H],
       stops: [
-        [0, '#131a25'],
-        [0.45, '#0c111a'],
-        [1, '#05070b'],
+        [0, '#fdfbf5'],
+        [0.45, '#f6f2e8'],
+        [1, '#e9e3d5'],
       ],
     },
   });
@@ -556,7 +556,7 @@ export function ttScene(s: TtState): TtScene {
     ]) {
       marks.push({
         d: `M ${f2(baseY.x - rx)} ${f2(baseY.y)} A ${rx} ${ry} 0 1 0 ${f2(baseY.x + rx)} ${f2(baseY.y)} A ${rx} ${ry} 0 1 0 ${f2(baseY.x - rx)} ${f2(baseY.y)} Z`,
-        fill: '#000000',
+        fill: '#6b6455',
         alpha: a,
       });
     }
@@ -572,7 +572,7 @@ export function ttScene(s: TtState): TtScene {
     ]) {
       marks.push({
         d: `M ${f2(shadow.x - rx)} ${f2(shadow.y)} A ${rx} ${ry} 0 1 0 ${f2(shadow.x + rx)} ${f2(shadow.y)} A ${rx} ${ry} 0 1 0 ${f2(shadow.x - rx)} ${f2(shadow.y)} Z`,
-        fill: '#000000',
+        fill: '#6b6455',
         alpha: a * clamp(1.2 - lift * 0.35, 0.3, 1),
       });
     }
