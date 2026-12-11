@@ -1,0 +1,8 @@
+{
+  "rotorToHoopRadialGap": 0.17136090773068757,
+  "innerToOuterHoopGap": 0.09914226089676692,
+  "bridgeAxialGap": 0.065,
+  "standoffRotorRadialGap": 0.17500000000000016,
+  "assemblyBoundingSphereMargin": 0.018228674192336758,
+  "scope": "non-contact rotor/hoop/bridge pairs only; bearing contacts are intentional ideal constraints; not a whole manufactured assembly tolerance validation"
+}
