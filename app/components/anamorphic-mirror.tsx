@@ -112,11 +112,12 @@ function drawCap(ctx: CanvasRenderingContext2D, scene: MirrorScene) {
   ctx.save();
   ctx.beginPath();
   ctx.ellipse(cx, cy, Math.max(0.5, rx), Math.max(0.5, ry), 0, 0, Math.PI * 2);
-  const g = ctx.createLinearGradient(cx, cy - ry, cx, cy + ry);
-  g.addColorStop(0, '#39414e');
-  g.addColorStop(0.42, '#96a2b4');
-  g.addColorStop(0.72, '#5a6574');
-  g.addColorStop(1, '#2b313b');
+  // The same studio response as the body: the panel above caught across the
+  // middle of the cap, falling off to the rim so it reads as one object.
+  const g = ctx.createRadialGradient(cx, cy - ry * 0.22, Math.max(0.5, ry * 0.12), cx, cy, Math.max(0.6, rx));
+  g.addColorStop(0, '#aab6c8');
+  g.addColorStop(0.55, '#7d899b');
+  g.addColorStop(1, '#333a46');
   ctx.fillStyle = g;
   ctx.fill();
   ctx.strokeStyle = 'rgba(226,236,250,0.38)';
