@@ -163,7 +163,7 @@ export type Rgb = [number, number, number];
 
 const GOLD: Rgb = [214, 173, 111];
 const CREAM: Rgb = [244, 238, 224];
-const DEEP: Rgb = [17, 22, 38];
+const DEEP: Rgb = [44, 58, 86];
 
 function distToSeg(px: number, py: number, ax: number, ay: number, bx: number, by: number) {
   const vx = bx - ax;
