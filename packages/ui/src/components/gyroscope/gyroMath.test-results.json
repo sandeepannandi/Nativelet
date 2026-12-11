@@ -1,0 +1,42 @@
+[
+  {
+    "name": "60s conservative finite-gimbal invariants",
+    "maxRelativeEnergyError": 1.0298757795236083e-9,
+    "paError": 0,
+    "pgError": 0
+  },
+  {
+    "name": "analytic uniform precession",
+    "omega": 0.32348911433309196,
+    "maximumTiltError": 0
+  },
+  {
+    "name": "balanced no-torque axis fixed",
+    "yawChange": 0,
+    "tiltChange": 0
+  },
+  {
+    "name": "force-free top world angular momentum",
+    "maxRelativeVectorDrift": 7.977144895231528e-8
+  },
+  {
+    "name": "RK4 convergence",
+    "error240": 0.00006924618540613562,
+    "error480": 0.000004695485508374183,
+    "error960": 3.044014874370613e-7,
+    "ratio240to480": 14.747396255965057
+  },
+  {
+    "name": "bearing damping energy loss",
+    "maxStepEnergyIncrease": 0,
+    "finalEnergy": 0.09276169806609921
+  },
+  {
+    "name": "60Hz/120Hz frame partition",
+    "maximumStateError": 0
+  },
+  {
+    "name": "aligned-axis finite-inertia states",
+    "pass": true
+  }
+]

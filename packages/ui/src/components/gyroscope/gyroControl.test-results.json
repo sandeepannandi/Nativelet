@@ -1,0 +1,21 @@
+[
+  {
+    "name": "external rotor impulse and consumed-once queue",
+    "pass": true
+  },
+  {
+    "name": "held frame torque60/120Hz agreement",
+    "maximumStateError": 0
+  },
+  {
+    "name": "hitch accounting",
+    "droppedTime": 4.9,
+    "simulated": 0.09999999999999995
+  },
+  {
+    "name": "100maximum flicks with frame torque",
+    "spin": 5904.744727260364,
+    "droppedTime": 0,
+    "finite": true
+  }
+]
