@@ -1,0 +1,17 @@
+{
+  "slug": "tensegrity-table",
+  "files": [
+    "TensegrityTable.tsx",
+    "tensegrityMath.ts",
+    "Example.tsx",
+    "README.md",
+    "LICENSE"
+  ],
+  "title": "Tensegrity Table",
+  "category": "interaction",
+  "dependencies": [
+    "react",
+    "react-native",
+    "@shopify/react-native-skia"
+  ]
+}
