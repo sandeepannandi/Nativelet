@@ -362,8 +362,8 @@ export function mmStudio(r: V3): Rgb {
   // middle of the cylinder and the cool light above it.
   const down = clamp(-r.y, 0, 1);
   const far = clamp((0.82 - down) / 0.42, 0, 1);
-  const near: Rgb = [30, 31, 36];
-  const lit: Rgb = [64, 70, 84];
+  const near: Rgb = [186, 182, 172];
+  const lit: Rgb = [238, 234, 224];
   let c: Rgb = [
     near[0] + (lit[0] - near[0]) * far,
     near[1] + (lit[1] - near[1]) * far,
@@ -371,7 +371,7 @@ export function mmStudio(r: V3): Rgb {
   ];
   const up = clamp(r.y * 3.4, 0, 1);
   if (up > 0) {
-    const back: Rgb = [16, 20, 29];
+    const back: Rgb = [176, 180, 186];
     c = [c[0] + (back[0] - c[0]) * up, c[1] + (back[1] - c[1]) * up, c[2] + (back[2] - c[2]) * up];
   }
   const d = r.x * MM_LIGHT.x + r.y * MM_LIGHT.y + r.z * MM_LIGHT.z;
