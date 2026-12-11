@@ -363,7 +363,7 @@ export type TtScene = { marks: TtMark[]; version: number; held: number };
 const PITCH = 20 * DEG;
 const YAW = -22 * DEG;
 const CAM_Z = 430;
-const FOCAL = 690;
+const FOCAL = 730;
 
 type P2 = { x: number; y: number; s: number; z: number };
 
@@ -378,7 +378,7 @@ function project(p: V3): P2 {
   const y1 = p.y * cp - z1 * sp;
   const z2 = p.y * sp + z1 * cp;
   const k = FOCAL / (CAM_Z - z2);
-  return { x: TT_W / 2 + x1 * k, y: TT_H * 0.5 - y1 * k, s: k, z: z2 };
+  return { x: TT_W / 2 + x1 * k, y: TT_H * 0.52 - y1 * k, s: k, z: z2 };
 }
 
 const f2 = (n: number) => n.toFixed(2);
@@ -425,10 +425,11 @@ function plateFill(a: P2, b: P2, bright: number) {
   return {
     lin: [a.x, a.y, b.x, b.y] as [number, number, number, number],
     stops: [
-      [0, `rgb(${Math.round(96 * bright)},${Math.round(104 * bright)},${Math.round(118 * bright)})`],
-      [0.34, `rgb(${Math.round(168 * bright)},${Math.round(178 * bright)},${Math.round(196 * bright)})`],
-      [0.62, `rgb(${Math.round(120 * bright)},${Math.round(130 * bright)},${Math.round(148 * bright)})`],
-      [1, `rgb(${Math.round(58 * bright)},${Math.round(64 * bright)},${Math.round(76 * bright)})`],
+      [0, `rgb(${Math.round(72 * bright)},${Math.round(79 * bright)},${Math.round(92 * bright)})`],
+      [0.26, `rgb(${Math.round(150 * bright)},${Math.round(160 * bright)},${Math.round(178 * bright)})`],
+      [0.46, `rgb(${Math.round(104 * bright)},${Math.round(112 * bright)},${Math.round(128 * bright)})`],
+      [0.72, `rgb(${Math.round(62 * bright)},${Math.round(68 * bright)},${Math.round(80 * bright)})`],
+      [1, `rgb(${Math.round(30 * bright)},${Math.round(34 * bright)},${Math.round(42 * bright)})`],
     ] as [number, string][],
   };
 }
