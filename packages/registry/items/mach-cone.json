@@ -1,0 +1,18 @@
+{
+  "slug": "mach-cone",
+  "files": [
+    "MachCone.tsx",
+    "machMath.ts",
+    "Example.tsx",
+    "README.md",
+    "LICENSE"
+  ],
+  "title": "Mach Cone",
+  "category": "interaction",
+  "dependencies": [
+    "react",
+    "react-native",
+    "@shopify/react-native-skia",
+    "react-native-gesture-handler"
+  ]
+}
