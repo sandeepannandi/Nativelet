@@ -7,10 +7,10 @@ import {
   MC_PRESETS,
   MC_W,
   createMachCone,
-  machConeAngle,
   machReset,
   machScene,
   machSetOptions,
+  machStats,
   stepMach,
   type McMark,
   type McOptions,
@@ -81,7 +81,7 @@ export function MachCone({ options, size, paused = false, showControls = true, r
   const sim = useRef(createMachCone(options));
   const [picture, setPicture] = useState<SkPicture | null>(null);
   const [mach, setMach] = useState(sim.current.options.mach);
-  const [readout, setReadout] = useState({ cone: 0, theory: 0 });
+  const [readout, setReadout] = useState({ mach: sim.current.machLive, cone: 0, theory: 0 });
   const [systemReduce, setSystemReduce] = useState(false);
   const live = useRef({ paused, reduce: false });
   const lastRead = useRef(0);
@@ -123,13 +123,10 @@ export function MachCone({ options, size, paused = false, showControls = true, r
       const c = rec.beginRecording(Skia.XYWHRect(0, 0, MC_W, MC_H));
       for (const m of scene.marks) drawMark(c, m);
       setPicture(rec.finishRecordingAsPicture());
-      if (now - lastRead.current > 250) {
+      if (now - lastRead.current > 200) {
         lastRead.current = now;
-        const cone = machConeAngle(s);
-        setReadout({
-          cone: ((cone.measured ?? 0) * 180) / Math.PI,
-          theory: ((cone.theory ?? 0) * 180) / Math.PI,
-        });
+        const live = machStats(s);
+        setReadout({ mach: live.mach, cone: live.coneDeg, theory: live.theoryDeg });
       }
     };
     raf = requestAnimationFrame(frame);
@@ -175,8 +172,9 @@ export function MachCone({ options, size, paused = false, showControls = true, r
       ) : null}
       {showControls ? (
         <Text style={styles.readout}>
-          Mach {mach.toFixed(1)} · cone {readout.cone.toFixed(1)}° · asin(c/v) = {readout.theory.toFixed(1)}°
+          Mach {readout.mach.toFixed(2)} · cone {readout.cone.toFixed(1)}° · asin(c/v) = {readout.theory.toFixed(1)}°
         </Text>
+        <Text style={styles.caption}>Drawn in the source frame: the source holds still and the medium streams past it.</Text>
       ) : null}
     </View>
   );
@@ -189,4 +187,5 @@ const styles = StyleSheet.create({
   buttonOn: { backgroundColor: '#1d2637' },
   label: { color: '#a9b8d6', fontSize: 12 },
   readout: { color: '#7f8fab', fontSize: 12, marginTop: 10 },
+  caption: { color: '#5d6b83', fontSize: 11, marginTop: 4, textAlign: 'center', maxWidth: 280 },
 });
