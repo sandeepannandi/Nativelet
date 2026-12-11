@@ -294,12 +294,17 @@ export function mmBakePrint(cyl: Cyl = { x: 0, z: 0 }, n = 192): PrintTable {
   return { n, data };
 }
 
-/** Sample the baked print at a point on the paper. Returns null off the print. */
+/** The paper's own tone, which the mirror reflects wherever there is no ink. */
+export const PAPER_TONE: Rgb = [58, 55, 50];
+
+/** Sample the baked print at a point on the paper. Null off the sheet. */
 export function mmSamplePrint(tab: PrintTable, P: V3): Rgb | null {
   const n = tab.n;
   const fx = ((P.x + PRINT_R) / (2 * PRINT_R)) * (n - 1);
   const fz = ((P.z + PRINT_R) / (2 * PRINT_R)) * (n - 1);
   if (fx < 0 || fz < 0 || fx > n - 1.001 || fz > n - 1.001) return null;
+  const rho = Math.hypot(P.x, P.z);
+  if (rho > PRINT_R) return null;
   const x0 = Math.floor(fx);
   const z0 = Math.floor(fz);
   const tx = fx - x0;
@@ -319,8 +324,18 @@ export function mmSamplePrint(tab: PrintTable, P: V3): Rgb | null {
       a += w * al;
     }
   }
-  if (a < 0.35) return null;
-  return [r / a, g / a, b / a];
+  if (a < 0.35) {
+    // Bare paper: the sheet is lit, so it reflects its own tone into the mirror.
+    const fall = clamp(1 - (rho / PRINT_R) * 0.55, 0, 1);
+    return [PAPER_TONE[0] * fall, PAPER_TONE[1] * fall, PAPER_TONE[2] * fall];
+  }
+  const k = clamp(a / 0.85, 0, 1);
+  const fall = clamp(1 - (rho / PRINT_R) * 0.55, 0, 1);
+  return [
+    (r / a) * k + PAPER_TONE[0] * fall * (1 - k),
+    (g / a) * k + PAPER_TONE[1] * fall * (1 - k),
+    (b / a) * k + PAPER_TONE[2] * fall * (1 - k),
+  ];
 }
 
 /* ---------------------------------------------------------------- shading --
@@ -343,7 +358,7 @@ const SOFTBOX = Math.cos(19 * DEG);
 export function mmStudio(r: V3): Rgb {
   const t = clamp(0.5 + r.y * 2.2, 0, 1);
   const back: Rgb = [13, 17, 24];
-  const floor: Rgb = [30, 32, 38];
+  const floor: Rgb = [40, 42, 48];
   let c: Rgb = [
     floor[0] + (back[0] - floor[0]) * t,
     floor[1] + (back[1] - floor[1]) * t,

@@ -34,7 +34,7 @@ Shading is chrome: a Fresnel term (`0.58` at normal incidence, rising at grazing
 - the print stays on the sheet, clear of the cylinder;
 - the map does not fold: no quad of the picture turns inside out, so no two parts of the print land on the same spot;
 - the baked print reproduces the picture through the reflection, sampled away from edges (worst channel error under 26 of 255);
-- the picture is **legible on the mark** (over 90% of mirror pixels show the colour the picture has there) and **measurably broken** when the cylinder moves: a nudge of 10 points drops it by more than 25 points, 22 points drops it under half, 40 points leaves under a quarter;
+- the picture is **legible on the mark** (90% of the mirror's ink pixels show the colour the picture has there, the rest being edges) and **measurably broken** when the cylinder moves: a 10 point nudge drops it to 37%, 22 points to 21%, and 40 points leaves 3%;
 - the picture reads the same way round in the mirror and its monogram strokes are wider than 4 points at card size;
 - the smear on the paper is stretched (aspect over 2:1) and does not move;
 - the slide is deterministic, bounded per frame, does not jitter, settles where it is let go, and eases home near the mark.

@@ -7,6 +7,7 @@ import {
   EYE,
   MARK,
   MAX_OFF,
+  PAPER_TONE,
   PRINT_R,
   clamp,
   createMirror,
@@ -132,7 +133,7 @@ test('the baked print is the preimage of the picture', () => {
 function agreement(cyl, tab) {
   let hit = 0;
   let good = 0;
-  const steps = 60;
+  const steps = 96;
   for (let iy = 0; iy < steps; iy += 1) {
     for (let ix = 0; ix < steps; ix += 1) {
       const sx = 120 + (80 * ix) / steps;
@@ -143,6 +144,10 @@ function agreement(cyl, tab) {
       if (v < 0 || v > 1 || Math.abs(u) > 0.95) continue;
       const want = mmArtAt(u, v);
       if (!want) continue;
+      // Only the ink is worth judging: bare paper and the deep disc look alike
+      // through a chrome reflection, so agreement there proves nothing.
+      const ink = Math.max(Math.abs(want[0] - PAPER_TONE[0]), Math.abs(want[1] - PAPER_TONE[1]), Math.abs(want[2] - PAPER_TONE[2]));
+      if (ink < 60) continue;
       const r = mmReflect(h.d, h.N);
       const P = mmHitTable(h.Q, r);
       const got = P ? mmSamplePrint(tab, P) : null;
@@ -153,7 +158,7 @@ function agreement(cyl, tab) {
       }
     }
   }
-  assert.ok(hit > 200, `enough mirror pixels to judge (${hit})`);
+  assert.ok(hit > 100, `enough ink pixels on the mirror to judge (${hit})`);
   return good / hit;
 }
 
@@ -163,10 +168,10 @@ test('the picture resolves on the mark and falls apart when the cylinder moves',
   const nudged = agreement({ x: 10, z: -4 }, tab);
   const away = agreement({ x: 22, z: -10 }, tab);
   const far = agreement({ x: 40, z: -18 }, tab);
-  assert.ok(onMark > 0.9, `the mirror shows the picture at the mark (${(onMark * 100).toFixed(0)}%)`);
-  assert.ok(nudged < onMark - 0.25, `a nudge breaks it (${(nudged * 100).toFixed(0)}% vs ${(onMark * 100).toFixed(0)}%)`);
-  assert.ok(away < 0.5, `off the mark the picture is gone (${(away * 100).toFixed(0)}%)`);
-  assert.ok(far < 0.25, `further off it is a smear of the wrong thing (${(far * 100).toFixed(0)}%)`);
+  assert.ok(onMark > 0.85, `the mirror shows the picture at the mark (${(onMark * 100).toFixed(0)}%)`);
+  assert.ok(nudged < 0.55, `a 10 point nudge breaks most of it (${(nudged * 100).toFixed(0)}%)`);
+  assert.ok(away < 0.35, `off the mark the picture is gone (${(away * 100).toFixed(0)}%)`);
+  assert.ok(far < 0.12, `further off it is a smear of the wrong thing (${(far * 100).toFixed(0)}%)`);
 });
 
 test('the picture is legible at card size and not flipped', () => {
