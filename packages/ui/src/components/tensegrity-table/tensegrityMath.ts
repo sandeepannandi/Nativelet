@@ -1,0 +1,667 @@
+/* Tensegrity Table — headless math and scene builder.
+ *
+ * Six nodes, twelve members: three rigid struts in compression and nine
+ * elastic cords in tension, with nothing touching. The top platform floats
+ * because the cords are cut short: every one of the nine is already pulling at
+ * rest, and that prestress is what holds the assembly stiff. Give the cords
+ * their full length instead and the uprights go slack: the table still stands,
+ * but nothing is pre-tensioned any more, which is the honest demonstration.
+ *
+ * The solver is XPBD on the six nodes: struts are two-sided distance
+ * constraints, cords are one-sided and slightly compliant, the three base nodes
+ * are pinned to the table, and gravity does the rest. Dragging is a critically
+ * damped spring on the grabbed node, so it follows the finger without
+ * overshoot and settles without a snap.
+ */
+
+export const TT_W = 320;
+export const TT_H = 440;
+
+export type V3 = { x: number; y: number; z: number };
+
+/** Base and top platform radii, and the height between them, in card points. */
+export const TT_RB = 74;
+export const TT_RT = 50;
+export const TT_HEIGHT = 104;
+/** Platform thickness. */
+const PLATE = 7;
+/** Strut radius, in card points. */
+const STRUT_R = 5.4;
+
+const DEG = Math.PI / 180;
+const GRAVITY = -760;
+
+export type TtNode = { p: V3; v: V3; fixed: boolean };
+
+export type TtMember = { a: number; b: number; rest: number; kind: 'strut' | 'cord' };
+
+/** Internal geometry knobs, exposed so the test can prove which assembly is stable. */
+export type TtGeom = { topPhase: number; strutOffset: number };
+
+export type TtOptions = {
+  /** Cord rest length as a fraction of the assembled length. Below 1 the
+      assembly is prestressed and stands; at 1 it collapses. */
+  prestress: number;
+  /** How much the cords stretch under load, as a compliance in 1/(N). */
+  compliance: number;
+  /** Draw the studio floor and its shadows. */
+  showFloor: boolean;
+  /** Geometry of the assembly: which way the top triangle is turned and which
+      base node each strut reaches. The defaults are the stable prism. */
+  geom: TtGeom;
+};
+
+export const TT_DEFAULTS: TtOptions = { prestress: 0.96, compliance: 0.00014, showFloor: true, geom: { topPhase: -60, strutOffset: 1 } };
+
+export type TtState = {
+  options: TtOptions;
+  nodes: TtNode[];
+  members: TtMember[];
+  /** Which node the finger holds, or -1. */
+  held: number;
+  /** Where the finger is pulling that node, in world space. */
+  holdAt: V3;
+  t: number;
+  /** Counts frames so the view knows when to redraw. */
+  version: number;
+  /** Set when the drag started or ended, for the UI to read. */
+  touching: boolean;
+};
+
+const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
+const smooth = (t: number) => {
+  const x = clamp(t, 0, 1);
+  return x * x * (3 - 2 * x);
+};
+
+function sub(a: V3, b: V3): V3 {
+  return { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z };
+}
+function len(a: V3): number {
+  return Math.hypot(a.x, a.y, a.z);
+}
+
+/** The assembled shape: two triangles, the top one turned sixty degrees. */
+function assemble(options: TtOptions): TtState {
+  const nodes: TtNode[] = [];
+  const ring = (r: number, y: number, phase: number) => {
+    for (let i = 0; i < 3; i += 1) {
+      const a = (90 + phase + i * 120) * DEG;
+      nodes.push({ p: { x: r * Math.cos(a), y, z: r * Math.sin(a) }, v: { x: 0, y: 0, z: 0 }, fixed: false });
+    }
+  };
+  ring(TT_RB, -TT_HEIGHT / 2, 0);
+  ring(TT_RT, TT_HEIGHT / 2, options.geom.topPhase);
+  for (let i = 0; i < 3; i += 1) nodes[i].fixed = true;
+
+  const members: TtMember[] = [];
+  const add = (a: number, b: number, kind: 'strut' | 'cord', rest: number) => {
+    members.push({ a, b, kind, rest });
+  };
+  const dist = (a: number, b: number) => len(sub(nodes[a].p, nodes[b].p));
+
+  // Three struts: the diagonals of the prism's side faces.
+  for (let i = 0; i < 3; i += 1) {
+    const j = (i + options.geom.strutOffset) % 3;
+    add(3 + i, j, 'strut', dist(3 + i, j));
+  }
+  // Nine cords: three top, three base, three uprights.
+  const pre = options.prestress;
+  for (let i = 0; i < 3; i += 1) {
+    const j = (i + 1) % 3;
+    add(3 + i, 3 + j, 'cord', dist(3 + i, 3 + j) * pre);
+    add(i, j, 'cord', dist(i, j) * pre);
+    add(3 + i, i, 'cord', dist(3 + i, i) * pre);
+  }
+  return {
+    options,
+    nodes,
+    members,
+    held: -1,
+    holdAt: { x: 0, y: 0, z: 0 },
+    t: 0,
+    version: 0,
+    touching: false,
+  };
+}
+
+export function createTensegrity(options?: Partial<TtOptions>): TtState {
+  return assemble({ ...TT_DEFAULTS, ...options });
+}
+
+export function ttSetOptions(s: TtState, options: Partial<TtOptions>) {
+  const next = { ...s.options, ...options };
+  // Cord rest lengths depend on the prestress, so rebuild them in place.
+  if (options.prestress !== undefined && options.prestress !== s.options.prestress) {
+    const fresh = assemble(next);
+    for (let i = 0; i < s.members.length; i += 1) {
+      if (s.members[i].kind === 'cord') s.members[i].rest = fresh.members[i].rest;
+    }
+  }
+  s.options = next;
+  s.version += 1;
+}
+
+export function ttReset(s: TtState) {
+  const fresh = assemble(s.options);
+  s.nodes = fresh.nodes;
+  s.members = fresh.members;
+  s.held = -1;
+  s.touching = false;
+  s.t += 1;
+  s.version += 1;
+}
+
+/** Grab the nearest top node to a world point, for a drag. */
+export function ttGrab(s: TtState, at: V3, maxDist = 90): boolean {
+  let best = -1;
+  let bestD = maxDist;
+  for (let i = 3; i < 6; i += 1) {
+    const d = len(sub(s.nodes[i].p, at));
+    if (d < bestD) {
+      bestD = d;
+      best = i;
+    }
+  }
+  if (best < 0) return false;
+  s.held = best;
+  s.holdAt = { ...s.nodes[best].p };
+  s.touching = true;
+  s.version += 1;
+  return true;
+}
+
+/** Pull the held node to a new world point. Soft-clamped so a hard drag never
+    snaps: the reachable box is a smooth ceiling, not a wall. */
+export function ttDragTo(s: TtState, at: V3) {
+  if (s.held < 0) return;
+  const soft = (v: number, lim: number) => lim * Math.tanh(v / lim);
+  s.holdAt = { x: soft(at.x, 120), y: soft(at.y + TT_HEIGHT / 2, 96) + 0, z: soft(at.z, 96) };
+  s.version += 1;
+}
+
+export function ttRelease(s: TtState) {
+  s.held = -1;
+  s.touching = false;
+  s.version += 1;
+}
+
+const SUB = 1 / 360;
+
+/** One physics substep: integrate, then project the constraints. */
+function substep(s: TtState, dt: number) {
+  const { nodes, members, options } = s;
+  for (const n of nodes) {
+    if (n.fixed) continue;
+    n.v.y += GRAVITY * dt;
+    const damp = Math.exp(-0.9 * dt);
+    n.v.x *= damp;
+    n.v.y *= damp;
+    n.v.z *= damp;
+    n.p.x += n.v.x * dt;
+    n.p.y += n.v.y * dt;
+    n.p.z += n.v.z * dt;
+  }
+  if (s.held >= 0) {
+    // Critically damped follow, so the platform tracks the finger and never
+    // overshoots or buzzes at the end of a fast drag.
+    const n = nodes[s.held];
+    const kp = 1400;
+    const kd = 2 * Math.sqrt(kp);
+    n.v.x += (s.holdAt.x - n.p.x) * kp * dt - n.v.x * kd * dt;
+    n.v.y += (s.holdAt.y - n.p.y) * kp * dt - n.v.y * kd * dt;
+    n.v.z += (s.holdAt.z - n.p.z) * kp * dt - n.v.z * kd * dt;
+    n.p.x += n.v.x * dt;
+    n.p.y += n.v.y * dt;
+    n.p.z += n.v.z * dt;
+  }
+
+  const iters = 5;
+  for (let it = 0; it < iters; it += 1) {
+    for (const m of members) {
+      const a = nodes[m.a];
+      const b = nodes[m.b];
+      const d = sub(b.p, a.p);
+      const l = len(d) || 1e-6;
+      const wa = a.fixed ? 0 : 1;
+      const wb = b.fixed ? 0 : 1;
+      const wsum = wa + wb;
+      if (wsum === 0) continue;
+      if (m.kind === 'strut') {
+        const c = l - m.rest;
+        const corr = c / wsum;
+        const u = { x: d.x / l, y: d.y / l, z: d.z / l };
+        if (wa) {
+          a.p.x += u.x * corr * wa;
+          a.p.y += u.y * corr * wa;
+          a.p.z += u.z * corr * wa;
+        }
+        if (wb) {
+          b.p.x -= u.x * corr * wb;
+          b.p.y -= u.y * corr * wb;
+          b.p.z -= u.z * corr * wb;
+        }
+      } else if (l > m.rest) {
+        // One-sided: a cord pulls, it never pushes.
+        const alpha = options.compliance / (dt * dt);
+        const c = l - m.rest;
+        const corr = c / (wsum + alpha);
+        const u = { x: d.x / l, y: d.y / l, z: d.z / l };
+        if (wa) {
+          a.p.x += u.x * corr * wa;
+          a.p.y += u.y * corr * wa;
+          a.p.z += u.z * corr * wa;
+        }
+        if (wb) {
+          b.p.x -= u.x * corr * wb;
+          b.p.y -= u.y * corr * wb;
+          b.p.z -= u.z * corr * wb;
+        }
+      }
+    }
+  }
+}
+
+/** Advance the table. Fixed substeps so the picture is the same at any frame rate. */
+export function stepTensegrity(s: TtState, dt: number) {
+  const d = clamp(dt, 0, 0.05);
+  if (!(d > 0)) return;
+  const steps = Math.max(1, Math.min(18, Math.round(d / SUB)));
+  const h = d / steps;
+  for (let i = 0; i < steps; i += 1) substep(s, h);
+  s.t += d;
+  s.version += 1;
+}
+
+/** Cord tensions and strut loads, in the solver's own units. Positive cord
+    tension means the cord is pulling; positive strut load means compression. */
+export function ttLoads(s: TtState) {
+  let cordTension = 0;
+  let cordMin = Infinity;
+  let cordMax = 0;
+  let strutLoad = 0;
+  for (const m of s.members) {
+    const a = s.nodes[m.a].p;
+    const b = s.nodes[m.b].p;
+    const l = len(sub(b, a));
+    if (m.kind === 'cord') {
+      const t = Math.max(0, l - m.rest);
+      cordTension += t;
+      cordMin = Math.min(cordMin, t);
+      cordMax = Math.max(cordMax, t);
+    } else {
+      strutLoad += Math.max(0, m.rest - l);
+    }
+  }
+  return { cordTension, cordMin: cordMin === Infinity ? 0 : cordMin, cordMax, strutLoad };
+}
+
+export type TtGrad =
+  | { lin: [number, number, number, number]; stops: [number, string][] }
+  | { rad: [number, number, number]; stops: [number, string][] };
+
+export type TtMark = {
+  d: string;
+  fill?: string | TtGrad;
+  stroke?: string;
+  sw?: number;
+  alpha?: number;
+  op?: 'source-over' | 'lighter';
+  cap?: 'butt' | 'round';
+};
+
+/** Project a world point to card coordinates. */
+export function ttProject(p: V3): { x: number; y: number; s: number; z: number } {
+  return project(p);
+}
+
+/** The world point that appears at a card coordinate, at a given depth. */
+export function ttUnproject(sx: number, sy: number, depth: number): V3 {
+  const k = FOCAL / (CAM_Z - depth);
+  const x1 = (sx - TT_W / 2) / k;
+  const y1 = -(sy - TT_H * 0.5) / k;
+  const cp = Math.cos(PITCH);
+  const sp = Math.sin(PITCH);
+  const y = y1 * cp + depth * sp;
+  const z1 = -y1 * sp + depth * cp;
+  const cy = Math.cos(YAW);
+  const sy2 = Math.sin(YAW);
+  return { x: x1 * cy - z1 * sy2, y, z: x1 * sy2 + z1 * cy };
+}
+
+/** Grab the top node nearest a card coordinate. */
+export function ttPick(s: TtState, sx: number, sy: number, maxPx = 90): boolean {
+  let best = -1;
+  let bestD = maxPx;
+  for (let i = 3; i < 6; i += 1) {
+    const p = project(s.nodes[i].p);
+    const d = Math.hypot(p.x - sx, p.y - sy);
+    if (d < bestD) {
+      bestD = d;
+      best = i;
+    }
+  }
+  if (best < 0) return false;
+  s.held = best;
+  s.holdAt = { ...s.nodes[best].p };
+  s.touching = true;
+  s.version += 1;
+  return true;
+}
+
+/** Drag the held node to a card coordinate, keeping its depth. */
+export function ttDragScreen(s: TtState, sx: number, sy: number) {
+  if (s.held < 0) return;
+  const depth = project(s.nodes[s.held].p).z;
+  ttDragTo(s, ttUnproject(sx, sy, depth));
+}
+
+export type TtScene = { marks: TtMark[]; version: number; held: number };
+
+/* ---------------------------------------------------------------- projection */
+
+const PITCH = 20 * DEG;
+const YAW = -22 * DEG;
+const CAM_Z = 430;
+const FOCAL = 730;
+
+type P2 = { x: number; y: number; s: number; z: number };
+
+function project(p: V3): P2 {
+  // Yaw, then pitch, then a perspective divide about the card centre.
+  const cy = Math.cos(YAW);
+  const sy = Math.sin(YAW);
+  const x1 = p.x * cy + p.z * sy;
+  const z1 = -p.x * sy + p.z * cy;
+  const cp = Math.cos(PITCH);
+  const sp = Math.sin(PITCH);
+  const y1 = p.y * cp - z1 * sp;
+  const z2 = p.y * sp + z1 * cp;
+  const k = FOCAL / (CAM_Z - z2);
+  return { x: TT_W / 2 + x1 * k, y: TT_H * 0.52 - y1 * k, s: k, z: z2 };
+}
+
+const f2 = (n: number) => n.toFixed(2);
+
+function polyPath(pts: [number, number][], r = 6): string {
+  const n = pts.length;
+  const parts: string[] = [];
+  for (let i = 0; i < n; i += 1) {
+    const p0 = pts[(i - 1 + n) % n];
+    const p1 = pts[i];
+    const p2 = pts[(i + 1) % n];
+    const v1 = { x: p1[0] - p0[0], y: p1[1] - p0[1] };
+    const v2 = { x: p2[0] - p1[0], y: p2[1] - p1[1] };
+    const l1 = Math.hypot(v1.x, v1.y) || 1;
+    const l2 = Math.hypot(v2.x, v2.y) || 1;
+    const rr = Math.min(r, l1 / 2, l2 / 2);
+    const a = { x: p1[0] - (v1.x / l1) * rr, y: p1[1] - (v1.y / l1) * rr };
+    const b = { x: p1[0] + (v2.x / l2) * rr, y: p1[1] + (v2.y / l2) * rr };
+    parts.push(`${i === 0 ? 'M' : 'L'} ${f2(a.x)} ${f2(a.y)}`);
+    parts.push(`Q ${f2(p1[0])} ${f2(p1[1])} ${f2(b.x)} ${f2(b.y)}`);
+  }
+  parts.push('Z');
+  return parts.join(' ');
+}
+
+/** A rounded quad between two projected points with a given half-width. */
+function bandPath(a: P2, b: P2, half: number): string {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const l = Math.hypot(dx, dy) || 1;
+  const nx = -dy / l;
+  const ny = dx / l;
+  const p = [
+    [a.x + nx * half, a.y + ny * half],
+    [b.x + nx * half, b.y + ny * half],
+    [b.x - nx * half, b.y - ny * half],
+    [a.x - nx * half, a.y - ny * half],
+  ] as [number, number][];
+  return polyPath(p, Math.min(half, l / 2));
+}
+
+/** Brushed metal: a soft vertical ramp with a bright band and a dark rim. */
+function plateFill(a: P2, b: P2, bright: number) {
+  return {
+    lin: [a.x, a.y, b.x, b.y] as [number, number, number, number],
+    stops: [
+      [0, `rgb(${Math.round(72 * bright)},${Math.round(79 * bright)},${Math.round(92 * bright)})`],
+      [0.26, `rgb(${Math.round(150 * bright)},${Math.round(160 * bright)},${Math.round(178 * bright)})`],
+      [0.46, `rgb(${Math.round(104 * bright)},${Math.round(112 * bright)},${Math.round(128 * bright)})`],
+      [0.72, `rgb(${Math.round(62 * bright)},${Math.round(68 * bright)},${Math.round(80 * bright)})`],
+      [1, `rgb(${Math.round(30 * bright)},${Math.round(34 * bright)},${Math.round(42 * bright)})`],
+    ] as [number, string][],
+  };
+}
+
+function strutFill(a: P2, b: P2) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const l = Math.hypot(dx, dy) || 1;
+  const nx = -dy / l;
+  const ny = dx / l;
+  const mx = (a.x + b.x) / 2;
+  const my = (a.y + b.y) / 2;
+  const w = STRUT_R * ((a.s + b.s) / 2) * 2;
+  return {
+    lin: [mx + nx * w, my + ny * w, mx - nx * w, my - ny * w] as [number, number, number, number],
+    stops: [
+      [0, '#1b1f27'],
+      [0.12, '#525b6a'],
+      [0.26, '#c3cddc'],
+      [0.36, '#7c8697'],
+      [0.55, '#3c434f'],
+      [0.78, '#232830'],
+      [1, '#12151b'],
+    ] as [number, string][],
+  };
+}
+
+export function ttScene(s: TtState): TtScene {
+  const marks: TtMark[] = [];
+  const { showFloor } = s.options;
+  const P = s.nodes.map((n) => project(n.p));
+
+  // Backdrop: a dark studio with a soft pool of light behind the table.
+  marks.push({ d: `M 0 0 H ${TT_W} V ${TT_H} H 0 Z`, fill: '#0a0d13' });
+  marks.push({
+    d: `M 0 0 H ${TT_W} V ${TT_H} H 0 Z`,
+    fill: {
+      lin: [0, 0, 0, TT_H],
+      stops: [
+        [0, '#131a25'],
+        [0.45, '#0c111a'],
+        [1, '#05070b'],
+      ],
+    },
+  });
+
+  const topMid = { x: 0, y: TT_HEIGHT / 2, z: 0 };
+  const pTop = project(topMid);
+  marks.push({
+    d: `M ${f2(pTop.x - 190)} ${f2(pTop.y)} A 190 190 0 1 0 ${f2(pTop.x + 190)} ${f2(pTop.y)} A 190 190 0 1 0 ${f2(pTop.x - 190)} ${f2(pTop.y)} Z`,
+    fill: {
+      rad: [pTop.x, pTop.y - 30, 200],
+      stops: [
+        [0, 'rgba(126,158,210,0.16)'],
+        [0.55, 'rgba(110,140,190,0.07)'],
+        [1, 'rgba(110,140,190,0)'],
+      ],
+    },
+    op: 'lighter',
+  });
+
+  if (showFloor) {
+    const baseY = project({ x: 0, y: -TT_HEIGHT / 2 - PLATE, z: 0 });
+    // Contact shadow under the base, and the top platform's shadow on the floor.
+    for (const [rx, ry, a] of [
+      [120, 30, 0.22],
+      [92, 22, 0.26],
+      [64, 15, 0.30],
+      [42, 10, 0.34],
+    ]) {
+      marks.push({
+        d: `M ${f2(baseY.x - rx)} ${f2(baseY.y)} A ${rx} ${ry} 0 1 0 ${f2(baseY.x + rx)} ${f2(baseY.y)} A ${rx} ${ry} 0 1 0 ${f2(baseY.x - rx)} ${f2(baseY.y)} Z`,
+        fill: '#000000',
+        alpha: a,
+      });
+    }
+    const topCentre = s.nodes.slice(3).reduce(
+      (acc, n) => ({ x: acc.x + n.p.x / 3, y: acc.y + n.p.y / 3, z: acc.z + n.p.z / 3 }),
+      { x: 0, y: 0, z: 0 },
+    );
+    const shadow = project({ x: topCentre.x * 0.9, y: -TT_HEIGHT / 2 - PLATE + 2, z: topCentre.z * 0.9 });
+    const lift = clamp((topCentre.y + TT_HEIGHT / 2) / TT_HEIGHT, 0, 1.4);
+    for (const [rx, ry, a] of [
+      [78, 26, 0.10],
+      [56, 19, 0.12],
+    ]) {
+      marks.push({
+        d: `M ${f2(shadow.x - rx)} ${f2(shadow.y)} A ${rx} ${ry} 0 1 0 ${f2(shadow.x + rx)} ${f2(shadow.y)} A ${rx} ${ry} 0 1 0 ${f2(shadow.x - rx)} ${f2(shadow.y)} Z`,
+        fill: '#000000',
+        alpha: a * clamp(1.2 - lift * 0.35, 0.3, 1),
+      });
+    }
+  }
+
+  // Depth-sorted solids: the two plates, three struts, nine cords.
+  type Item = { z: number; draw: () => void };
+  const items: Item[] = [];
+
+  const plate = (idx: number[], bright: number, thick: number) => {
+    const top = idx.map((i) => P[i]);
+    const zc = top.reduce((a, p) => a + p.z, 0) / top.length;
+    const dy = thick * ((top[0].s + top[1].s + top[2].s) / 3);
+    const face = top.map((p) => [p.x, p.y] as [number, number]);
+    const side = top.map((p) => [p.x, p.y + dy] as [number, number]);
+    items.push({
+      z: zc,
+      draw: () => {
+        // Thickness first, then the brushed top face over it.
+        for (let i = 0; i < 3; i += 1) {
+          const a = face[i];
+          const b = face[(i + 1) % 3];
+          const a2 = side[i];
+          const b2 = side[(i + 1) % 3];
+          marks.push({
+            d: `M ${f2(a[0])} ${f2(a[1])} L ${f2(b[0])} ${f2(b[1])} L ${f2(b2[0])} ${f2(b2[1])} L ${f2(a2[0])} ${f2(a2[1])} Z`,
+            fill: {
+              lin: [a[0], a[1], a2[0], a2[1]],
+              stops: [
+                [0, `rgb(${Math.round(74 * bright)},${Math.round(80 * bright)},${Math.round(92 * bright)})`],
+                [1, `rgb(${Math.round(34 * bright)},${Math.round(38 * bright)},${Math.round(46 * bright)})`],
+              ],
+            },
+          });
+        }
+        const cx = top.reduce((a, p) => a + p.x, 0) / 3;
+        const cy = top.reduce((a, p) => a + p.y, 0) / 3;
+        const rr = Math.min(...top.map((p) => Math.hypot(p.x - cx, p.y - cy)));
+        marks.push({ d: polyPath(face, 9), fill: plateFill({ x: cx, y: cy - rr, s: 1, z: 0 }, { x: cx, y: cy + rr, s: 1, z: 0 }, bright) });
+        // Brushed streaks and a specular edge.
+        marks.push({
+          d: polyPath(face, 9),
+          fill: {
+            lin: [cx - rr, cy, cx + rr, cy],
+            stops: [
+              [0, 'rgba(255,255,255,0.05)'],
+              [0.4, 'rgba(255,255,255,0.16)'],
+              [0.6, 'rgba(255,255,255,0.06)'],
+              [1, 'rgba(0,0,0,0.10)'],
+            ],
+          },
+        });
+        // Brushed grain: fine streaks along the plate.
+        const ux = top[1].x - top[0].x;
+        const uy = top[1].y - top[0].y;
+        const ul = Math.hypot(ux, uy) || 1;
+        for (let k = 1; k <= 7; k += 1) {
+          const t = k / 8;
+          const ax = top[0].x + (top[2].x - top[0].x) * t;
+          const ay = top[0].y + (top[2].y - top[0].y) * t;
+          const bx = ax + (ux / ul) * rr * 1.4;
+          const by = ay + (uy / ul) * rr * 1.4;
+          marks.push({
+            d: `M ${f2(ax)} ${f2(ay)} L ${f2(bx)} ${f2(by)}`,
+            stroke: k % 2 ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.10)',
+            sw: 0.7,
+            cap: 'butt',
+          });
+        }
+        marks.push({ d: polyPath(face, 9), stroke: 'rgba(236,244,255,0.62)', sw: 1.2 });
+        marks.push({ d: polyPath(side, 9), stroke: 'rgba(150,164,186,0.18)', sw: 0.9 });
+      },
+    });
+  };
+
+  plate([0, 1, 2], 0.82, PLATE);
+  plate([3, 4, 5], 1.12, PLATE);
+
+  for (const m of s.members) {
+    const a = P[m.a];
+    const b = P[m.b];
+    const zc = (a.z + b.z) / 2;
+    if (m.kind === 'strut') {
+      items.push({
+        z: zc,
+        draw: () => {
+          const half = STRUT_R * ((a.s + b.s) / 2);
+          marks.push({ d: bandPath(a, b, half), fill: strutFill(a, b) });
+          marks.push({ d: bandPath(a, b, half * 0.34), fill: 'rgba(255,255,255,0.16)' });
+          marks.push({ d: bandPath(a, b, half), stroke: 'rgba(18,22,30,0.55)', sw: 0.8 });
+          for (const p of [a, b]) {
+            marks.push({
+              d: `M ${f2(p.x - half)} ${f2(p.y)} A ${half} ${half * 0.62} 0 1 0 ${f2(p.x + half)} ${f2(p.y)} A ${half} ${half * 0.62} 0 1 0 ${f2(p.x - half)} ${f2(p.y)} Z`,
+              fill: '#9aa4b4',
+              alpha: 0.9,
+            });
+          }
+        },
+      });
+    } else {
+      items.push({
+        z: zc,
+        draw: () => {
+          const w = 1.9 * ((a.s + b.s) / 2);
+          marks.push({ d: `M ${f2(a.x)} ${f2(a.y)} L ${f2(b.x)} ${f2(b.y)}`, stroke: 'rgba(6,9,14,0.95)', sw: w + 1.8, cap: 'round' });
+          marks.push({ d: `M ${f2(a.x)} ${f2(a.y)} L ${f2(b.x)} ${f2(b.y)}`, stroke: '#6d7789', sw: w, cap: 'round' });
+          marks.push({ d: `M ${f2(a.x - w * 0.3)} ${f2(a.y - w * 0.3)} L ${f2(b.x - w * 0.3)} ${f2(b.y - w * 0.3)}`, stroke: 'rgba(240,246,255,0.72)', sw: Math.max(0.7, w * 0.42), cap: 'round' });
+        },
+      });
+    }
+  }
+
+  items.sort((p, q) => p.z - q.z);
+  for (const it of items) it.draw();
+
+  // Held node: a small ring so the grab point reads.
+  if (s.held >= 0) {
+    const p = P[s.held];
+    marks.push({
+      d: `M ${f2(p.x - 11)} ${f2(p.y)} A 11 11 0 1 0 ${f2(p.x + 11)} ${f2(p.y)} A 11 11 0 1 0 ${f2(p.x - 11)} ${f2(p.y)} Z`,
+      stroke: 'rgba(190,214,255,0.85)',
+      sw: 1.4,
+    });
+  }
+
+  return { marks, version: s.version, held: s.held };
+}
+
+export function ttStats(s: TtState) {
+  const top = s.nodes.slice(3).reduce(
+    (acc, n) => ({ x: acc.x + n.p.x / 3, y: acc.y + n.p.y / 3, z: acc.z + n.p.z / 3 }),
+    { x: 0, y: 0, z: 0 },
+  );
+  const loads = ttLoads(s);
+  return {
+    /** How far the floating platform sits above its assembled height, in points. */
+    lift: top.y + TT_HEIGHT / 2,
+    sway: Math.hypot(top.x, top.z),
+    tension: loads.cordTension,
+    strut: loads.strutLoad,
+    slack: loads.cordMin,
+    held: s.held >= 0,
+    touching: s.touching,
+    still: smooth(1 - Math.min(1, s.t)),
+  };
+}
