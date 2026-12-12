@@ -1,6 +1,6 @@
-A shelf of nine cloth-bound books. Pull the navy volume towards you and it slides out of the row; once it clears its own depth, gravity takes over, the book falls over on the bottom edge of its spine, and the cover swings open on its hinge. The books either side lean into the gap it leaves and close it up again when the book goes back.
+A shelf of nine books in their own printed jackets. Every book is live: hover a spine and that book leans out of the row, the way a book tips forward when you hook its top edge. Press it and drag and it slides out on a damped spring that follows the finger; the two books either side lean into the gap it leaves, by half its thickness scaled to how far it has cleared. Once a book is clear of the row it turns about its own vertical axis and presents its front cover, and it stays out until you push it back. Sideways drag turns it yourself while you hold it, so the cover is under your hand rather than on a timer.
 
-The pull is a critically damped spring, so the book follows the finger and stops without ringing. The fall is a pendulum about the bottom edge of the spine, driven by `FALL_K * sin(gamma)` and stopped at square by the shelf. The cover is a second pendulum hanging off the hinge: its torque is `COVER_K * sin(gamma) * cos(phi)`, so while the book is still upright the hinge is vertical and the cover cannot fall open, which is what a real book does, and the cover only starts to swing once the book has tilted past about seven degrees. It stops a little past square. Only the two books adjacent to the gap move, on soft critically damped springs whose target is half the pulled book's width scaled by how far it has cleared, so the row opens because the book's own volume has left it, not on a timer.
+Nothing is keyframed. Hover, pull, turn and the neighbours are damped springs, and the drag drives the pull and the turn directly. There is one book model and one set of springs; no book is special-cased, and the tests drive every one of the nine.
 
 ```tsx
 <Bookshelf />
@@ -8,8 +8,30 @@ The pull is a critically damped spring, so the book follows the finger and stops
 
 Props: `size` (scene width in points), `paused`, `showControls`, `reducedMotion`, `style`. Reduced motion runs the clock at six tenths speed.
 
-The picture is a perspective projection of the solved geometry into a draw list that Skia paints. Cloth spines carry a woven grain and a shading gradient; the foil type is drawn in Crimson Text over the cloth, and it is the same type you see on a spine at rest and on the fallen book. Page blocks show their paper edges, the cover hangs off a real hinge line, the pulled book throws a contact shadow onto the shelf and onto its neighbours, and the stage is a pale paper wall with a lit shelf rather than a dark one.
+The picture is a perspective projection of the solved geometry into a draw list that Skia paints. Each book is a box with its own proportions, so a thick book is thick and a slim one is slim; the front cover is a board the width of the book, and the spine is the narrow edge you see in the row. A presented book shows the jacket its edition actually prints: the cover art is mapped onto the front board as a picture, cropped to that book's own proportions rather than stretched, and it is never mirrored or set upside down however the book is turned. Foil type is set along the spine's own axis and centred across its width, in cloth sampled from that same jacket, so the row and the cover read as one binding. Page blocks show their paper edges at the head and the fore-edge, and contact shadows fall from each book onto the plank and stay inside it. The stage is a pale paper wall with a lit shelf, not a dark one.
 
-Honest limits: the cover and the boards are rigid plates, so there is no page fan, no curling page edges and no spine crease; the cloth weave and the foil are drawn gradients and grain, not a texture or a lighting model, so the foil does not specularly catch a moving light; the book does not slide or tumble off the shelf, and the plank is drawn shallower than the fallen book is tall, so the book comes to rest with its fore-edge just past the lip, because a deeper plank would need the camera pulled back and that shrinks the row in the card; only one book moves at a time and books do not push each other along the shelf; and the React Native render is unverified on a physical device.
+## The covers
 
-The spine type needs the three Crimson Text files in `fonts/` (SIL OFL, licence alongside them). Copy `Bookshelf.tsx`, `shelfMath.ts` and the `fonts/` directory together and keep the LICENSE.
+Nine files in `covers/`, one per book, named for the book's id. Each is the cover art from that title's Standard Ebooks edition, cropped to the proportions of the book it sits on and re-encoded at 900 points tall.
+
+Standard Ebooks dedicates the material it produces, cover designs included, to the public domain: "Content produced by or for Standard Ebooks L3C is dedicated to the public domain via the CC0 1.0 Universal Public Domain Dedication." See <https://creativecommons.org/publicdomain/zero/1.0/> and the notice in the footer of any Standard Ebooks page, for example <https://standardebooks.org/ebooks/george-eliot/middlemarch>.
+
+| Book | Source |
+| --- | --- |
+| Walden | <https://standardebooks.org/ebooks/henry-david-thoreau/walden/downloads/cover.jpg> |
+| Meditations | <https://standardebooks.org/ebooks/marcus-aurelius/meditations/george-long/downloads/cover.jpg> |
+| The Art of War | <https://standardebooks.org/ebooks/sun-tzu/the-art-of-war/lionel-giles/downloads/cover.jpg> |
+| Middlemarch | <https://standardebooks.org/ebooks/george-eliot/middlemarch/downloads/cover.jpg> |
+| Moby-Dick | <https://standardebooks.org/ebooks/herman-melville/moby-dick/downloads/cover.jpg> |
+| Frankenstein | <https://standardebooks.org/ebooks/mary-shelley/frankenstein/downloads/cover.jpg> |
+| The Prince | <https://standardebooks.org/ebooks/niccolo-machiavelli/the-prince/w-k-marriott/downloads/cover.jpg> |
+| The Odyssey | <https://standardebooks.org/ebooks/homer/the-odyssey/william-cullen-bryant/downloads/cover.jpg> |
+| Essays | <https://standardebooks.org/ebooks/ralph-waldo-emerson/essays/downloads/cover.jpg> |
+
+All nine are CC0 1.0. The paintings underneath them are long out of copyright. No cover here is a scan of a modern edition.
+
+The spine colour for each book is measured from its own jacket: the most common colour of the art above the title plate, so the spine is the binding's colour and not a designer's guess.
+
+Honest limits: the boards are rigid, so there is no page fan, no curled page edges and no spine crease; the jacket is a flat picture on the board, so it carries no cloth grain, foil relief or printed sheen of its own, and the spine is set in type rather than reproducing a printed spine, because these editions print a front cover only; type is fitted with a per-character width estimate rather than real font metrics, so a very long title on a very narrow spine would set smaller than it needs to; books do not collide with each other or slide along the shelf, and only the two neighbours of an open gap move; and the React Native render is unverified on a physical device.
+
+The type needs the three Crimson Text files in `fonts/` (SIL OFL, licence alongside them). Copy `Bookshelf.tsx`, `shelfMath.ts`, the `fonts/` directory and the `covers/` directory together and keep the LICENSE.

@@ -2,25 +2,30 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Pressable, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from 'react-native';
 import {
   Canvas,
+  ClipOp,
   FillType,
   PaintStyle,
   Picture,
   Skia,
   StrokeCap,
   TileMode,
+  useImage,
   useTypeface,
   type SkFont,
+  type SkImage,
   type SkPicture,
   type SkTypeface,
 } from '@shopify/react-native-skia';
 import {
   BS_H,
   BS_W,
-  PULL_MAX,
-  bsHitBox,
+  bsDrag,
+  bsGrab,
+  bsHover,
   bsInit,
+  bsRelease,
+  bsReset,
   bsScene,
-  bsSettle,
   bsStep,
   type BsState,
   type Fill,
@@ -65,9 +70,31 @@ export function Bookshelf({ size, paused = false, showControls = true, reducedMo
   const semibold = useTypeface(require('./fonts/CrimsonText-SemiBold.ttf'));
   const bold = useTypeface(require('./fonts/CrimsonText-Bold.ttf'));
 
+  // The real jackets, one file per book, named for the book's id. They are the
+  // same pictures the web build imports; see ./covers and the README for where
+  // each one comes from and what licence it carries.
+  const coverWalden = useImage(require('./covers/walden.jpg'));
+  const coverMeditations = useImage(require('./covers/meditations.jpg'));
+  const coverArtOfWar = useImage(require('./covers/art-of-war.jpg'));
+  const coverMiddlemarch = useImage(require('./covers/middlemarch.jpg'));
+  const coverMobyDick = useImage(require('./covers/moby-dick.jpg'));
+  const coverFrankenstein = useImage(require('./covers/frankenstein.jpg'));
+  const coverThePrince = useImage(require('./covers/the-prince.jpg'));
+  const coverOdyssey = useImage(require('./covers/odyssey.jpg'));
+  const coverEssays = useImage(require('./covers/essays.jpg'));
+  const covers: Record<string, SkImage | null> = {
+    walden: coverWalden,
+    meditations: coverMeditations,
+    'art-of-war': coverArtOfWar,
+    middlemarch: coverMiddlemarch,
+    'moby-dick': coverMobyDick,
+    frankenstein: coverFrankenstein,
+    'the-prince': coverThePrince,
+    odyssey: coverOdyssey,
+    essays: coverEssays,
+  };
+
   const sim = useRef<BsState>(bsInit());
-  const input = useRef({ pull: 0, release: false });
-  const drag = useRef<{ y0: number; pull0: number } | null>(null);
   const [picture, setPicture] = useState<SkPicture | null>(null);
   const [systemReduce, setSystemReduce] = useState(false);
   const live = useRef({ paused, reduce: false });
@@ -111,7 +138,7 @@ export function Bookshelf({ size, paused = false, showControls = true, reducedMo
       const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
       last = now;
       const s = sim.current;
-      if (!live.current.paused) bsStep(s, input.current, dt * (live.current.reduce ? 0.6 : 1));
+      if (!live.current.paused) bsStep(s, dt * (live.current.reduce ? 0.6 : 1));
       const rec = Skia.PictureRecorder();
       const c = rec.beginRecording(Skia.XYWHRect(0, 0, BS_W, BS_H));
       for (const m of bsScene(s)) {
@@ -129,6 +156,37 @@ export function Bookshelf({ size, paused = false, showControls = true, reducedMo
           c.drawText(m.text, m.align === 'center' ? -w / 2 : m.align === 'right' ? -w : 0, 0, paint, font);
           c.restore();
           paint.dispose();
+          continue;
+        }
+        if (m.k === 'img') {
+          // The cover art, clipped to the board and carried onto it by the
+          // affine that the board's top-left, top-right and bottom-left
+          // corners define. The face is flat, so that transform is exact to
+          // within the perspective of the fourth corner.
+          const img = covers[m.src];
+          if (!img) continue;
+          const w = img.width();
+          const h = img.height();
+          const [tl, tr, br, bl] = m.pts;
+          const a = (tr.x - tl.x) / w;
+          const b = (tr.y - tl.y) / w;
+          const c2 = (bl.x - tl.x) / h;
+          const d2 = (bl.y - tl.y) / h;
+          const path = Skia.Path.Make();
+          path.moveTo(tl.x, tl.y);
+          path.lineTo(tr.x, tr.y);
+          path.lineTo(br.x, br.y);
+          path.lineTo(bl.x, bl.y);
+          path.close();
+          const paint = Skia.Paint();
+          paint.setAntiAlias(true);
+          c.save();
+          c.clipPath(path, ClipOp.Intersect, true);
+          c.concat(Skia.Matrix([a, b, 0, c2, d2, 0, tl.x, tl.y, 1]));
+          c.drawImageRect(img, Skia.XYWHRect(0, 0, w, h), Skia.XYWHRect(0, 0, w, h), paint);
+          c.restore();
+          paint.dispose();
+          path.dispose();
           continue;
         }
         if (m.k === 'line') {
@@ -161,7 +219,7 @@ export function Bookshelf({ size, paused = false, showControls = true, reducedMo
       alive = false;
       cancelAnimationFrame(raf);
     };
-  }, [regular, semibold, bold]);
+  }, [regular, semibold, bold, coverWalden, coverMeditations, coverArtOfWar, coverMiddlemarch, coverMobyDick, coverFrankenstein, coverThePrince, coverOdyssey, coverEssays]);
 
   const at = (x: number, y: number) => ({ x: x / scale, y: y / scale });
 
@@ -173,28 +231,16 @@ export function Bookshelf({ size, paused = false, showControls = true, reducedMo
         onMoveShouldSetResponder={() => true}
         onResponderGrant={(e) => {
           const p = at(e.nativeEvent.locationX, e.nativeEvent.locationY);
-          const box = bsHitBox(sim.current);
-          if (p.x < box.x || p.x > box.x + box.w || p.y < box.y || p.y > box.y + box.h) return;
-          drag.current = { y0: p.y, pull0: 0 };
-          input.current.release = false;
+          bsGrab(sim.current, p.x, p.y);
         }}
         onResponderMove={(e) => {
-          const d = drag.current;
-          if (!d) return;
           const p = at(e.nativeEvent.locationX, e.nativeEvent.locationY);
-          input.current.pull = Math.max(0, Math.min(1, d.pull0 + (p.y - d.y0) / PULL_MAX));
+          if (sim.current.held >= 0) bsDrag(sim.current, p.x, p.y);
+          else bsHover(sim.current, p.x, p.y);
         }}
-        onResponderRelease={() => {
-          if (!drag.current) return;
-          drag.current = null;
-          input.current.release = true;
-        }}
-        onResponderTerminate={() => {
-          if (!drag.current) return;
-          drag.current = null;
-          input.current.release = true;
-        }}
-        accessibilityLabel="A shelf of nine cloth-bound books. Drag the navy Moby-Dick towards you to pull it clear; let go and it falls open."
+        onResponderRelease={() => bsRelease(sim.current)}
+        onResponderTerminate={() => bsRelease(sim.current)}
+        accessibilityLabel="A shelf of nine books in their own printed jackets. Hover a spine and it leans out; drag it towards you to take it out, and it turns to show its real front cover."
         accessibilityRole="image"
       >
         <Canvas style={{ width: BS_W * scale, height: BS_H * scale }}>
@@ -205,31 +251,16 @@ export function Bookshelf({ size, paused = false, showControls = true, reducedMo
         <View style={styles.row}>
           <Pressable
             style={styles.button}
-            onPress={() => {
-              sim.current = bsInit();
-              input.current = { pull: 0, release: false };
-              drag.current = null;
-            }}
+            onPress={() => bsReset(sim.current)}
             accessibilityRole="button"
             accessibilityLabel="Reset the shelf"
           >
             <Text style={styles.buttonText}>Reset</Text>
           </Pressable>
-          <Pressable
-            style={styles.button}
-            onPress={() => {
-              input.current = { pull: 1, release: true };
-              bsSettle(sim.current, input.current, 6);
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="Pull the book clear and drop it"
-          >
-            <Text style={styles.buttonText}>Let it fall</Text>
-          </Pressable>
         </View>
       ) : null}
       <Text style={styles.caption}>
-        Nine cloth spines on a paper shelf. Pull the navy volume out until it clears the row, let go, and gravity takes the cover.
+        Nine books in their own printed jackets. Hover a spine and it leans out; drag it towards you and it comes out of the row and turns to show its real cover.
       </Text>
     </View>
   );

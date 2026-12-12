@@ -1,29 +1,24 @@
 /* Bookshelf — headless math and scene builder.
  *
- * A row of cloth-bound books stands on a wooden shelf, spines out. Pull one out
- * and three things happen in order, and only in that order:
+ * A row of cloth-bound books stands on a wooden shelf, spines out. Every book
+ * is interactive and every book is the same book as far as the solver is
+ * concerned; nothing is scripted for one volume.
  *
- *  1. The book slides out of the row on a damped spring, so the pull follows the
- *     finger and settles without overshoot. The two neighbours close the gap it
- *     leaves, and they close it in proportion to how much of the book is out of
- *     the row: their displacement is driven by the book's own depth, not by a
- *     clock. Put the book back and they open up again.
+ *  1. Hover a spine and that book tips forward out of the row, the way a book
+ *     leans when you hook its top edge. Move away and it settles back.
+ *  2. Press a spine and drag: the book slides out on a damped spring that
+ *     follows the finger. The two neighbours close the gap it leaves, in
+ *     proportion to how much of the book is out of the row, driven by the
+ *     book's own depth rather than by a clock. Push it back and they open up.
+ *  3. Once a book is clear of the row it turns about its own vertical axis and
+ *     presents its front cover, and it stays out until you push it back. While
+ *     you hold it, sideways drag turns it yourself; let go and it settles to
+ *     face you. The cover it presents is the edition's real jacket, mapped onto
+ *     the board and cropped to the book's own proportions; the spine is cloth
+ *     in that jacket's own colour with the type set on it.
  *
- *  2. Once the book is clear of the row it is standing free on the shelf, and it
- *     falls over sideways: a pendulum about the bottom edge of its spine, with
- *     gravity as the only driver and damping in the joint. It comes to rest on
- *     its side, flat on the shelf.
- *
- *  3. The cover hangs on a hinge along the spine. While the book is upright that
- *     hinge is vertical, so gravity cannot open the cover and the book stays shut
- *     (there is a test for exactly that). Once the book has fallen, the hinge is
- *     horizontal and the cover swings down under its own weight until the joint
- *     stops it, leaving the book open face up.
- *
- * Nothing is keyframed: the pull is a spring, the fall is a pendulum, the cover
- * is a second pendulum hanging off the first, and the neighbours are springs fed
- * by the pulled book's depth. Putting a book back is the hand doing it, which the
- * drag drives directly.
+ * Nothing is keyframed: hover, pull, turn and the neighbours are all damped
+ * springs, and the drag drives the pull and the turn directly.
  */
 
 export const BS_W = 320;
@@ -37,6 +32,10 @@ export type Fill = string | { lin: [number, number, number, number]; stops: [num
 
 export type Mark =
   | { k: 'poly'; pts: P2[]; fill: Fill; alpha?: number }
+  /** A picture mapped onto a face. `pts` are the face corners in reading order:
+   *  top-left, top-right, bottom-right, bottom-left. `src` is a book id; the
+   *  adapter resolves it to the edition's cover art. */
+  | { k: 'img'; src: string; pts: P2[]; alpha?: number }
   | { k: 'line'; a: P2; b: P2; color: string; w: number; alpha?: number }
   | { k: 'text'; x: number; y: number; size: number; color: string; text: string; align?: 'left' | 'center' | 'right'; rot?: number; weight?: number };
 
@@ -58,266 +57,289 @@ export function bsProject(p: V3): P2 {
 /* ------------------------------------------------------------------ shelf */
 
 /** Shelf plank: from the back of the shelf to the front lip, and how thick. */
-export const SHELF_BACK = -46;
-export const SHELF_FRONT = 105;
+export const SHELF_BACK = -96;
+export const SHELF_FRONT = 108;
 export const SHELF_THICK = 13;
 export const SHELF_HALF = 128;
 
 /* ------------------------------------------------------------------- books */
 
 export type BookSpec = {
+  /** Also the name of the cover art in ./covers: the adapter loads
+   *  `covers/<id>.jpg` for this book's front board. */
   id: string;
   title: string;
   author: string;
-  /** Cloth colour of the spine and boards. */
+  /** Cloth colour of the spine and boards, measured off the edition's own
+   *  jacket so the spine reads as the same binding as the cover. */
   cloth: string;
-  /** Foil colour for the spine type. */
+  /** Foil colour for the spine type, chosen against that cloth. */
   foil: string;
   /** Thickness across the spine, in points. */
   w: number;
   h: number;
-  /** Front-to-back depth. */
+  /** Cover width, front to back. */
   d: number;
 };
 
-/** Nine books, sized and coloured like a real shelf rather than a uniform row. */
+/** Nine books, sized like a real shelf rather than a uniform row, each one
+ *  wearing the cover art its edition actually prints. */
 export const BS_BOOKS: BookSpec[] = [
-  { id: 'walden', title: 'WALDEN', author: 'THOREAU', cloth: '#5b6248', foil: '#e6d9a8', w: 28, h: 132, d: 25 },
-  { id: 'meditations', title: 'MEDITATIONS', author: 'AURELIUS', cloth: '#2f3a4a', foil: '#d8c48a', w: 24, h: 138, d: 25 },
-  { id: 'art-of-war', title: 'THE ART OF WAR', author: 'SUN TZU', cloth: '#b5452f', foil: '#f0dfae', w: 20, h: 126, d: 24 },
-  { id: 'middlemarch', title: 'MIDDLEMARCH', author: 'ELIOT', cloth: '#e3d7b8', foil: '#6b4a2a', w: 36, h: 136, d: 26 },
-  { id: 'moby-dick', title: 'MOBY-DICK', author: 'MELVILLE', cloth: '#1f4e79', foil: '#e8dcae', w: 33, h: 140, d: 26 },
-  { id: 'frankenstein', title: 'FRANKENSTEIN', author: 'SHELLEY', cloth: '#3b3b3b', foil: '#cfc8ae', w: 26, h: 128, d: 24 },
-  { id: 'the-prince', title: 'THE PRINCE', author: 'MACHIAVELLI', cloth: '#d9a93f', foil: '#4a3a12', w: 22, h: 130, d: 24 },
-  { id: 'odyssey', title: 'THE ODYSSEY', author: 'HOMER', cloth: '#7a3b2e', foil: '#e8d7a6', w: 31, h: 136, d: 26 },
+  { id: 'walden', title: 'WALDEN', author: 'THOREAU', cloth: '#264125', foil: '#efe3bd', w: 26, h: 132, d: 82 },
+  { id: 'meditations', title: 'MEDITATIONS', author: 'AURELIUS', cloth: '#804f39', foil: '#efe3bd', w: 22, h: 138, d: 84 },
+  { id: 'art-of-war', title: 'THE ART OF WAR', author: 'SUN TZU', cloth: '#273130', foil: '#efe3bd', w: 18, h: 126, d: 78 },
+  { id: 'middlemarch', title: 'MIDDLEMARCH', author: 'GEORGE ELIOT', cloth: '#3e3b22', foil: '#efe3bd', w: 34, h: 136, d: 88 },
+  { id: 'moby-dick', title: 'MOBY-DICK', author: 'MELVILLE', cloth: '#b3a465', foil: '#4a3a22', w: 30, h: 140, d: 86 },
+  { id: 'frankenstein', title: 'FRANKENSTEIN', author: 'SHELLEY', cloth: '#a8563a', foil: '#efe3bd', w: 24, h: 128, d: 80 },
+  { id: 'the-prince', title: 'THE PRINCE', author: 'MACHIAVELLI', cloth: '#402519', foil: '#efe3bd', w: 20, h: 130, d: 80 },
+  { id: 'odyssey', title: 'THE ODYSSEY', author: 'HOMER', cloth: '#7e725f', foil: '#efe3bd', w: 28, h: 136, d: 86 },
+  { id: 'essays', title: 'ESSAYS', author: 'EMERSON', cloth: '#886b31', foil: '#efe3bd', w: 24, h: 134, d: 84 },
 ];
-
-/** Which book the pull acts on. The wide pale one, so the cover reads. */
-export const BS_PULLED = 4;
 
 export type Slot = { x0: number; x1: number; w: number };
 
 /** Even row: the books stand shoulder to shoulder with a hair between them. */
 export function bsSlots(books: BookSpec[] = BS_BOOKS): Slot[] {
-  const gap = 1.2;
-  const total = books.reduce((a, b) => a + b.w + gap, -gap);
-  let x = -total / 2 + 8;
+  const gap = 1.4;
+  const total = books.reduce((a, b) => a + b.w, 0) + gap * (books.length - 1);
+  let x = -total / 2;
   return books.map((b) => {
-    const s = { x0: x, x1: x + b.w, w: b.w };
+    const slot = { x0: x, x1: x + b.w, w: b.w };
     x += b.w + gap;
-    return s;
+    return slot;
   });
 }
 
 /* ---------------------------------------------------------------- dynamics */
 
 /** How far a book can be pulled out of the row, in points. */
-export const PULL_MAX = 70;
-/** The book is out of the row once it is past its own depth, plus a little. */
+export const PULL_MAX = 88;
+/** A book is out of the row once it is past this much of its own depth. */
 export function bsClearZ(b: BookSpec): number {
-  return b.d + 6;
+  return b.d * 0.7;
 }
-/** Pull spring: stiff enough to follow the finger, damped so it never rings. */
+/** How far a hovered book leans out of the row, and how far it tips. */
+export const HOVER_Z = 13;
+export const HOVER_TILT = (6 * Math.PI) / 180;
+/** Where a book rests once it has been let go clear of the row: near the lip,
+ *  but far enough back that the turned book still stands on the plank. */
+export const REST_Z = 34;
+/** The turn that presents a book's front cover to the viewer. */
+export const PRESENT_YAW = -Math.PI / 2;
+
+/** Springs: stiff enough to follow the finger, damped so nothing rings. */
 const KZ = 190;
-const CZ = 2 * Math.sqrt(KZ);
-/** The fall: a pendulum about the spine's bottom edge. */
-const FALL_K = 12.5;
-const FALL_DAMP = 2.6;
-/** The cover: a pendulum hanging off the spine hinge. */
-const COVER_K = 15;
-const COVER_DAMP = 2.4;
-/** The hinge stops the cover a little past square. */
-export const PHI_MAX = (104 * Math.PI) / 180;
-/** The lean a book starts its fall from: it is never perfectly balanced. */
-export const LEAN = (0.6 * Math.PI) / 180;
-/** Below this the book is still upright enough that the hinge is near vertical. */
-export const GAMMA_OPEN = (7 * Math.PI) / 180;
-const GAMMA_MAX = Math.PI / 2;
-/** Neighbour springs: soft, so the row opens and closes like a row of books. */
+const KYAW = 110;
+const KTILT = 150;
 const KN = 60;
-const CN = 2 * Math.sqrt(KN);
+
+const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
+
+export type BookState = {
+  /** How far out of the row, toward the viewer. */
+  z: number;
+  vz: number;
+  /** Turn about the book's own vertical axis. 0 is spine out. */
+  yaw: number;
+  vyaw: number;
+  /** A small tip forward, for the hover. */
+  tilt: number;
+  vtilt: number;
+  /** Latched: the book was let go clear of the row and rests out of it. */
+  out: boolean;
+};
 
 export type BsState = {
   books: BookSpec[];
   slots: Slot[];
-  pulled: number;
-  /** How far the pulled book is out of the row. */
-  z: number;
-  vz: number;
-  /** How far the pulled book has fallen over, from upright. */
-  gamma: number;
-  vgamma: number;
-  /** How far the cover has swung open on its hinge. */
-  phi: number;
-  vphi: number;
-  /** Per-book sideways displacement, from the pulled book's freed slot. */
+  book: BookState[];
+  /** Per-book sideways displacement, from a neighbour's freed slot. */
   off: number[];
   voff: number[];
+  /** Index under the pointer, or -1. */
+  hover: number;
+  /** Index being dragged, or -1. */
+  held: number;
+  /** Where the drag started and what it has asked for. */
+  drag: { i: number; y0: number; z0: number; x0: number; yaw0: number } | null;
   /** Seconds simulated, for the tests and for reproducibility. */
   t: number;
 };
 
-export function bsInit(): BsState {
-  const books = BS_BOOKS;
+export function bsInit(books: BookSpec[] = BS_BOOKS): BsState {
   const n = books.length;
   return {
     books,
     slots: bsSlots(books),
-    pulled: BS_PULLED,
-    z: 0,
-    vz: 0,
-    gamma: 0,
-    vgamma: 0,
-    phi: 0,
-    vphi: 0,
+    book: books.map(() => ({ z: 0, vz: 0, yaw: 0, vyaw: 0, tilt: 0, vtilt: 0, out: false })),
     off: new Array(n).fill(0),
     voff: new Array(n).fill(0),
+    hover: -1,
+    held: -1,
+    drag: null,
     t: 0,
   };
 }
 
-/** Drag input. `pull` is 0 at home and 1 fully out; `open` asks for the fall. */
-export type BsInput = { pull: number; release: boolean };
-
-const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
-
-/** How much of the book is out of the row, 0 at home and 1 once it is clear. */
-export function bsClearance(s: BsState): number {
-  const c = bsClearZ(s.books[s.pulled]);
-  const t = clamp(s.z / c, 0, 1);
+/** How far a book has left the row, 0 at home and 1 fully out. */
+export function bsClearance(s: BsState, i: number): number {
+  const c = bsClearZ(s.books[i]);
+  const t = clamp(s.book[i].z / c, 0, 1);
   return t * t * (3 - 2 * t);
 }
 
-/** Gravity torque on the book about the bottom edge of its spine. */
-export function bsFallTorque(gamma: number): number {
-  return FALL_K * Math.sin(gamma);
+/* ------------------------------------------------------------- interaction */
+
+const boxCorners = (b: BookSpec): V3[] => {
+  const out: V3[] = [];
+  for (const y of [0, b.h]) for (const z of [-b.d / 2, b.d / 2]) for (const x of [-b.w / 2, b.w / 2]) out.push({ x, y, z });
+  return out;
+};
+
+/** The card rectangle a book covers, for the pointer hit test. */
+export function bsBox(s: BsState, i: number): { x: number; y: number; w: number; h: number } {
+  const st = s.book[i];
+  const cx = (s.slots[i].x0 + s.slots[i].x1) / 2 + s.off[i];
+  const pts = boxCorners(s.books[i]).map((p) => bsProject(place(p, st, cx)));
+  const xs = pts.map((p) => p.x);
+  const ys = pts.map((p) => p.y);
+  const x = Math.min(...xs);
+  const y = Math.min(...ys);
+  return { x, y, w: Math.max(10, Math.max(...xs) - x), h: Math.max(16, Math.max(...ys) - y) };
 }
 
-/**
- * Gravity torque on the cover about the spine hinge. The hinge is only
- * horizontal when the book has fallen, so the torque scales with sin(gamma):
- * upright, the cover cannot fall open, which is what a real book does.
- */
-export function bsCoverTorque(gamma: number, phi: number): number {
-  if (gamma < GAMMA_OPEN) return 0;
-  return COVER_K * Math.sin(gamma) * Math.cos(phi);
+/** The book under a card point, nearest first, or -1. */
+export function bsPick(s: BsState, x: number, y: number): number {
+  const order = s.books
+    .map((_, i) => i)
+    .sort((a, b) => s.book[b].z - s.book[a].z || b - a);
+  for (const i of order) {
+    const r = bsBox(s, i);
+    if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return i;
+  }
+  return -1;
 }
 
-/**
- * Advance the shelf by dt seconds. `pull` drives the book out and back; the fall
- * and the cover are integrated from gravity, and the neighbours follow the gap.
- */
-export function bsStep(s: BsState, input: BsInput, dt: number): void {
-  const book = s.books[s.pulled];
-  const clear = bsClearZ(book);
+/** Point the pointer is over, for the hover lift. */
+export function bsHover(s: BsState, x: number, y: number): number {
+  if (s.held >= 0) return s.hover;
+  s.hover = bsPick(s, x, y);
+  return s.hover;
+}
 
-  // 1. The pull: a damped spring toward where the finger has taken the book.
-  const target = clamp(input.pull, 0, 1) * PULL_MAX;
-  const az = KZ * (target - s.z) - CZ * s.vz;
-  s.vz += az * dt;
-  s.z = clamp(s.z + s.vz * dt, 0, PULL_MAX);
-  if (s.z <= 0 && s.vz < 0) s.vz = 0;
-  if (s.z >= PULL_MAX && s.vz > 0) s.vz = 0;
+/** Take hold of the book under the pointer. Returns its index, or -1. */
+export function bsGrab(s: BsState, x: number, y: number): number {
+  const i = bsPick(s, x, y);
+  if (i < 0) return -1;
+  const st = s.book[i];
+  s.held = i;
+  s.hover = i;
+  st.out = false;
+  s.drag = { i, y0: y, z0: st.z, x0: x, yaw0: st.yaw };
+  return i;
+}
 
-  // 2. The fall. The book only leaves the row once it is clear of it; after
-  //    that gravity takes it over, and the hand putting it back stands it up.
-  const free = s.z > clear;
-  if (free && input.release && s.gamma === 0 && s.vgamma === 0) {
-    // A book never comes to rest perfectly balanced on the edge of its spine: it
-    // always starts from a fraction of a degree of lean. Without this the fall
-    // sits exactly on the unstable equilibrium and never begins.
-    s.gamma = LEAN;
-  }
-  if (free && input.release) {
-    // Out and released: gravity, damped in the joint, stopping at the shelf.
-    const ag = bsFallTorque(s.gamma) - FALL_DAMP * s.vgamma;
-    s.vgamma += ag * dt;
-    s.gamma += s.vgamma * dt;
-    if (s.gamma >= GAMMA_MAX) {
-      s.gamma = GAMMA_MAX;
-      s.vgamma = Math.min(0, -0.12 * s.vgamma);
-    }
-  } else {
-    // Still in the row, or being pushed home: the hand holds it upright.
-    const kg = 160;
-    const cg = 2 * Math.sqrt(kg);
-    const ag = kg * (0 - s.gamma) - cg * s.vgamma;
-    s.vgamma += ag * dt;
-    s.gamma = Math.max(0, s.gamma + s.vgamma * dt);
-  }
-  s.gamma = clamp(s.gamma, 0, GAMMA_MAX);
+/** Move the held book: down the card pulls it out, sideways turns it. */
+export function bsDrag(s: BsState, x: number, y: number): void {
+  const d = s.drag;
+  if (!d || d.i !== s.held) return;
+  const st = s.book[d.i];
+  st.z = clamp(d.z0 + (y - d.y0), 0, PULL_MAX);
+  // Sideways drag turns the book about its own axis, so the cover can be
+  // brought round by hand instead of waiting for the settle.
+  st.yaw = clamp(d.yaw0 + (x - d.x0) * 0.011, PRESENT_YAW * 1.15, -PRESENT_YAW * 0.15);
+}
 
-  // 3. The cover on its hinge, a pendulum driven by the book's own tilt.
-  if (!free || !input.release) {
-    // The hand is holding the book, so it closes the cover as it puts it back.
-    const kp = 150;
-    const cp = 2 * Math.sqrt(kp);
-    s.vphi += (kp * (0 - s.phi) - cp * s.vphi) * dt;
-    s.phi += s.vphi * dt;
-    if (s.phi < 0) {
-      s.phi = 0;
-      s.vphi = 0;
-    }
-  } else {
-    const ap = bsCoverTorque(s.gamma, s.phi) - COVER_DAMP * s.vphi;
-    s.vphi += ap * dt;
-    s.phi = s.phi + s.vphi * dt;
-    if (s.phi >= PHI_MAX) {
-      s.phi = PHI_MAX;
-      s.vphi = Math.min(0, -0.2 * s.vphi);
-    }
-    if (s.phi <= 0) {
-      s.phi = 0;
-      s.vphi = Math.max(0, -0.2 * s.vphi);
-    }
-  }
+/** Let go. A book left clear of the row stays out and turns to face you. */
+export function bsRelease(s: BsState): void {
+  const i = s.held;
+  s.held = -1;
+  s.drag = null;
+  if (i < 0) return;
+  s.book[i].out = s.book[i].z > bsClearZ(s.books[i]);
+}
 
-  // 4. The neighbours close the gap the book leaves, driven by its depth.
-  const share = (book.w / 2) * bsClearance(s);
+/** Put every book back, in one step. */
+export function bsReset(s: BsState): void {
+  const fresh = bsInit(s.books);
+  s.book = fresh.book;
+  s.off = fresh.off;
+  s.voff = fresh.voff;
+  s.hover = -1;
+  s.held = -1;
+  s.drag = null;
+}
+
+/** Advance the shelf by dt seconds. */
+export function bsStep(s: BsState, dt: number): void {
   for (let i = 0; i < s.books.length; i += 1) {
-    if (i === s.pulled) continue;
-    // Only the books either side of the gap move: nothing pushes the rest.
-    const adjacent = i === s.pulled - 1 || i === s.pulled + 1;
-    const dir = i < s.pulled ? 1 : -1;
-    const want = adjacent ? dir * share : 0;
-    const an = KN * (want - s.off[i]) - CN * s.voff[i];
-    s.voff[i] += an * dt;
+    const st = s.book[i];
+    const held = s.held === i;
+    const targetZ = held ? st.z : st.out ? REST_Z : s.hover === i && s.held < 0 ? HOVER_Z : 0;
+    const targetYaw = held ? st.yaw : st.out ? PRESENT_YAW : 0;
+    const targetTilt = held ? 0 : !st.out && s.hover === i ? HOVER_TILT : 0;
+    if (!held) {
+      st.vz += (KZ * (targetZ - st.z) - 2 * Math.sqrt(KZ) * st.vz) * dt;
+      st.z = clamp(st.z + st.vz * dt, 0, PULL_MAX);
+    } else {
+      st.vz = 0;
+    }
+    st.vyaw += (KYAW * (targetYaw - st.yaw) - 2 * Math.sqrt(KYAW) * st.vyaw) * dt;
+    st.yaw += st.vyaw * dt;
+    st.vtilt += (KTILT * (targetTilt - st.tilt) - 2 * Math.sqrt(KTILT) * st.vtilt) * dt;
+    st.tilt += st.vtilt * dt;
+  }
+
+  // Neighbours: the two books either side of an open gap lean into it, by half
+  // the freed book's thickness scaled by how far it has cleared.
+  for (let i = 0; i < s.books.length; i += 1) {
+    if (s.book[i].out || s.held === i) continue;
+    let want = 0;
+    for (const j of [i - 1, i + 1]) {
+      if (j < 0 || j >= s.books.length) continue;
+      const open = s.held === j || s.book[j].out;
+      if (!open) continue;
+      want += (s.books[j].w / 2 + 1.4) * bsClearance(s, j) * (j < i ? -1 : 1);
+    }
+    s.voff[i] += (KN * (want - s.off[i]) - 2 * Math.sqrt(KN) * s.voff[i]) * dt;
     s.off[i] += s.voff[i] * dt;
   }
   s.t += dt;
 }
 
-/** Run the shelf for `seconds` at a fixed step, with a fixed input. */
-export function bsSettle(s: BsState, input: BsInput, seconds = 4, h = 1 / 240): void {
+/** Run the shelf for `seconds` at a fixed step. */
+export function bsSettle(s: BsState, seconds = 4, h = 1 / 240): void {
   const steps = Math.round(seconds / h);
-  for (let i = 0; i < steps; i += 1) bsStep(s, input, h);
+  for (let i = 0; i < steps; i += 1) bsStep(s, h);
 }
 
-/* -------------------------------------------------------------- geometry */
+/* -------------------------------------------------------------- transforms */
 
 const rad = (d: number) => (d * Math.PI) / 180;
 
-/** Rotate about the depth axis (the book falling over sideways). */
-function roll(p: V3, a: number): V3 {
-  const c = Math.cos(a);
-  const s = Math.sin(a);
-  return { x: p.x * c - p.y * s, y: p.x * s + p.y * c, z: p.z };
-}
-
-/** Rotate about the shelf's horizontal axis, used for the open cover. */
+/** Tilt about the shelf's horizontal axis: the book leans toward the viewer. */
 function pitch(p: V3, a: number): V3 {
   const c = Math.cos(a);
   const s = Math.sin(a);
   return { x: p.x, y: p.y * c - p.z * s, z: p.y * s + p.z * c };
 }
 
+/** Turn about the vertical axis: the book comes round to face you. */
+function yaw(p: V3, a: number): V3 {
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  return { x: p.x * c + p.z * s, y: p.y, z: -p.x * s + p.z * c };
+}
+
+/** Local book point to world, given its state and where its slot puts it. */
+function place(p: V3, st: BookState, cx: number): V3 {
+  const q = yaw(pitch(p, st.tilt), st.yaw);
+  return { x: q.x + cx, y: q.y, z: q.z + st.z };
+}
+
 const add = (a: V3, b: V3): V3 => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
 const sub = (a: V3, b: V3): V3 => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
-const cross = (a: V3, b: V3): V3 => ({
-  x: a.y * b.z - a.z * b.y,
-  y: a.z * b.x - a.x * b.z,
-  z: a.x * b.y - a.y * b.x,
-});
+const cross = (a: V3, b: V3): V3 => ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x });
 const dot = (a: V3, b: V3): number => a.x * b.x + a.y * b.y + a.z * b.z;
 const norm = (a: V3): V3 => {
   const l = Math.hypot(a.x, a.y, a.z) || 1;
@@ -351,43 +373,81 @@ function litOf(normal: V3): number {
   return 0.62 + 0.5 * Math.max(0, dot(normal, LIGHT));
 }
 
-type Face = { pts: V3[]; color: string; normal: V3 };
+type Face = { pts: V3[]; normal: V3 };
 
-/** The six faces of an axis-aligned box, in local coordinates. */
-function boxFaces(cx: number, cy: number, cz: number, w: number, h: number, d: number): Face[] {
-  const x0 = cx - w / 2;
-  const x1 = cx + w / 2;
-  const y0 = cy - h / 2;
-  const y1 = cy + h / 2;
-  const z0 = cz - d / 2;
-  const z1 = cz + d / 2;
+/** The six faces of a book's box, in local coordinates, corners anticlockwise. */
+function boxFaces(w: number, h: number, d: number): Face[] {
+  const x0 = -w / 2;
+  const x1 = w / 2;
+  const z0 = -d / 2;
+  const z1 = d / 2;
   const P = (x: number, y: number, z: number): V3 => ({ x, y, z });
   return [
-    { pts: [P(x0, y0, z1), P(x1, y0, z1), P(x1, y1, z1), P(x0, y1, z1)], color: '#fff', normal: P(0, 0, 1) },
-    { pts: [P(x0, y0, z0), P(x0, y0, z1), P(x0, y1, z1), P(x0, y1, z0)], color: '#fff', normal: P(-1, 0, 0) },
-    { pts: [P(x1, y0, z0), P(x1, y0, z1), P(x1, y1, z1), P(x1, y1, z0)], color: '#fff', normal: P(1, 0, 0) },
-    { pts: [P(x0, y1, z0), P(x1, y1, z0), P(x1, y1, z1), P(x0, y1, z1)], color: '#fff', normal: P(0, 1, 0) },
-    { pts: [P(x0, y0, z0), P(x1, y0, z0), P(x1, y0, z1), P(x0, y0, z1)], color: '#fff', normal: P(0, -1, 0) },
-    { pts: [P(x0, y0, z0), P(x1, y0, z0), P(x1, y1, z0), P(x0, y1, z0)], color: '#fff', normal: P(0, 0, -1) },
+    // +x: the front cover.
+    { pts: [P(x1, 0, z1), P(x1, 0, z0), P(x1, h, z0), P(x1, h, z1)], normal: P(1, 0, 0) },
+    // -x: the back cover.
+    { pts: [P(x0, 0, z0), P(x0, 0, z1), P(x0, h, z1), P(x0, h, z0)], normal: P(-1, 0, 0) },
+    // +z: the spine.
+    { pts: [P(x0, 0, z1), P(x1, 0, z1), P(x1, h, z1), P(x0, h, z1)], normal: P(0, 0, 1) },
+    // -z: the fore-edge, where the pages open.
+    { pts: [P(x1, 0, z0), P(x0, 0, z0), P(x0, h, z0), P(x1, h, z0)], normal: P(0, 0, -1) },
+    // +y: the head, page block up.
+    { pts: [P(x0, h, z1), P(x1, h, z1), P(x1, h, z0), P(x0, h, z0)], normal: P(0, 1, 0) },
+    // -y: the tail.
+    { pts: [P(x0, 0, z0), P(x1, 0, z0), P(x1, 0, z1), P(x0, 0, z1)], normal: P(0, 0 - 1, 0) },
   ];
 }
 
 const PAPER: Rgb = [246, 241, 228];
 const WALL = '#f4f1e8';
 
+/* ------------------------------------------------------------- type on faces */
+
+/**
+ * Set type on a face given its bottom-left corner and its two edge vectors.
+ * The baseline follows u, and the type is turned over if u points leftward, so
+ * a spine or a cover never reads upside down in any pose.
+ */
+function faceText(
+  marks: Mark[],
+  c0: P2,
+  u: P2,
+  v: P2,
+  fu: number,
+  fv: number,
+  text: string,
+  size: number,
+  color: string,
+  weight: number,
+): void {
+  // The baseline runs along u, which is the spine's length. Turn the string
+  // over when that direction points the wrong way on the card, so a spine's
+  // baseline always runs up the card whatever pose the book is in. Testing the
+  // direction rather than the cosine of the angle keeps vertical type stable,
+  // where cos is near zero and a hair of perspective would flip it.
+  const flip = u.y > 0 ? Math.PI : 0;
+  const rot = Math.atan2(u.y, u.x) + flip;
+  marks.push({ k: 'text', x: c0.x + u.x * fu + v.x * fv, y: c0.y + u.y * fu + v.y * fv, size, color, text, rot, align: 'center', weight });
+}
+
+/** Upper-case serif sets about 0.72 of its size per character. */
+const CHAR = 0.72;
+
+/** The largest size at which `text` fits `room` card points. */
+const fitSize = (text: string, room: number, cap: number, floor: number) =>
+  Math.max(floor, Math.min(cap, room / Math.max(1, text.length * CHAR)));
+
 /* ------------------------------------------------------------------ scene */
 
 /**
  * Build the draw list for the card: wall, shelf, then every book sorted back to
- * front, with the pulled book rolled by its fall and its cover on the hinge.
+ * front, each with its own spine and, when it has come round, its jacket.
  */
 export function bsScene(s: BsState): Mark[] {
   const out: Mark[] = [];
 
-  // Back wall, pale, with the shelf's own light falling off downwards.
   out.push({ k: 'poly', pts: [{ x: 0, y: 0 }, { x: BS_W, y: 0 }, { x: BS_W, y: BS_H }, { x: 0, y: BS_H }], fill: { lin: [0, 0, 0, BS_H], stops: [[0, '#fbf9f3'], [0.55, WALL], [1, '#e6e0d2']] } });
 
-  // The shelf: a plank seen from slightly above, so its top face is visible.
   const shelfTop: V3[] = [
     { x: -SHELF_HALF, y: 0, z: SHELF_BACK },
     { x: SHELF_HALF, y: 0, z: SHELF_BACK },
@@ -400,207 +460,130 @@ export function bsScene(s: BsState): Mark[] {
     { x: SHELF_HALF, y: -SHELF_THICK, z: SHELF_FRONT },
     { x: -SHELF_HALF, y: -SHELF_THICK, z: SHELF_FRONT },
   ];
-  const woodTop = shade('#b98f5e', litOf({ x: 0, y: 1, z: 0 }));
-  const woodFront = shade('#a87d4d', 0.92);
-  out.push({ k: 'poly', pts: shelfTop.map(bsProject), fill: woodTop });
-  // Grain: a few long streaks along the plank, following the projection.
-  for (let i = 0; i < 9; i += 1) {
-    const zz = SHELF_BACK + ((i + 0.5) / 9) * (SHELF_FRONT - SHELF_BACK);
-    const a = bsProject({ x: -SHELF_HALF, y: 0, z: zz });
-    const b = bsProject({ x: SHELF_HALF, y: 0, z: zz });
-    out.push({ k: 'line', a, b, color: i % 2 ? '#8f6739' : '#c79c69', w: 0.7, alpha: 0.35 });
+  out.push({ k: 'poly', pts: shelfTop.map(bsProject), fill: shade('#b98f5e', litOf({ x: 0, y: 1, z: 0 })) });
+  for (let i = 0; i < 11; i += 1) {
+    const zz = SHELF_BACK + ((i + 0.5) / 11) * (SHELF_FRONT - SHELF_BACK);
+    out.push({ k: 'line', a: bsProject({ x: -SHELF_HALF, y: 0, z: zz }), b: bsProject({ x: SHELF_HALF, y: 0, z: zz }), color: i % 2 ? '#8f6739' : '#c79c69', w: 0.7, alpha: 0.32 });
   }
-  out.push({ k: 'poly', pts: shelfFront.map(bsProject), fill: woodFront });
-  // The lit lip of the plank.
-  const lipA = bsProject({ x: -SHELF_HALF, y: 0, z: SHELF_FRONT });
-  const lipB = bsProject({ x: SHELF_HALF, y: 0, z: SHELF_FRONT });
-  out.push({ k: 'line', a: lipA, b: lipB, color: '#e2c69b', w: 1.6 });
+  out.push({ k: 'poly', pts: shelfFront.map(bsProject), fill: shade('#a87d4d', 0.92) });
+  out.push({ k: 'line', a: bsProject({ x: -SHELF_HALF, y: 0, z: SHELF_FRONT }), b: bsProject({ x: SHELF_HALF, y: 0, z: SHELF_FRONT }), color: '#e2c69b', w: 1.6 });
 
-  // Books, back to front. The pulled book is last because it is nearest.
-  const order = s.books.map((_, i) => i).filter((i) => i !== s.pulled);
-  for (const i of order) {
-    pushContact(out, s, i);
-    pushBook(out, s, i, false);
-  }
-  pushContact(out, s, s.pulled);
-  pushBook(out, s, s.pulled, true);
-
-  // A soft shadow of the row on the shelf's back, under the books.
+  // Every book, far to near. Shadows first so a shadow never lands on a book.
+  const order = s.books.map((_, i) => i).sort((a, b) => s.book[a].z - s.book[b].z || a - b);
+  for (const i of order) pushContact(out, s, i);
+  for (const i of order) pushBook(out, s, i);
   return out;
 }
 
 /** The shadow a book casts on the shelf, tight at its foot and soft outward. */
 function pushContact(out: Mark[], s: BsState, i: number): void {
   const b = s.books[i];
-  const slot = s.slots[i];
-  const cx = (slot.x0 + slot.x1) / 2 + s.off[i];
-  const zc = i === s.pulled ? s.z : 0;
-  const spread = b.w * 0.62;
+  const st = s.book[i];
+  const cx = (s.slots[i].x0 + s.slots[i].x1) / 2 + s.off[i];
+  const spread = (b.w / 2) * 0.9;
+  // Never let the shadow spill past the end of the plank: a shadow that hangs in
+  // the air reads as a slab, not as a shadow.
+  const x0 = Math.max(-SHELF_HALF + 2, cx - spread);
+  const x1 = Math.min(SHELF_HALF - 2, cx + spread);
+  if (x1 <= x0) return;
   const quad: V3[] = [
-    { x: cx - spread, y: 0.6, z: zc - b.d / 2 - 6 },
-    { x: cx + spread, y: 0.6, z: zc - b.d / 2 - 6 },
-    { x: cx + spread, y: 0.6, z: zc + b.d / 2 + 9 },
-    { x: cx - spread, y: 0.6, z: zc + b.d / 2 + 9 },
+    { x: x0, y: 0.6, z: st.z - b.d / 2 - 5 },
+    { x: x1, y: 0.6, z: st.z - b.d / 2 - 5 },
+    { x: x1, y: 0.6, z: st.z + b.d / 2 + 8 },
+    { x: x0, y: 0.6, z: st.z + b.d / 2 + 8 },
   ];
-  out.push({ k: 'poly', pts: quad.map(bsProject), fill: '#4a3a24', alpha: i === s.pulled ? 0.3 : 0.22 });
+  const open = st.out || s.held === i || st.z > 0.5;
+  out.push({ k: 'poly', pts: quad.map(bsProject), fill: '#4a3a24', alpha: open ? 0.3 : 0.2 });
 }
 
-/** One book: its box, its spine type, and the cover if it has fallen open. */
-function pushBook(out: Mark[], s: BsState, i: number, isPulled: boolean): void {
+/** One book: its box, its spine, and its jacket when the cover comes round. */
+function pushBook(out: Mark[], s: BsState, i: number): void {
   const b = s.books[i];
-  const slot = s.slots[i];
-  const cx = (slot.x0 + slot.x1) / 2 + s.off[i];
-  const zc = isPulled ? s.z : 0;
-
-  // The pivot for the fall is the bottom edge of the spine: the book turns
-  // about the line where its spine meets the shelf.
-  const pivot: V3 = { x: cx, y: 0, z: zc + b.d / 2 };
-  const gamma = isPulled ? s.gamma : 0;
-
-  const faces = boxFaces(0, b.h / 2, 0, b.w, b.h, b.d).map((f) => {
-    const pts = f.pts.map((p) => add(roll(p, gamma), pivot));
-    const normal = roll(f.normal, gamma);
-    return { pts, normal };
-  });
+  const st = s.book[i];
+  const cx = (s.slots[i].x0 + s.slots[i].x1) / 2 + s.off[i];
 
   const drawn: { depth: number; marks: Mark[] }[] = [];
-
-  for (const f of faces) {
-    const centre = f.pts.reduce((a, p) => add(a, p), { x: 0, y: 0, z: 0 });
+  for (const f of boxFaces(b.w, b.h, b.d)) {
+    const world = f.pts.map((p) => place(p, st, cx));
+    const normal = yaw(pitch(f.normal, st.tilt), st.yaw);
+    const centre = world.reduce((a, p) => add(a, p), { x: 0, y: 0, z: 0 });
     const c = { x: centre.x / 4, y: centre.y / 4, z: centre.z / 4 };
-    const toEye = sub(EYE_PT, c);
-    if (dot(f.normal, toEye) <= 0) continue;
-    const screen = f.pts.map(bsProject);
+    if (dot(normal, sub(EYE_PT, c)) <= 0) continue;
+
+    const screen = world.map(bsProject);
+    const u = { x: screen[1].x - screen[0].x, y: screen[1].y - screen[0].y };
+    const v = { x: screen[3].x - screen[0].x, y: screen[3].y - screen[0].y };
+    const lit = litOf(normal);
     const marks: Mark[] = [];
+    const kind = faceKind(normal, st);
 
-    // Which face is this? Compare the normal against the book's own axes.
-    const spine = Math.abs(dot(f.normal, roll({ x: 0, y: 0, z: 1 }, gamma))) > 0.9;
-    const top = Math.abs(dot(f.normal, roll({ x: 0, y: 1, z: 0 }, gamma))) > 0.9;
-    const side = Math.abs(dot(f.normal, roll({ x: 1, y: 0, z: 0 }, gamma))) > 0.9;
-    const lit = litOf(f.normal);
-
-    if (spine) {
-      // Cloth spine: a round, so the light falls off toward both edges.
-      const a = screen[0];
-      const bpt = screen[1];
-      marks.push({
-        k: 'poly',
-        pts: screen,
-        fill: { lin: [a.x, a.y, bpt.x, bpt.y], stops: [[0, shade(b.cloth, lit * 0.78)], [0.34, shade(b.cloth, lit * 1.08)], [0.62, shade(b.cloth, lit * 1.0)], [1, shade(b.cloth, lit * 0.7)]] },
-      });
-      // Weave: fine lines across the spine, and the joint grooves.
-      const n = 7;
-      for (let g = 1; g < n; g += 1) {
-        const t = g / n;
-        const p0 = { x: a.x + (bpt.x - a.x) * t, y: a.y + (bpt.y - a.y) * t };
-        const p1 = { x: screen[3].x + (screen[2].x - screen[3].x) * t, y: screen[3].y + (screen[2].y - screen[3].y) * t };
-        marks.push({ k: 'line', a: p0, b: p1, color: g % 2 ? '#ffffff' : '#000000', w: 0.6, alpha: 0.055 });
+    if (kind === 'spine') {
+      marks.push({ k: 'poly', pts: screen, fill: { lin: [screen[0].x, screen[0].y, screen[1].x, screen[1].y], stops: [[0, shade(b.cloth, lit * 0.78)], [0.34, shade(b.cloth, lit * 1.08)], [0.62, shade(b.cloth, lit * 1.0)], [1, shade(b.cloth, lit * 0.7)]] } });
+      // Weave: fine lines along the spine, faint enough to read as cloth.
+      for (let g = 1; g < 7; g += 1) {
+        const t = g / 7;
+        marks.push({ k: 'line', a: { x: screen[0].x + u.x * t, y: screen[0].y + u.y * t }, b: { x: screen[3].x + u.x * t, y: screen[3].y + u.y * t }, color: g % 2 ? '#ffffff' : '#000000', w: 0.6, alpha: 0.05 });
       }
-      // Foil type, set along the spine.
-      const up = { x: screen[3].x - screen[0].x, y: screen[3].y - screen[0].y };
-      const rot0 = Math.atan2(up.y, up.x);
-      // Letter the spine the right way up whatever the book is doing: a spine
-      // that has fallen points its own type sideways, so the baseline turns over.
-      const rot = Math.cos(rot0) < 0 ? rot0 + Math.PI : rot0;
-      const size = Math.max(3.4, Math.min(6.4, (Math.hypot(up.x, up.y) * 0.62) / Math.max(4, b.title.length * 0.6)));
-      const foilTop = { x: screen[0].x + up.x * 0.78, y: screen[0].y + up.y * 0.78 };
-      marks.push({ k: 'text', x: foilTop.x, y: foilTop.y, size, color: b.foil, text: b.title, rot, weight: 700 });
-      const foilBot = { x: screen[0].x + up.x * 0.2, y: screen[0].y + up.y * 0.2 };
-      const sizeBot = Math.max(3, Math.min(size * 0.78, (Math.hypot(up.x, up.y) * 0.3) / Math.max(4, b.author.length * 0.62)));
-      marks.push({ k: 'text', x: foilBot.x, y: foilBot.y, size: sizeBot, color: shade(b.foil, 0.82), text: b.author, rot, weight: 600 });
-      // Head and tail bands: a rule across the spine's own width, never past it.
-      for (const t of [0.86, 0.14]) {
-        const p0 = { x: a.x + up.x * t, y: a.y + up.y * t };
-        const p1 = { x: bpt.x + up.x * t, y: bpt.y + up.y * t };
-        marks.push({ k: 'line', a: p0, b: p1, color: shade(b.foil, 0.7), w: 1.1, alpha: 0.55 });
+      const spineLen = Math.hypot(v.x, v.y);
+      const spineWide = Math.hypot(u.x, u.y);
+      // A spine is tall and narrow: the string has to fit its length, and the
+      // glyphs have to fit its width, so the size is the smaller of the two.
+      const titleSize = fitSize(b.title, spineLen * 0.6, Math.min(8.4, spineWide * 0.52), 4.2);
+      const authorSize = fitSize(b.author, spineLen * 0.24, Math.min(titleSize * 0.82, spineWide * 0.4), 3.6);
+      // Title above the middle, author below it, both centred across the spine.
+      faceText(marks, screen[0], v, u, 0.61, 0.5, b.title, titleSize, b.foil, 700);
+      faceText(marks, screen[0], v, u, 0.235, 0.5, b.author, authorSize, shade(b.foil, 0.86), 600);
+      // Head and tail bands, across the spine's own width.
+      for (const t of [0.9, 0.1]) {
+        marks.push({ k: 'line', a: { x: screen[0].x + v.x * t, y: screen[0].y + v.y * t }, b: { x: screen[1].x + v.x * t, y: screen[1].y + v.y * t }, color: shade(b.foil, 0.7), w: 1.1, alpha: 0.5 });
       }
-    } else if (top) {
-      // The page block: paper edges stacked, with the boards on either side.
-      marks.push({ k: 'poly', pts: screen, fill: mix('#efe7d4', PAPER, 0.4) });
-      for (let g = 1; g < 13; g += 1) {
-        const t = g / 13;
-        const p0 = { x: screen[0].x + (screen[1].x - screen[0].x) * t, y: screen[0].y + (screen[1].y - screen[0].y) * t };
-        const p1 = { x: screen[3].x + (screen[2].x - screen[3].x) * t, y: screen[3].y + (screen[2].y - screen[3].y) * t };
-        marks.push({ k: 'line', a: p0, b: p1, color: g % 3 ? '#cbbfa4' : '#b3a68a', w: 0.6, alpha: 0.5 });
+    } else if (kind === 'cover') {
+      // The jacket is the edition's own cover art. The cloth ground goes down
+      // first, so the board still reads as a bound book before the picture has
+      // loaded and along the sliver the art does not quite cover.
+      marks.push({ k: 'poly', pts: screen, fill: shade(b.cloth, lit * 1.02) });
+      // Corners in reading order. screen[3] is the top corner on the spine side
+      // and screen[2] the top corner at the fore-edge, so the art lands the
+      // right way up and is never mirrored, whichever way the book is turned.
+      marks.push({ k: 'img', src: b.id, pts: [screen[3], screen[2], screen[1], screen[0]] });
+    } else if (kind === 'head') {
+      marks.push({ k: 'poly', pts: screen, fill: mix('#efe7d4', PAPER, 0.45) });
+      for (let g = 1; g < 12; g += 1) {
+        const t = g / 12;
+        marks.push({ k: 'line', a: { x: screen[0].x + u.x * t, y: screen[0].y + u.y * t }, b: { x: screen[3].x + u.x * t, y: screen[3].y + u.y * t }, color: g % 3 ? '#cbbfa4' : '#b3a68a', w: 0.5, alpha: 0.45 });
       }
-    } else if (side) {
-      // A board: cloth over board, a hair darker than the spine. Once the cover
-      // has left the book, the face underneath is page one, not a board.
-      if (isPulled && s.phi > 0.05 && dot(f.normal, roll({ x: 1, y: 0, z: 0 }, gamma)) > 0.9) {
-        marks.push({ k: 'poly', pts: screen, fill: { lin: [screen[0].x, screen[0].y, screen[2].x, screen[2].y], stops: [[0, '#fbf6ea'], [1, '#efe6d2']] } });
-        for (let g = 1; g < 9; g += 1) {
-          const t = 0.18 + (g / 9) * 0.72;
-          const p0 = { x: screen[0].x + (screen[1].x - screen[0].x) * t, y: screen[0].y + (screen[1].y - screen[0].y) * t };
-          const p1 = { x: screen[3].x + (screen[2].x - screen[3].x) * t, y: screen[3].y + (screen[2].y - screen[3].y) * t };
-          marks.push({ k: 'line', a: p0, b: p1, color: '#c9bda2', w: 0.5, alpha: 0.5 });
-        }
-      } else {
-        marks.push({ k: 'poly', pts: screen, fill: shade(b.cloth, lit * 0.9) });
+    } else if (kind === 'tail') {
+      marks.push({ k: 'poly', pts: screen, fill: shade(b.cloth, lit * 0.72) });
+    } else if (kind === 'fore-edge') {
+      marks.push({ k: 'poly', pts: screen, fill: { lin: [screen[0].x, screen[0].y, screen[1].x, screen[1].y], stops: [[0, '#efe4cd'], [1, '#ddcfb2']] } });
+      for (let g = 1; g < 9; g += 1) {
+        const t = g / 9;
+        marks.push({ k: 'line', a: { x: screen[0].x + v.x * t, y: screen[0].y + v.y * t }, b: { x: screen[1].x + v.x * t, y: screen[1].y + v.y * t }, color: '#c9bda2', w: 0.5, alpha: 0.4 });
       }
     } else {
-      marks.push({ k: 'poly', pts: screen, fill: shade(b.cloth, lit * 0.8) });
+      marks.push({ k: 'poly', pts: screen, fill: shade(b.cloth, lit * 0.86) });
     }
     drawn.push({ depth: c.z, marks });
-  }
-
-  // The cover, hinged along the spine's edge. It only swings once the book has
-  // fallen far enough for the hinge to be off vertical, which is why the torque
-  // above is scaled by sin(gamma).
-  if (isPulled && s.phi > 0.02) {
-    // The hinge runs along the book's height axis, on the spine side of the
-    // board that opens.
-    const axis = roll({ x: 0, y: 1, z: 0 }, gamma);
-    const hingeBase = add(roll({ x: b.w / 2, y: 0, z: b.d / 2 }, gamma), pivot);
-    // Across the cover, at rest, is the book's own depth direction, pointing in.
-    const radial0 = roll({ x: 0, y: 0, z: 1 }, gamma);
-    const k = cross(axis, radial0);
-    const c0 = Math.cos(s.phi);
-    const s0 = Math.sin(s.phi);
-    const radial = norm({
-      x: radial0.x * c0 + k.x * s0,
-      y: radial0.y * c0 + k.y * s0,
-      z: radial0.z * c0 + k.z * s0,
-    });
-    const corners: V3[] = [];
-    for (const [u, v] of [[0, 0], [b.h, 0], [b.h, b.d], [0, b.d]] as [number, number][]) {
-      corners.push(add(hingeBase, { x: axis.x * u + radial.x * v, y: axis.y * u + radial.y * v, z: axis.z * u + radial.z * v }));
-    }
-    const screen = corners.map(bsProject);
-    const centre = corners.reduce((a, p) => add(a, p), { x: 0, y: 0, z: 0 });
-    const c = { x: centre.x / 4, y: centre.y / 4, z: centre.z / 4 };
-    const toEye = sub(EYE_PT, c);
-    const faceNormal = norm(cross({ x: axis.x * b.h, y: axis.y * b.h, z: axis.z * b.h }, { x: radial.x * b.d, y: radial.y * b.d, z: radial.z * b.d }));
-    const inside = dot(faceNormal, toEye) < 0;
-    const marks: Mark[] = [];
-    if (inside) {
-      // The inside of the cover: the endpaper, a warm paper tone.
-      marks.push({ k: 'poly', pts: screen, fill: { lin: [screen[0].x, screen[0].y, screen[2].x, screen[2].y], stops: [[0, '#efe4cd'], [1, '#ddcfb2']] } });
-    } else {
-      marks.push({ k: 'poly', pts: screen, fill: shade(b.cloth, litOf(faceNormal) * 1.02) });
-      const ux = { x: screen[1].x - screen[0].x, y: screen[1].y - screen[0].y };
-      // Letter the cover the right way up: on the far side of the swing the
-      // spine runs right to left, so the type turns over with it.
-      const flip = Math.cos(Math.atan2(ux.y, ux.x)) < 0 ? Math.PI : 0;
-      const rot = Math.atan2(ux.y, ux.x) + flip;
-      marks.push({ k: 'text', x: (screen[0].x + screen[1].x) / 2, y: (screen[0].y + screen[1].y) / 2, size: 6.4, color: b.foil, text: b.title, rot, align: 'center', weight: 700 });
-      marks.push({ k: 'text', x: (screen[3].x + screen[2].x) / 2, y: (screen[3].y + screen[2].y) / 2, size: 4.4, color: shade(b.foil, 0.8), text: b.author, rot, align: 'center' });
-    }
-    drawn.push({ depth: c.z + 1, marks });
   }
 
   drawn.sort((a, b2) => a.depth - b2.depth);
   for (const d of drawn) out.push(...d.marks);
 }
 
-/** Where the pulled book sits on the card, for the adapter's hit test. */
-export function bsHitBox(s: BsState): { x: number; y: number; w: number; h: number } {
-  const b = s.books[s.pulled];
-  const slot = s.slots[s.pulled];
-  const cx = (slot.x0 + slot.x1) / 2;
-  const zc = s.z;
-  const tl = bsProject({ x: cx - b.w / 2, y: b.h, z: zc + b.d / 2 });
-  const br = bsProject({ x: cx + b.w / 2, y: 0, z: zc + b.d / 2 });
-  return { x: tl.x, y: tl.y, w: Math.max(12, br.x - tl.x), h: Math.max(20, br.y - tl.y) };
+/** Which face of the book this is, from its own turned axes. */
+function faceKind(normal: V3, st: BookState): 'cover' | 'back' | 'spine' | 'fore-edge' | 'head' | 'tail' | 'other' {
+  const axes = {
+    cover: yaw(pitch({ x: 1, y: 0, z: 0 }, st.tilt), st.yaw),
+    spine: yaw(pitch({ x: 0, y: 0, z: 1 }, st.tilt), st.yaw),
+    up: yaw(pitch({ x: 0, y: 1, z: 0 }, st.tilt), st.yaw),
+  };
+  if (dot(normal, axes.up) > 0.9) return 'head';
+  if (dot(normal, axes.up) < -0.9) return 'tail';
+  if (dot(normal, axes.cover) > 0.9) return 'cover';
+  if (dot(normal, axes.cover) < -0.9) return 'back';
+  if (dot(normal, axes.spine) > 0.9) return 'spine';
+  if (dot(normal, axes.spine) < -0.9) return 'fore-edge';
+  return 'other';
 }
 
 export const BS_DEG = rad;
