@@ -112,7 +112,7 @@ export function bsSlots(books: BookSpec[] = BS_BOOKS): Slot[] {
 /* ---------------------------------------------------------------- dynamics */
 
 /** How far a book can be pulled out of the row, in points. */
-export const PULL_MAX = 78;
+export const PULL_MAX = 70;
 /** The book is out of the row once it is past its own depth, plus a little. */
 export function bsClearZ(b: BookSpec): number {
   return b.d + 6;
@@ -498,7 +498,10 @@ function pushBook(out: Mark[], s: BsState, i: number, isPulled: boolean): void {
       }
       // Foil type, set along the spine.
       const up = { x: screen[3].x - screen[0].x, y: screen[3].y - screen[0].y };
-      const rot = Math.atan2(up.y, up.x);
+      const rot0 = Math.atan2(up.y, up.x);
+      // Letter the spine the right way up whatever the book is doing: a spine
+      // that has fallen points its own type sideways, so the baseline turns over.
+      const rot = Math.cos(rot0) < 0 ? rot0 + Math.PI : rot0;
       const size = Math.max(3.4, Math.min(6.4, (Math.hypot(up.x, up.y) * 0.62) / Math.max(4, b.title.length * 0.6)));
       const foilTop = { x: screen[0].x + up.x * 0.78, y: screen[0].y + up.y * 0.78 };
       marks.push({ k: 'text', x: foilTop.x, y: foilTop.y, size, color: b.foil, text: b.title, rot, weight: 700 });
@@ -577,7 +580,7 @@ function pushBook(out: Mark[], s: BsState, i: number, isPulled: boolean): void {
       const ux = { x: screen[1].x - screen[0].x, y: screen[1].y - screen[0].y };
       // Letter the cover the right way up: on the far side of the swing the
       // spine runs right to left, so the type turns over with it.
-      const flip = ux.x < 0 ? Math.PI : 0;
+      const flip = Math.cos(Math.atan2(ux.y, ux.x)) < 0 ? Math.PI : 0;
       const rot = Math.atan2(ux.y, ux.x) + flip;
       marks.push({ k: 'text', x: (screen[0].x + screen[1].x) / 2, y: (screen[0].y + screen[1].y) / 2, size: 6.4, color: b.foil, text: b.title, rot, align: 'center', weight: 700 });
       marks.push({ k: 'text', x: (screen[3].x + screen[2].x) / 2, y: (screen[3].y + screen[2].y) / 2, size: 4.4, color: shade(b.foil, 0.8), text: b.author, rot, align: 'center' });
