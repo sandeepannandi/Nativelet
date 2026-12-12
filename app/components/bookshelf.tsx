@@ -4,11 +4,13 @@ import { useReducedMotion } from 'framer-motion';
 import {
   BS_H,
   BS_W,
-  PULL_MAX,
-  bsHitBox,
+  bsDrag,
+  bsGrab,
+  bsHover,
   bsInit,
+  bsRelease,
+  bsReset,
   bsScene,
-  bsSettle,
   bsStep,
   type BsState,
   type Fill,
@@ -59,8 +61,6 @@ function drawMark(ctx: CanvasRenderingContext2D, m: Mark) {
 export function BookshelfPreview() {
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const sim = useRef<BsState>(bsInit());
-  const drag = useRef<{ y0: number; pull0: number } | null>(null);
-  const input = useRef<{ pull: number; release: boolean }>({ pull: 0, release: false });
   const reduce = useReducedMotion();
 
   useEffect(() => {
@@ -79,7 +79,7 @@ export function BookshelfPreview() {
       raf = requestAnimationFrame(frame);
       const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
       last = now;
-      bsStep(sim.current, input.current, dt * (reduce ? 0.6 : 1));
+      bsStep(sim.current, dt * (reduce ? 0.6 : 1));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, BS_W, BS_H);
       for (const m of bsScene(sim.current)) drawMark(ctx, m);
@@ -103,58 +103,34 @@ export function BookshelfPreview() {
         className={styles.canvas}
         style={{ width: BS_W, height: BS_H }}
         tabIndex={0}
-        aria-label="A shelf of nine cloth-bound books. Drag the navy Moby-Dick towards you to pull it clear; let go and it falls open."
+        aria-label="A shelf of nine cloth-bound books. Hover a spine and it leans out; drag it towards you to take it out, and it turns to show its front cover."
         onPointerDown={(e) => {
           const p = local(e);
-          const box = bsHitBox(sim.current);
-          if (p.x < box.x || p.x > box.x + box.w || p.y < box.y || p.y > box.y + box.h) return;
+          if (bsGrab(sim.current, p.x, p.y) < 0) return;
           try {
             e.currentTarget.setPointerCapture(e.pointerId);
           } catch {
             /* capture is a nicety; the drag works without it */
           }
-          drag.current = { y0: p.y, pull0: 0 };
-          input.current.release = false;
         }}
         onPointerMove={(e) => {
-          const d = drag.current;
-          if (!d) return;
           const p = local(e);
-          input.current.pull = Math.max(0, Math.min(1, d.pull0 + (p.y - d.y0) / PULL_MAX));
+          if (sim.current.held >= 0) bsDrag(sim.current, p.x, p.y);
+          else bsHover(sim.current, p.x, p.y);
         }}
-        onPointerUp={() => {
-          if (!drag.current) return;
-          drag.current = null;
-          input.current.release = true;
-        }}
-        onPointerCancel={() => {
-          if (!drag.current) return;
-          drag.current = null;
-          input.current.release = true;
+        onPointerUp={() => bsRelease(sim.current)}
+        onPointerCancel={() => bsRelease(sim.current)}
+        onPointerLeave={() => {
+          if (sim.current.held < 0) bsHover(sim.current, -50, -50);
         }}
       />
       <div className={styles.controls}>
-        <button
-          type="button"
-          onClick={() => {
-            sim.current = bsInit();
-            input.current = { pull: 0, release: false };
-          }}
-        >
+        <button type="button" onClick={() => bsReset(sim.current)}>
           Reset
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            input.current = { pull: 1, release: true };
-            bsSettle(sim.current, input.current, 6);
-          }}
-        >
-          Let it fall
         </button>
       </div>
       <p className={styles.caption}>
-        Nine cloth spines on a paper shelf. Pull the navy volume out until it clears the row, let go, and gravity takes the cover.
+        Nine cloth spines on a paper shelf. Hover a spine and it leans out; drag it towards you and it comes out of the row and turns to show its cover.
       </p>
     </div>
   );

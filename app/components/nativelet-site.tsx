@@ -650,9 +650,9 @@ export default function NativeletSite({
                 <div className={gallery.study} aria-hidden="true"><img src="/liquid-refresh-cover.svg" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
                 <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 62</span><strong>Liquid Pull-to-Refresh</strong><small>Pull the list down · a drop of water stretches, snaps and refreshes</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
               </button>
-              <button className={gallery.tile} hidden={!matches("Bookshelf", "Nine cloth spines \u00b7 pull one out and gravity opens the cover")} onClick={(event) => openComponent(event, "bookshelf")} aria-haspopup="dialog" aria-label="Open Bookshelf web preview">
+              <button className={gallery.tile} hidden={!matches("Bookshelf", "Nine cloth spines \u00b7 hover one, pull it out and it turns to show its cover")} onClick={(event) => openComponent(event, "bookshelf")} aria-haspopup="dialog" aria-label="Open Bookshelf web preview">
                 <div className={gallery.study} aria-hidden="true"><img src="/bookshelf-cover.png" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW \u00b7 74</span><strong>Bookshelf</strong><small>Nine cloth spines \u00b7 pull one out and gravity opens the cover</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW \u00b7 74</span><strong>Bookshelf</strong><small>Nine cloth spines \u00b7 hover one, pull it out and it turns to show its cover</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
               </button>
               <button className={gallery.tile} hidden={!matches("Anamorphic Mirror", "A printed smear that reads as a picture in a mirrored cylinder")} onClick={(event) => openComponent(event, "mirror")} aria-haspopup="dialog" aria-label="Open Anamorphic Mirror web preview">
                 <div className={gallery.study} aria-hidden="true"><img src="/anamorphic-mirror-cover.png" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
