@@ -1,0 +1,17 @@
+{
+  "slug": "slinky-drop",
+  "files": [
+    "SlinkyDrop.tsx",
+    "slinkyMath.ts",
+    "Example.tsx",
+    "README.md",
+    "LICENSE"
+  ],
+  "title": "Slinky Drop",
+  "category": "physics",
+  "dependencies": [
+    "react",
+    "react-native",
+    "@shopify/react-native-skia"
+  ]
+}

@@ -17,6 +17,7 @@ const components = {
   forcechains: { dir: "packages/ui/src/components/force-chains", files: ["ForceChains.tsx", "forceChainsMath.ts", "Example.tsx", "README.md", "LICENSE"] },
   mach: { dir: "packages/ui/src/components/mach-cone", files: ["MachCone.tsx", "machMath.ts", "Example.tsx", "README.md", "LICENSE"] },
   bookshelf: { dir: "packages/ui/src/components/bookshelf", files: ["Bookshelf.tsx", "shelfMath.ts", "Example.tsx", "README.md", "LICENSE"] },
+  slinky: { dir: "packages/ui/src/components/slinky-drop", files: ["SlinkyDrop.tsx", "slinkyMath.ts", "Example.tsx", "README.md", "LICENSE"] },
   mirror: { dir: "packages/ui/src/components/anamorphic-mirror", files: ["AnamorphicMirror.tsx", "mirrorMath.ts", "Example.tsx", "README.md", "LICENSE"] },
   tensegrity: { dir: "packages/ui/src/components/tensegrity-table", files: ["TensegrityTable.tsx", "tensegrityMath.ts", "Example.tsx", "README.md", "LICENSE"] },
   upload: { dir: "packages/ui/src/components/upload-morph", files: ["UploadMorph.tsx", "uploadMath.ts", "Example.tsx", "README.md", "LICENSE"] },
@@ -164,6 +165,7 @@ export default function Home() {
     toast: read(components.toast.dir, components.toast.files),
     rail: read(components.rail.dir, components.rail.files),
     capsule: read(components.capsule.dir, components.capsule.files),
+    slinky: read(components.slinky.dir, components.slinky.files),
   };
   return <NativeletSite sources={sources} />;
   }
