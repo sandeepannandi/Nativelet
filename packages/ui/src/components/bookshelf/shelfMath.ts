@@ -508,10 +508,10 @@ function pushBook(out: Mark[], s: BsState, i: number, isPulled: boolean): void {
       const foilBot = { x: screen[0].x + up.x * 0.2, y: screen[0].y + up.y * 0.2 };
       const sizeBot = Math.max(3, Math.min(size * 0.78, (Math.hypot(up.x, up.y) * 0.3) / Math.max(4, b.author.length * 0.62)));
       marks.push({ k: 'text', x: foilBot.x, y: foilBot.y, size: sizeBot, color: shade(b.foil, 0.82), text: b.author, rot, weight: 600 });
-      // Head and tail bands.
+      // Head and tail bands: a rule across the spine's own width, never past it.
       for (const t of [0.86, 0.14]) {
-        const p0 = { x: a.x + (bpt.x - a.x) * 0.5 + (screen[3].x - screen[0].x) * t, y: a.y + (bpt.y - a.y) * 0.5 + (screen[3].y - screen[0].y) * t };
-        const p1 = { x: p0.x + (bpt.x - a.x), y: p0.y + (bpt.y - a.y) };
+        const p0 = { x: a.x + up.x * t, y: a.y + up.y * t };
+        const p1 = { x: bpt.x + up.x * t, y: bpt.y + up.y * t };
         marks.push({ k: 'line', a: p0, b: p1, color: shade(b.foil, 0.7), w: 1.1, alpha: 0.55 });
       }
     } else if (top) {
