@@ -1,0 +1,8 @@
+.stage{display:flex;flex-direction:column;align-items:center;width:100%;padding:12px 0}
+.canvas{display:block;width:320px;max-width:100%;aspect-ratio:320/440;border-radius:18px;touch-action:none;cursor:grab;background:#f4f1e8;box-shadow:0 1px 0 #ffffff14 inset,0 10px 30px #00000055}
+.canvas:active{cursor:grabbing}
+.controls{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap;justify-content:center}
+.controls button{font:inherit;font-size:12px;min-height:44px;padding:0 14px;border:1px solid #3d4a63;border-radius:8px;color:#3d4a63;background:transparent;cursor:pointer}
+.controls button:hover{background:#e6e1d5}
+.canvas:focus-visible,.controls button:focus-visible{outline:2px solid #3d4a63;outline-offset:4px}
+.caption{margin:10px 0 0;font-size:11px;color:#5d6b83;text-align:center;max-width:280px}

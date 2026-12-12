@@ -1,0 +1,17 @@
+{
+  "slug": "bookshelf",
+  "files": [
+    "Bookshelf.tsx",
+    "shelfMath.ts",
+    "Example.tsx",
+    "README.md",
+    "LICENSE"
+  ],
+  "title": "Bookshelf",
+  "category": "interaction",
+  "dependencies": [
+    "react",
+    "react-native",
+    "@shopify/react-native-skia"
+  ]
+}
