@@ -175,7 +175,7 @@ test('two identical runs agree exactly', () => {
   assert.equal(run(), run());
 });
 
-test('every book presents its own cover with its own title', () => {
+test('every book presents its own real cover when it is pulled out', () => {
   for (let i = 0; i < BS_BOOKS.length; i += 1) {
     const s = bsInit();
     bsSettle(s, 0.4);
@@ -186,18 +186,34 @@ test('every book presents its own cover with its own title', () => {
     bsRelease(s);
     bsSettle(s, 2.5);
     const marks = bsScene(s);
-    const titles = marks.filter((m) => m.k === 'text' && m.text === BS_BOOKS[i].title);
-    assert.ok(titles.length >= 1, `book ${i} has no title on screen`);
-    // The cover is a wide face: its title sets horizontally, so it is not
-    // rotated like the spine type.
-    assert.ok(titles.some((m) => Math.abs(m.rot ?? 0) < 0.3), `book ${i} cover type is not upright`);
+    // The board wears the edition's own jacket, so the cover is a picture
+    // rather than type, and it is that book's picture, not its neighbour's.
+    // At rest a book seen from the side shows a sliver of its own cover, so
+    // the presented one is the picture with a face wide enough to read.
+    const mine = marks.filter((m) => m.k === 'img' && m.src === BS_BOOKS[i].id);
+    assert.ok(mine.length >= 1, `book ${i} shows no cover at all`);
+    const face = mine.find((m) => Math.hypot(m.pts[1].x - m.pts[0].x, m.pts[1].y - m.pts[0].y) > 40);
+    assert.ok(face, `book ${i} does not turn its cover to the viewer`);
+    assert.equal(face.pts.length, 4, `book ${i} cover is not a four-cornered face`);
+  }
+});
+
+test('every book carries its title on its spine at rest', () => {
+  const s = bsInit();
+  bsSettle(s, 1);
+  const marks = bsScene(s);
+  for (const b of BS_BOOKS) {
+    const titles = marks.filter((m) => m.k === 'text' && m.text === b.title);
+    assert.equal(titles.length, 1, `${b.id} spine type: ${titles.length}`);
+    // Spine type runs up the spine, so it is turned a quarter turn on the card.
+    assert.ok(Math.abs(Math.abs(titles[0].rot ?? 0) - Math.PI / 2) < 0.35, `${b.id} spine type is not turned on the spine`);
   }
 });
 
 test('the picture stays on the card in every pose', () => {
   const check = (s, label) => {
     for (const m of bsScene(s)) {
-      const pts = m.k === 'poly' ? m.pts : m.k === 'line' ? [m.a, m.b] : [{ x: m.x, y: m.y }];
+      const pts = m.k === 'poly' || m.k === 'img' ? m.pts : m.k === 'line' ? [m.a, m.b] : [{ x: m.x, y: m.y }];
       for (const p of pts) {
         assert.ok(p.x > -2 && p.x < BS_W + 2, `${label}: x ${p.x.toFixed(1)}`);
         assert.ok(p.y > -2 && p.y < BS_H + 2, `${label}: y ${p.y.toFixed(1)}`);

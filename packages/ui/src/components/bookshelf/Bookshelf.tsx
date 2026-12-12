@@ -2,14 +2,17 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Pressable, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from 'react-native';
 import {
   Canvas,
+  ClipOp,
   FillType,
   PaintStyle,
   Picture,
   Skia,
   StrokeCap,
   TileMode,
+  useImage,
   useTypeface,
   type SkFont,
+  type SkImage,
   type SkPicture,
   type SkTypeface,
 } from '@shopify/react-native-skia';
@@ -66,6 +69,30 @@ export function Bookshelf({ size, paused = false, showControls = true, reducedMo
   const regular = useTypeface(require('./fonts/CrimsonText-Regular.ttf'));
   const semibold = useTypeface(require('./fonts/CrimsonText-SemiBold.ttf'));
   const bold = useTypeface(require('./fonts/CrimsonText-Bold.ttf'));
+
+  // The real jackets, one file per book, named for the book's id. They are the
+  // same pictures the web build imports; see ./covers and the README for where
+  // each one comes from and what licence it carries.
+  const coverWalden = useImage(require('./covers/walden.jpg'));
+  const coverMeditations = useImage(require('./covers/meditations.jpg'));
+  const coverArtOfWar = useImage(require('./covers/art-of-war.jpg'));
+  const coverMiddlemarch = useImage(require('./covers/middlemarch.jpg'));
+  const coverMobyDick = useImage(require('./covers/moby-dick.jpg'));
+  const coverFrankenstein = useImage(require('./covers/frankenstein.jpg'));
+  const coverThePrince = useImage(require('./covers/the-prince.jpg'));
+  const coverOdyssey = useImage(require('./covers/odyssey.jpg'));
+  const coverEssays = useImage(require('./covers/essays.jpg'));
+  const covers: Record<string, SkImage | null> = {
+    walden: coverWalden,
+    meditations: coverMeditations,
+    'art-of-war': coverArtOfWar,
+    middlemarch: coverMiddlemarch,
+    'moby-dick': coverMobyDick,
+    frankenstein: coverFrankenstein,
+    'the-prince': coverThePrince,
+    odyssey: coverOdyssey,
+    essays: coverEssays,
+  };
 
   const sim = useRef<BsState>(bsInit());
   const [picture, setPicture] = useState<SkPicture | null>(null);
@@ -131,6 +158,37 @@ export function Bookshelf({ size, paused = false, showControls = true, reducedMo
           paint.dispose();
           continue;
         }
+        if (m.k === 'img') {
+          // The cover art, clipped to the board and carried onto it by the
+          // affine that the board's top-left, top-right and bottom-left
+          // corners define. The face is flat, so that transform is exact to
+          // within the perspective of the fourth corner.
+          const img = covers[m.src];
+          if (!img) continue;
+          const w = img.width();
+          const h = img.height();
+          const [tl, tr, br, bl] = m.pts;
+          const a = (tr.x - tl.x) / w;
+          const b = (tr.y - tl.y) / w;
+          const c2 = (bl.x - tl.x) / h;
+          const d2 = (bl.y - tl.y) / h;
+          const path = Skia.Path.Make();
+          path.moveTo(tl.x, tl.y);
+          path.lineTo(tr.x, tr.y);
+          path.lineTo(br.x, br.y);
+          path.lineTo(bl.x, bl.y);
+          path.close();
+          const paint = Skia.Paint();
+          paint.setAntiAlias(true);
+          c.save();
+          c.clipPath(path, ClipOp.Intersect, true);
+          c.concat(Skia.Matrix([a, b, 0, c2, d2, 0, tl.x, tl.y, 1]));
+          c.drawImageRect(img, Skia.XYWHRect(0, 0, w, h), Skia.XYWHRect(0, 0, w, h), paint);
+          c.restore();
+          paint.dispose();
+          path.dispose();
+          continue;
+        }
         if (m.k === 'line') {
           const paint = Skia.Paint();
           paint.setAntiAlias(true);
@@ -161,7 +219,7 @@ export function Bookshelf({ size, paused = false, showControls = true, reducedMo
       alive = false;
       cancelAnimationFrame(raf);
     };
-  }, [regular, semibold, bold]);
+  }, [regular, semibold, bold, coverWalden, coverMeditations, coverArtOfWar, coverMiddlemarch, coverMobyDick, coverFrankenstein, coverThePrince, coverOdyssey, coverEssays]);
 
   const at = (x: number, y: number) => ({ x: x / scale, y: y / scale });
 
@@ -182,7 +240,7 @@ export function Bookshelf({ size, paused = false, showControls = true, reducedMo
         }}
         onResponderRelease={() => bsRelease(sim.current)}
         onResponderTerminate={() => bsRelease(sim.current)}
-        accessibilityLabel="A shelf of nine cloth-bound books. Hover a spine and it leans out; drag it towards you to take it out, and it turns to show its front cover."
+        accessibilityLabel="A shelf of nine books in their own printed jackets. Hover a spine and it leans out; drag it towards you to take it out, and it turns to show its real front cover."
         accessibilityRole="image"
       >
         <Canvas style={{ width: BS_W * scale, height: BS_H * scale }}>
@@ -202,7 +260,7 @@ export function Bookshelf({ size, paused = false, showControls = true, reducedMo
         </View>
       ) : null}
       <Text style={styles.caption}>
-        Nine cloth spines on a paper shelf. Hover a spine and it leans out; drag it towards you and it comes out of the row and turns to show its cover.
+        Nine books in their own printed jackets. Hover a spine and it leans out; drag it towards you and it comes out of the row and turns to show its real cover.
       </Text>
     </View>
   );

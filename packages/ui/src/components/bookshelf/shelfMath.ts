@@ -13,7 +13,9 @@
  *  3. Once a book is clear of the row it turns about its own vertical axis and
  *     presents its front cover, and it stays out until you push it back. While
  *     you hold it, sideways drag turns it yourself; let go and it settles to
- *     face you.
+ *     face you. The cover it presents is the edition's real jacket, mapped onto
+ *     the board and cropped to the book's own proportions; the spine is cloth
+ *     in that jacket's own colour with the type set on it.
  *
  * Nothing is keyframed: hover, pull, turn and the neighbours are all damped
  * springs, and the drag drives the pull and the turn directly.
@@ -30,6 +32,10 @@ export type Fill = string | { lin: [number, number, number, number]; stops: [num
 
 export type Mark =
   | { k: 'poly'; pts: P2[]; fill: Fill; alpha?: number }
+  /** A picture mapped onto a face. `pts` are the face corners in reading order:
+   *  top-left, top-right, bottom-right, bottom-left. `src` is a book id; the
+   *  adapter resolves it to the edition's cover art. */
+  | { k: 'img'; src: string; pts: P2[]; alpha?: number }
   | { k: 'line'; a: P2; b: P2; color: string; w: number; alpha?: number }
   | { k: 'text'; x: number; y: number; size: number; color: string; text: string; align?: 'left' | 'center' | 'right'; rot?: number; weight?: number };
 
@@ -58,38 +64,36 @@ export const SHELF_HALF = 128;
 
 /* ------------------------------------------------------------------- books */
 
-export type Motif = 'rule' | 'panel' | 'roundel' | 'arch';
-
 export type BookSpec = {
+  /** Also the name of the cover art in ./covers: the adapter loads
+   *  `covers/<id>.jpg` for this book's front board. */
   id: string;
   title: string;
   author: string;
-  /** Cloth colour of the spine, boards and jacket ground. */
+  /** Cloth colour of the spine and boards, measured off the edition's own
+   *  jacket so the spine reads as the same binding as the cover. */
   cloth: string;
-  /** Foil colour for the spine type and the jacket device. */
+  /** Foil colour for the spine type, chosen against that cloth. */
   foil: string;
   /** Thickness across the spine, in points. */
   w: number;
   h: number;
   /** Cover width, front to back. */
   d: number;
-  /** What the jacket prints under the type. */
-  motif: Motif;
-  /** A second ink for the jacket's panel, when the motif uses one. */
-  ink?: string;
 };
 
-/** Nine books, sized and coloured like a real shelf rather than a uniform row. */
+/** Nine books, sized like a real shelf rather than a uniform row, each one
+ *  wearing the cover art its edition actually prints. */
 export const BS_BOOKS: BookSpec[] = [
-  { id: 'walden', title: 'WALDEN', author: 'THOREAU', cloth: '#5b6248', foil: '#e6d9a8', w: 26, h: 132, d: 82, motif: 'rule' },
-  { id: 'meditations', title: 'MEDITATIONS', author: 'AURELIUS', cloth: '#2f3a4a', foil: '#d8c48a', w: 22, h: 138, d: 84, motif: 'roundel' },
-  { id: 'art-of-war', title: 'THE ART OF WAR', author: 'SUN TZU', cloth: '#b5452f', foil: '#f0dfae', w: 18, h: 126, d: 78, motif: 'panel', ink: '#8e3222' },
-  { id: 'middlemarch', title: 'MIDDLEMARCH', author: 'GEORGE ELIOT', cloth: '#e3d7b8', foil: '#6b4a2a', w: 34, h: 136, d: 88, motif: 'arch' },
-  { id: 'moby-dick', title: 'MOBY-DICK', author: 'MELVILLE', cloth: '#1f4e79', foil: '#e8dcae', w: 30, h: 140, d: 86, motif: 'panel', ink: '#173c5d' },
-  { id: 'frankenstein', title: 'FRANKENSTEIN', author: 'SHELLEY', cloth: '#3b3b3b', foil: '#cfc8ae', w: 24, h: 128, d: 80, motif: 'roundel' },
-  { id: 'the-prince', title: 'THE PRINCE', author: 'MACHIAVELLI', cloth: '#d9a93f', foil: '#4a3a12', w: 20, h: 130, d: 80, motif: 'rule' },
-  { id: 'odyssey', title: 'THE ODYSSEY', author: 'HOMER', cloth: '#7a3b2e', foil: '#e8d7a6', w: 28, h: 136, d: 86, motif: 'arch' },
-  { id: 'essays', title: 'ESSAYS', author: 'MONTAIGNE', cloth: '#4a5a55', foil: '#e2d6ab', w: 24, h: 134, d: 84, motif: 'roundel' },
+  { id: 'walden', title: 'WALDEN', author: 'THOREAU', cloth: '#264125', foil: '#efe3bd', w: 26, h: 132, d: 82 },
+  { id: 'meditations', title: 'MEDITATIONS', author: 'AURELIUS', cloth: '#804f39', foil: '#efe3bd', w: 22, h: 138, d: 84 },
+  { id: 'art-of-war', title: 'THE ART OF WAR', author: 'SUN TZU', cloth: '#273130', foil: '#efe3bd', w: 18, h: 126, d: 78 },
+  { id: 'middlemarch', title: 'MIDDLEMARCH', author: 'GEORGE ELIOT', cloth: '#3e3b22', foil: '#efe3bd', w: 34, h: 136, d: 88 },
+  { id: 'moby-dick', title: 'MOBY-DICK', author: 'MELVILLE', cloth: '#b3a465', foil: '#4a3a22', w: 30, h: 140, d: 86 },
+  { id: 'frankenstein', title: 'FRANKENSTEIN', author: 'SHELLEY', cloth: '#a8563a', foil: '#efe3bd', w: 24, h: 128, d: 80 },
+  { id: 'the-prince', title: 'THE PRINCE', author: 'MACHIAVELLI', cloth: '#402519', foil: '#efe3bd', w: 20, h: 130, d: 80 },
+  { id: 'odyssey', title: 'THE ODYSSEY', author: 'HOMER', cloth: '#7e725f', foil: '#efe3bd', w: 28, h: 136, d: 86 },
+  { id: 'essays', title: 'ESSAYS', author: 'EMERSON', cloth: '#886b31', foil: '#efe3bd', w: 24, h: 134, d: 84 },
 ];
 
 export type Slot = { x0: number; x1: number; w: number };
@@ -415,14 +419,13 @@ function faceText(
   size: number,
   color: string,
   weight: number,
-  reads: 'up' | 'right',
 ): void {
-  // The baseline runs along u. Turn the string over when that direction points
-  // the wrong way on the card: a spine's baseline must run up the card and a
-  // cover's must run to the right, whatever pose the book is in. Testing the
+  // The baseline runs along u, which is the spine's length. Turn the string
+  // over when that direction points the wrong way on the card, so a spine's
+  // baseline always runs up the card whatever pose the book is in. Testing the
   // direction rather than the cosine of the angle keeps vertical type stable,
   // where cos is near zero and a hair of perspective would flip it.
-  const flip = reads === 'up' ? (u.y > 0 ? Math.PI : 0) : u.x < 0 ? Math.PI : 0;
+  const flip = u.y > 0 ? Math.PI : 0;
   const rot = Math.atan2(u.y, u.x) + flip;
   marks.push({ k: 'text', x: c0.x + u.x * fu + v.x * fv, y: c0.y + u.y * fu + v.y * fv, size, color, text, rot, align: 'center', weight });
 }
@@ -528,14 +531,21 @@ function pushBook(out: Mark[], s: BsState, i: number): void {
       const titleSize = fitSize(b.title, spineLen * 0.6, Math.min(8.4, spineWide * 0.52), 4.2);
       const authorSize = fitSize(b.author, spineLen * 0.24, Math.min(titleSize * 0.82, spineWide * 0.4), 3.6);
       // Title above the middle, author below it, both centred across the spine.
-      faceText(marks, screen[0], v, u, 0.61, 0.5, b.title, titleSize, b.foil, 700, 'up');
-      faceText(marks, screen[0], v, u, 0.235, 0.5, b.author, authorSize, shade(b.foil, 0.86), 600, 'up');
+      faceText(marks, screen[0], v, u, 0.61, 0.5, b.title, titleSize, b.foil, 700);
+      faceText(marks, screen[0], v, u, 0.235, 0.5, b.author, authorSize, shade(b.foil, 0.86), 600);
       // Head and tail bands, across the spine's own width.
       for (const t of [0.9, 0.1]) {
         marks.push({ k: 'line', a: { x: screen[0].x + v.x * t, y: screen[0].y + v.y * t }, b: { x: screen[1].x + v.x * t, y: screen[1].y + v.y * t }, color: shade(b.foil, 0.7), w: 1.1, alpha: 0.5 });
       }
     } else if (kind === 'cover') {
-      pushJacket(marks, b, screen, u, v, lit);
+      // The jacket is the edition's own cover art. The cloth ground goes down
+      // first, so the board still reads as a bound book before the picture has
+      // loaded and along the sliver the art does not quite cover.
+      marks.push({ k: 'poly', pts: screen, fill: shade(b.cloth, lit * 1.02) });
+      // Corners in reading order. screen[3] is the top corner on the spine side
+      // and screen[2] the top corner at the fore-edge, so the art lands the
+      // right way up and is never mirrored, whichever way the book is turned.
+      marks.push({ k: 'img', src: b.id, pts: [screen[3], screen[2], screen[1], screen[0]] });
     } else if (kind === 'head') {
       marks.push({ k: 'poly', pts: screen, fill: mix('#efe7d4', PAPER, 0.45) });
       for (let g = 1; g < 12; g += 1) {
@@ -574,67 +584,6 @@ function faceKind(normal: V3, st: BookState): 'cover' | 'back' | 'spine' | 'fore
   if (dot(normal, axes.spine) > 0.9) return 'spine';
   if (dot(normal, axes.spine) < -0.9) return 'fore-edge';
   return 'other';
-}
-
-/** A printed jacket: cloth ground, foil frame, the type, and the book's device. */
-function pushJacket(marks: Mark[], b: BookSpec, screen: P2[], u: P2, v: P2, lit: number): void {
-  const W = Math.hypot(u.x, u.y);
-  const H = Math.hypot(v.x, v.y);
-  marks.push({ k: 'poly', pts: screen, fill: { lin: [screen[0].x, screen[0].y, screen[3].x, screen[3].y], stops: [[0, shade(b.cloth, lit * 1.1)], [0.55, shade(b.cloth, lit * 1.0)], [1, shade(b.cloth, lit * 0.84)]] } });
-  const at = (fu: number, fv: number): P2 => ({ x: screen[0].x + u.x * fu + v.x * fv, y: screen[0].y + u.y * fu + v.y * fv });
-  const inset = 0.085;
-  // Foil frame, drawn as four rules just inside the edge of the board.
-  const corners = [at(inset, inset), at(1 - inset, inset), at(1 - inset, 1 - inset), at(inset, 1 - inset)];
-  for (let i = 0; i < 4; i += 1) {
-    const a = corners[i];
-    const c = corners[(i + 1) % 4];
-    marks.push({ k: 'line', a, b: c, color: shade(b.foil, 0.92), w: 1.1, alpha: 0.8 });
-  }
-
-  const motif = b.motif;
-  if (motif === 'panel') {
-    const p0 = at(inset * 2.4, 0.12);
-    const p1 = at(1 - inset * 2.4, 0.12);
-    const p2 = at(1 - inset * 2.4, 0.46);
-    const p3 = at(inset * 2.4, 0.46);
-    marks.push({ k: 'poly', pts: [p0, p1, p2, p3], fill: shade(b.ink ?? b.cloth, lit * 0.86) });
-    marks.push({ k: 'line', a: p3, b: p2, color: shade(b.foil, 0.9), w: 1, alpha: 0.7 });
-  } else if (motif === 'roundel') {
-    const c = at(0.5, 0.28);
-    const r = Math.min(W, H) * 0.13;
-    const ring: P2[] = [];
-    for (let k = 0; k < 22; k += 1) {
-      const a = (k / 22) * Math.PI * 2;
-      ring.push({ x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r });
-    }
-    for (let k = 0; k < ring.length; k += 1) {
-      const a = ring[k];
-      const c2 = ring[(k + 1) % ring.length];
-      marks.push({ k: 'line', a, b: c2, color: shade(b.foil, 0.9), w: 0.8, alpha: 0.5 });
-    }
-    marks.push({ k: 'line', a: { x: c.x - r, y: c.y }, b: { x: c.x + r, y: c.y }, color: shade(b.foil, 0.9), w: 1, alpha: 0.75 });
-    marks.push({ k: 'line', a: { x: c.x, y: c.y - r }, b: { x: c.x, y: c.y + r }, color: shade(b.foil, 0.9), w: 1, alpha: 0.55 });
-  } else if (motif === 'arch') {
-    for (const t of [0.2, 0.24]) {
-      const a = at(inset * 2.2, t);
-      const c = at(1 - inset * 2.2, t);
-      marks.push({ k: 'line', a, b: c, color: shade(b.foil, 0.88), w: 0.9, alpha: 0.6 });
-    }
-  } else {
-    const a = at(inset * 2.2, 0.3);
-    const c = at(1 - inset * 2.2, 0.3);
-    marks.push({ k: 'line', a, b: c, color: shade(b.foil, 0.9), w: 1.2, alpha: 0.7 });
-    const d = at(inset * 2.2, 0.34);
-    const e = at(1 - inset * 2.2, 0.34);
-    marks.push({ k: 'line', a: d, b: e, color: shade(b.foil, 0.9), w: 0.7, alpha: 0.45 });
-  }
-
-  const titleSize = fitSize(b.title, W * 0.78, Math.min(11, H * 0.1), 4.6);
-  const authorSize = fitSize(b.author, W * 0.5, Math.min(titleSize * 0.62, H * 0.05), 3.9);
-  faceText(marks, screen[0], u, v, 0.5, 0.66, b.title, titleSize, b.foil, 700, 'right');
-  faceText(marks, screen[0], u, v, 0.5, 0.57, b.author, authorSize, shade(b.foil, 0.88), 600, 'right');
-  const ruleY = 0.13;
-  marks.push({ k: 'line', a: at(0.32, ruleY), b: at(0.68, ruleY), color: shade(b.foil, 0.85), w: 0.9, alpha: 0.6 });
 }
 
 export const BS_DEG = rad;
