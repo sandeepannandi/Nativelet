@@ -108,7 +108,11 @@ export function BookshelfPreview() {
           const p = local(e);
           const box = bsHitBox(sim.current);
           if (p.x < box.x || p.x > box.x + box.w || p.y < box.y || p.y > box.y + box.h) return;
-          e.currentTarget.setPointerCapture(e.pointerId);
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+          } catch {
+            /* capture is a nicety; the drag works without it */
+          }
           drag.current = { y0: p.y, pull0: 0 };
           input.current.release = false;
         }}
