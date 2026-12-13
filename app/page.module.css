@@ -119,7 +119,6 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 18px;
   background: #163e32;
   color: #f5ffe9;
   border-radius: 9px;
@@ -140,14 +139,6 @@
   gap: 8px;
   font-size: 12px;
   padding: 14px 0;
-}
-.status {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 11px;
-  color: #647267;
-  margin-top: 24px;
 }
 .heroVisual {
   height: 552px;
@@ -182,14 +173,6 @@
   inset: 35px;
   border: 1px dashed #c6d2b6;
   border-radius: 50%;
-}
-.visualLabel {
-  position: absolute;
-  top: 22px;
-  left: 23px;
-  font-size: 9px;
-  letter-spacing: 1.2px;
-  color: #677758;
 }
 .island {
   background: #25382c;
@@ -742,16 +725,11 @@
   .primary {
     font-size: 11px;
     padding: 14px 15px;
-    gap: 13px;
     min-height: 46px;
   }
   .secondary {
     font-size: 10px;
     min-height: 44px;
-  }
-  .status {
-    font-size: 9px;
-    margin-top: 18px;
   }
   .heroVisual {
     height: 526px;
@@ -763,11 +741,6 @@
   .orbit {
     width: 285px;
     height: 285px;
-  }
-  .visualLabel {
-    font-size: 8px;
-    left: 16px;
-    top: 18px;
   }
   .visualCaption {
     left: 15px;
@@ -922,9 +895,6 @@
 .visualCaption {
   font-size: 10px;
 }
-.status {
-  font-size: 12px;
-}
 .demoNavigation > p {
   font-size: 12px;
 }
@@ -937,9 +907,6 @@
 @media (max-width: 760px) {
   .visualCaption {
     font-size: 9px;
-  }
-  .status {
-    font-size: 11px;
   }
   .demoFooter {
     font-size: 10px;
@@ -1094,14 +1061,10 @@
   stroke: #668c45;
 }
 
-/* Hero showcase: label above and caption below the columns, never overlapping them. */
+/* Keep the showcase caption clear of the scrolling tiles. */
 .heroVisual {
-  padding: 40px 0 62px;
+  padding: 24px 0 62px;
   box-sizing: border-box;
-}
-.visualLabel {
-  top: 8px;
-  left: 22px;
 }
 .visualCaption {
   bottom: 14px;
@@ -1113,9 +1076,6 @@
   gap: 12px;
 }
 @media (max-width: 760px) {
-  .visualLabel {
-    left: 14px;
-  }
   .visualCaption {
     left: 14px;
     right: 14px;

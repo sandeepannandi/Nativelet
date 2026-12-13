@@ -24,7 +24,6 @@ export default function ShowcaseHome() {
     <Link href="/force-chains" style={styles.note}>New: Force Chains →</Link>
     <Link href="/upload-morph" style={styles.note}>New: Upload Morph →</Link>
     <Link href="/schrodinger-tank" style={styles.note}>New: Schrodinger Tank →</Link>
-    <Link href="/jelly-poke" style={styles.note}>New: Jelly Poke →</Link>
     <Link href="/lava-lamp" style={styles.note}>New: Lava Lamp →</Link>
     <Link href="/soap-bubble" style={styles.note}>New: Soap Bubble →</Link>
     <Link href="/liquid-refresh" style={styles.note}>New: Liquid Pull-to-Refresh →</Link>
