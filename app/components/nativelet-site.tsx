@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { Fragment, useState, useRef, useEffect } from "react";
 import {
   motion,
   AnimatePresence,
@@ -94,7 +94,13 @@ import { ChaosPendulumPreview } from "./chaos-pendulum";
 import { SplitFlapBoardPreview } from "./split-flap-board";
 import { TextMorphPreview } from "./text-morph";
 import { PinchGalleryPreview } from "./pinch-gallery";
-import { COMPONENT_COUNT, META, type ComponentId } from "./component-registry";
+import {
+  COMPONENT_COUNT,
+  FIELD_LABELS,
+  FIELD_ORDER,
+  META,
+  type ComponentId,
+} from "./component-registry";
 import { SourceDropdown } from "./source-dropdown";
 import styles from "../page.module.css";
 import gallery from "./component-gallery.module.css";
@@ -174,54 +180,26 @@ const capsuleDescriptions: Record<CapsuleState, string> = {
   expanded: "24 minutes and 10 seconds left.",
 };
 
-const COMPONENT_NAMES: [string, string][] = [
-  ["Pottery Wheel", "Drag across spinning clay · press it in, pull it out, shape a vase"],
-  ["Zipper Reveal", "Pull to unzip, reveal and close · fabric with a little give"],
-  ["Newton's Cradle", "Pull back and release · momentum clicks through, same count swings out"],
-  ["Venom Button", "Tendrils reach out, grab your finger and snap back"],
-  ["Glass Shatter", "Break a pane of glass · 360 shards fall, spin and collide"],
-  ["Paper Crumple", "Crumple a sheet into a ball · flick it, roll it, smooth it out"],
-  ["Flow Field", "1,400 particles ride a live fluid current · drag to stir, watch it heal"],
-  ["Mini Player", "Drag the bar into a full player · artwork morphs, waveform scrubs"],
-  ["Signature Ink", "Your signature · drawn by you, replayed in ink"],
-  ["Timeline Trim", "Pinch to zoom · trim, scrub and snap in source time"],
-  ["Wheel Time Picker", "Spin three glass drums · real inertia, ticks sharpen as they slow"],
-  ["Range Stack", "Pick two dates · a photo stack reloads and fans out"],
-  ["Plucked Strings", "Drag and release copper strings · waves reflect and fade"],
-  ["Sand Hourglass", "Tilt and flip a glass hourglass · real granular physics"],
-  ["Prism", "Drag a glass prism through a light beam · real refraction splits a rainbow"],
-  ["Code Reveal", "Drag across a picture · it turns into glyphs under your finger"],
-  ["Coin", "Flick a floating metal coin · it tumbles with exact rigid-body physics"],
-  ["Black Hole Lens", "Drag a black hole across a starfield · real gravitational lensing"],
-  ["Chaos Pendulum", "Grab and fling a double pendulum · glowing trails, exact physics"],
-  ["Fogged Glass", "Wipe the misted window · beads run, fog creeps back"],
-  ["Cloth Banner", "A banner in the breeze · drag the fabric and let go"],
-  ["Split-Flap Board", "Letter flaps clatter to the next word · tap to flip"],
-  ["Mosaic Gallery", "Paintings as 2,816 flying tiles · tap to ripple to the next"],
-  ["Bubble Picker", "Fling, bounce and pop-select topics · a real physics solver"],
-  ["GL Transitions", "Drag scrubs a shader transition · flick to fly"],
-  ["Folded Pass", "A paper pass that unfolds under your finger · drag to fold"],
-  ["Genie Dismiss", "A textured card funnels into a target · drag to reverse"],
-  ["Preview Rail", "Vertical and horizontal navigation · switch inside"],
-  ["Morph Capsule", "Idle, compact and expanded · tap or drag inside"],
-  ["Toast Stack", "Queue, swipe, pause and undo · feedback that feels right"],
-  ["Liquid Tabs", "A floating tab bar · native iOS glass with fallbacks"],
-  ["Swipe Row", "Swipe to reveal actions · full-swipe commit with undo"],
-  ["Expanding Card", "Tap to expand into a detail view · drag down to dismiss"],
-  ["Drag to Sort", "Lift, make a gap, scroll the edge · drop to settle"],
-  ["Stacked Carousel", "Depth, tilt and a spring settle · swipe or focus a card"],
-  ["Gooey Menu", "Actions pull out like liquid · tap the plus"],
-  ["Theme Reveal", "A theme switch that spreads from your tap"],
-  ["Glass Lens", "A lens that trails your finger"],
-  ["Scrub Chart", "A smooth trend, a reading under your finger"],
-  ["Pinch Gallery", "Pinch to change density · hold and drag to select"],
-  ["Page Curl", "A curved fold, a paper back, a turn that follows your finger"],
-  ["Orbit QR", "A sphere of tiles that lands as a scannable code"],
-  ["Blossom QR", "A voxel blossom tree that flattens into a scannable code"],
-  ["Light on Painting", "A bulb on a cord relights the scene as you drag it"],
-  ["Text Morph", "A paragraph whose letters fly into a picture and back"],
-  ["Voice Recorder", "Hold to record · slide to cancel, drag up to lock"],
+/* Nine at a time, so the catalog opens as a landing page instead of a wall. */
+const PAGE_SIZE = 9;
+
+/* The first page is a curated landing set, not catalog order: the everyday app
+   components people copy first, then one showpiece from each of the other
+   fields, so the opening screen shows what the library covers. Everything after
+   these nine keeps catalog order. */
+const FEATURED: ComponentId[] = [
+  "rail",
+  "toast",
+  "swipe",
+  "glass",
+  "lens",
+  "lavalamp",
+  "cardwallet",
+  "pendulum",
+  "galton",
 ];
+
+type Tile = { id: ComponentId; description: string; node: React.ReactNode };
 
 export default function NativeletSite({
   sources,
@@ -242,13 +220,8 @@ export default function NativeletSite({
   const [copyError, setCopyError] = useState(false);
   const [paused, setPaused] = useState(false);
   const [query, setQuery] = useState("");
-  const normalizedQuery = query.trim().toLowerCase();
-  const matches = (name: string, description: string) =>
-    !normalizedQuery ||
-    normalizedQuery
-      .split(/\s+/)
-      .every((word) => `${name} ${description}`.toLowerCase().includes(word));
-  const visibleCount = COMPONENT_NAMES.filter(([name, description]) => matches(name, description)).length;
+  const [field, setField] = useState(0);
+  const [shown, setShown] = useState(PAGE_SIZE);
   const [orientation, setOrientation] = useState<"vertical" | "horizontal">("vertical");
   const [dialogOpen,setDialogOpen]=useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -346,6 +319,764 @@ export default function NativeletSite({
       setCopyError(true);
     }
   }
+  /* Every tile in catalog order. Each one carries the id it opens and the line
+     it shows, so the grid, the search and the field filter all read one list. */
+  const tiles: Tile[] = [
+    {
+      id: "rail",
+      description: "Vertical and horizontal navigation · switch inside",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "rail")} aria-haspopup="dialog" aria-label="Open Preview Rail web preview">
+        <div className={gallery.study} aria-hidden="true">
+          <div className={gallery.miniRail}>
+            {[0, 1, 2].map((tick) => <span key={tick} className={gallery.tick} />)}
+          </div>
+          <div className={gallery.miniCard}><span>A LITTLE CLARITY</span><strong>One thing at a time.</strong></div>
+        </div>
+        <div className={gallery.caption}>
+          <div><span className={gallery.label}>WEB PREVIEW · 01</span><strong>Preview Rail</strong><small>Vertical and horizontal navigation · switch inside</small></div>
+          <ArrowUpRight size={20} aria-hidden="true" />
+        </div>
+      </button>
+      ),
+    },
+    {
+      id: "capsule",
+      description: "Idle, compact and expanded · tap or drag inside",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "capsule")} aria-haspopup="dialog" aria-label="Open Morph Capsule web preview">
+        <div className={gallery.study} aria-hidden="true">
+          <div className={gallery.miniCapsule}><span>Focus session</span><strong>24:10</strong></div>
+        </div>
+        <div className={gallery.caption}>
+          <div><span className={gallery.label}>WEB PREVIEW · 02</span><strong>Morph Capsule</strong><small>Idle, compact and expanded · tap or drag inside</small></div>
+          <ArrowUpRight size={20} aria-hidden="true" />
+        </div>
+      </button>
+      ),
+    },
+    {
+      id: "toast",
+      description: "Queue, swipe, pause and undo · feedback that feels right",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "toast")} aria-haspopup="dialog" aria-label="Open Toast Stack web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniToasts}><span>✓ Saved to collection <b>Undo</b></span><span>A little less to carry.</span></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 03</span><strong>Toast Stack</strong><small>Queue, swipe, pause and undo · feedback that feels right</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "glass",
+      description: "A floating tab bar · native iOS glass with fallbacks",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "glass")} aria-haspopup="dialog" aria-label="Open Liquid Tabs web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniGlass}><span>⌂<small>Home</small></span><span>◇<small>Explore</small></span><span>♡<small>Saved</small></span><span>○<small>You</small></span></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 04</span><strong>Liquid Tabs</strong><small>A floating tab bar · native iOS glass with fallbacks</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "swipe",
+      description: "Swipe to reveal actions · full-swipe commit with undo",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "swipe")} aria-haspopup="dialog" aria-label="Open Swipe Row web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniSwipe}><span className={gallery.miniSwipeAction}>Delete</span><span className={gallery.miniSwipeRow}><b>Asha Rao</b><small>Lunch on Thursday?</small></span></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 05</span><strong>Swipe Row</strong><small>Swipe to reveal actions · full-swipe commit with undo</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "expand",
+      description: "Tap to expand into a detail view · drag down to dismiss",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "expand")} aria-haspopup="dialog" aria-label="Open Expanding Card web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniExpand}><span className={gallery.miniExpandBack} /><span className={gallery.miniExpandCard}><small>THE DAILY LIST</small><b>Slow mornings</b></span></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 06</span><strong>Expanding Card</strong><small>Tap to expand into a detail view · drag down to dismiss</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "sort",
+      description: "Lift, make a gap, scroll the edge · drop to settle",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "sort")} aria-haspopup="dialog" aria-label="Open Drag to Sort web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniSort}><span>01 · Sketch the idea <b>⠿</b></span><span>02 · Pick a direction <b>⠿</b></span><span>03 · Build the prototype <b>⠿</b></span></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 07</span><strong>Drag to Sort</strong><small>Lift, make a gap, scroll the edge · drop to settle</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "carousel",
+      description: "Depth, tilt and a spring settle · swipe or focus a card",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "carousel")} aria-haspopup="dialog" aria-label="Open Stacked Carousel web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniCarousel}><span>≋</span><span>↗<small>Take the long way</small></span><span>☾</span></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 08</span><strong>Stacked Carousel</strong><small>Depth, tilt and a spring settle · swipe or focus a card</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "gooey",
+      description: "Actions pull out like liquid · tap the plus",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "gooey")} aria-haspopup="dialog" aria-label="Open Gooey Menu web preview">
+        <div className={gallery.study} aria-hidden="true"><svg width="0" height="0" style={{ position: "absolute" }}><filter id="nativelet-mini-goo" colorInterpolationFilters="sRGB"><feGaussianBlur stdDeviation="6" /><feColorMatrix type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 24 -11" /></filter></svg><div className={gallery.miniGooeyWrap}><div className={gallery.miniGooey}><i /><i /><i /><i /><b /></div><em className={gallery.miniGooeyPlus}>+</em></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 09</span><strong>Gooey Menu</strong><small>Actions pull out like liquid · tap the plus</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "ripple",
+      description: "A theme switch that spreads from your tap",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "ripple")} aria-haspopup="dialog" aria-label="Open Theme Reveal web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniRipple}><i /><b /></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 10</span><strong>Theme Reveal</strong><small>A theme switch that spreads from your tap</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "lens",
+      description: "A lens that trails your finger",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "lens")} aria-haspopup="dialog" aria-label="Open Glass Lens web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniLens}><i /><b /></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 11</span><strong>Glass Lens</strong><small>A lens that trails your finger</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "chart",
+      description: "A smooth trend, a reading under your finger",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "chart")} aria-haspopup="dialog" aria-label="Open Scrub Chart web preview">
+        <div className={gallery.study} aria-hidden="true"><svg width="240" height="150" viewBox="0 0 240 150"><rect width="240" height="150" rx="20" fill="#132d2b"/><path d="M 20 115 C 40 115 40 84 62 84 S 80 100 97 100 S 117 49 139 49 S 155 65 171 65 S 199 27 220 27 L 220 132 L 20 132 Z" fill="#57dfb622"/><path d="M 20 115 C 40 115 40 84 62 84 S 80 100 97 100 S 117 49 139 49 S 155 65 171 65 S 199 27 220 27" fill="none" stroke="#57dfb6" strokeWidth="3"/><line x1="139" x2="139" y1="22" y2="132" stroke="#accec3"/><circle cx="139" cy="49" r="5" fill="#57dfb6"/></svg></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 12</span><strong>Scrub Chart</strong><small>A smooth trend, a reading under your finger</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "pinch",
+      description: "Pinch to change density · hold and drag to select",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "pinch")} aria-haspopup="dialog" aria-label="Open Pinch Gallery web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniPinch}><i /><i /><i /><i /><i /><i /><i /><i /><i /></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 13</span><strong>Pinch Gallery</strong><small>Pinch to change density · hold and drag to select</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "curl",
+      description: "A curved fold, a paper back, a turn that follows your finger",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "curl")} aria-haspopup="dialog" aria-label="Open Page Curl web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniCurl}><span>FIELD NOTES</span><strong>Into the green.</strong><i /><b /></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 14</span><strong>Page Curl</strong><small>A curved fold, a paper back, a turn that follows your finger</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "orbit",
+      description: "A sphere of tiles that lands as a scannable code",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "orbit")} aria-haspopup="dialog" aria-label="Open Orbit QR web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniOrbit}>{Array.from({ length: 36 }, (_, i) => <i key={i} />)}</div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 15</span><strong>Orbit QR</strong><small>A sphere of tiles that lands as a scannable code</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "blossom",
+      description: "A voxel blossom tree that flattens into a scannable code",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "blossom")} aria-haspopup="dialog" aria-label="Open Blossom QR web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniBlossom}><i /><b /></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 16</span><strong>Blossom QR</strong><small>A voxel blossom tree that flattens into a scannable code</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "light",
+      description: "A bulb on a cord relights the scene as you drag it",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "light")} aria-haspopup="dialog" aria-label="Open Light on Painting web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniLight}><i /></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 17</span><strong>Light on Painting</strong><small>A bulb on a cord relights the scene as you drag it</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "morph",
+      description: "A paragraph whose letters fly into a picture and back",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "morph")} aria-haspopup="dialog" aria-label="Open Text Morph web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniMorph}>{"lighthouse keeper wiped the glass".split("").map((c, i) => <i key={i}>{c}</i>)}</div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 18</span><strong>Text Morph</strong><small>A paragraph whose letters fly into a picture and back</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "genie",
+      description: "A textured card funnels into a target · drag to reverse",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "genie")} aria-haspopup="dialog" aria-label="Open Genie Dismiss web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniGenie}><span>FIELD NOTES</span><strong>A little room<br />to wander.</strong><i /><b /></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 19</span><strong>Genie Dismiss</strong><small>A textured card funnels into a target · drag to reverse</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "transitions",
+      description: "Drag scrubs a shader transition · flick to fly",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "transitions")} aria-haspopup="dialog" aria-label="Open GL Transitions web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniTransitions}><i /><b /></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 21</span><strong>GL Transitions</strong><small>Drag scrubs a shader transition · flick to fly</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "fold",
+      description: "A paper pass that unfolds under your finger · drag to fold",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "fold")} aria-haspopup="dialog" aria-label="Open Folded Pass web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniFold}><span>BLR → LHR</span><i /><b /></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 20</span><strong>Folded Pass</strong><small>A paper pass that unfolds under your finger · drag to fold</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "flap",
+      description: "Letter flaps clatter to the next word · tap to flip",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "flap")} aria-haspopup="dialog" aria-label="Open Split-Flap Board web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniFlap}><i /><i /><i /><i /><i /><i /><i /><i /></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 24</span><strong>Split-Flap Board</strong><small>Letter flaps clatter to the next word · tap to flip</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "mosaic",
+      description: "Paintings as 2,816 flying tiles · tap to ripple to the next",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "mosaic")} aria-haspopup="dialog" aria-label="Open Mosaic Gallery web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniMosaic}><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 23</span><strong>Mosaic Gallery</strong><small>Paintings as 2,816 flying tiles · tap to ripple to the next</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "bubbles",
+      description: "Fling, bounce and pop-select topics · a real physics solver",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "bubbles")} aria-haspopup="dialog" aria-label="Open Bubble Picker web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniBubbles}><i style={{ left: 24, top: 62, width: 54, height: 54, background: "#e2725b" }} /><i style={{ left: 88, top: 18, width: 44, height: 44, background: "#5ca4a9" }} /><i style={{ left: 96, top: 84, width: 40, height: 40, background: "#f2a65a" }} /><i style={{ left: 152, top: 44, width: 58, height: 58, background: "#8e7cc3" }} /></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 22</span><strong>Bubble Picker</strong><small>Fling, bounce and pop-select topics · a real physics solver</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "fog",
+      description: "Wipe the misted window · beads run, fog creeps back",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "fog")} aria-haspopup="dialog" aria-label="Open Fogged Glass web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniFog}><i /><b /></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 26</span><strong>Fogged Glass</strong><small>Wipe the misted window · beads run, fog creeps back</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "banner",
+      description: "A banner in the breeze · drag the fabric and let go",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "banner")} aria-haspopup="dialog" aria-label="Open Cloth Banner web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniCloth}><i /><b>FLOWER SHOW</b></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 25</span><strong>Cloth Banner</strong><small>A banner in the breeze · drag the fabric and let go</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "crumple",
+      description: "Crumple a sheet into a ball · flick it, roll it, smooth it out",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "crumple")} aria-haspopup="dialog" aria-label="Open Paper Crumple web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniCrumple}><i /><b /></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 40</span><strong>Paper Crumple</strong><small>Crumple a sheet into a ball · flick it, roll it, smooth it out</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "cradle",
+      description: "Pull back and release · momentum clicks through, same count swings out",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "cradle")} aria-haspopup="dialog" aria-label="Open Newton's Cradle web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniCradle}><i /><i /><i /><i /><i /></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 47</span><strong>Newton&apos;s Cradle</strong><small>Pull back and release · momentum clicks through, same count swings out</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "jenga",
+      description: "Pull blocks from a 3D tower with real physics · it wobbles, drags along and topples",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "jenga")} aria-haspopup="dialog" aria-label="Open Jenga Tower web preview">
+        <div className={gallery.study} aria-hidden="true"><img src="/jenga-cover.svg" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 61</span><strong>Jenga Tower</strong><small>Pull blocks from a 3D tower with real physics · it wobbles, drags along and topples</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "cube",
+      description: "Turn any layer of a 3D cube like a real one · it coasts, clicks into place and scrambles, undoes and solves",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "cube")} aria-haspopup="dialog" aria-label="Open Rubik's Cube web preview">
+        <div className={gallery.study} aria-hidden="true"><img src="/cube-cover.svg" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 60</span><strong>Rubik&apos;s Cube</strong><small>Turn any layer of a 3D cube like a real one · it coasts, clicks into place and scrambles, undoes and solves</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "tear",
+      description: "Pull the stub of a perforated ticket · the paper tears bridge by bridge and the stub falls free",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "tear")} aria-haspopup="dialog" aria-label="Open Tear-off Ticket web preview">
+        <div className={gallery.study} aria-hidden="true"><img src="/tear-cover.svg" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 59</span><strong>Tear-off Ticket</strong><small>Pull the stub of a perforated ticket · the paper tears bridge by bridge and the stub falls free</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "roulette",
+      description: "Spin a 3D roulette wheel · the ball circles, drops, bounces and settles",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "roulette")} aria-haspopup="dialog" aria-label="Open Roulette Wheel web preview">
+        <div className={gallery.study} aria-hidden="true"><img src="/roulette-cover.svg" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 58</span><strong>Roulette Wheel</strong><small>Spin a 3D roulette wheel · the ball circles, drops, bounces and settles</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "origami",
+      description: "Fold a sheet of paper any way you like · press and drag in any direction",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "origami")} aria-haspopup="dialog" aria-label="Open Origami Fold web preview">
+        <div className={gallery.study} aria-hidden="true"><img src="/origami-cover.svg" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 57</span><strong>Origami Fold</strong><small>Fold a sheet of paper any way you like · press and drag in any direction</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "dice",
+      description: "Pick up, flick and throw real 3D dice · they tumble, bounce and settle",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "dice")} aria-haspopup="dialog" aria-label="Open 3D Dice Tray web preview">
+        <div className={gallery.study} aria-hidden="true"><img src="/dice-cover.svg" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 55</span><strong>3D Dice Tray</strong><small>Pick up, flick and throw real 3D dice · they tumble, bounce and settle</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "burn",
+      description: "Touch to ignite · hold to feed the fire, restore to rewind it",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "burn")} aria-haspopup="dialog" aria-label="Open Burn Dismiss web preview">
+        <div className={gallery.study} aria-hidden="true"><img src="/burn-cover.svg" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 54</span><strong>Burn Dismiss</strong><small>Touch to ignite · hold to feed the fire, restore to rewind it</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "patchbay",
+      description: "Unplug, swing and reconnect a weighted cable",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "patchbay")} aria-haspopup="dialog" aria-label="Open Cable Patchbay web preview">
+        <div className={gallery.study} aria-hidden="true"><img src="/patchbay-cover.svg" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 53</span><strong>Cable Patchbay</strong><small>Unplug, swing and reconnect a weighted cable</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "slingshot",
+      description: "Pull the pouch back, aim by the dots · release to launch",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "slingshot")} aria-haspopup="dialog" aria-label="Open Slingshot web preview">
+        <div className={gallery.study} aria-hidden="true"><img src="/slingshot-cover.svg" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 52</span><strong>Slingshot</strong><small>Pull the pouch back, aim by the dots · release to launch</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "liquidrefresh",
+      description: "Pull the list down · a drop of water stretches, snaps and refreshes",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "liquidrefresh")} aria-haspopup="dialog" aria-label="Open Liquid Pull-to-Refresh web preview">
+        <div className={gallery.study} aria-hidden="true"><img src="/liquid-refresh-cover.svg" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 62</span><strong>Liquid Pull-to-Refresh</strong><small>Pull the list down · a drop of water stretches, snaps and refreshes</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "bookshelf",
+      description: "Nine real jackets · hover one, pull it out and it turns to show its cover",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "bookshelf")} aria-haspopup="dialog" aria-label="Open Bookshelf web preview">
+        <div className={gallery.study} aria-hidden="true"><img src="/bookshelf-cover.png" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 74</span><strong>Bookshelf</strong><small>Nine real jackets · hover one, pull it out and it turns to show its cover</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "cardwallet",
+      description: "Five cards · tap the wallet, pull one out and it turns over",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "cardwallet")} aria-haspopup="dialog" aria-label="Open Card Wallet web preview">
+        <div className={gallery.study} aria-hidden="true"><img src="/card-wallet-cover.png" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 75</span><strong>Card Wallet</strong><small>Five cards · tap the wallet, pull one out and it turns over</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "mirror",
+      description: "A printed smear that reads as a picture in a mirrored cylinder",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "mirror")} aria-haspopup="dialog" aria-label="Open Anamorphic Mirror web preview">
+        <div className={gallery.study} aria-hidden="true"><img src="/anamorphic-mirror-cover.png" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 72</span><strong>Anamorphic Mirror</strong><small>Two platforms, three struts, nine cords · nothing touches and it floats</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "tensegrity",
+      description: "Two platforms, three struts, nine cords · nothing touches and it floats",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "tensegrity")} aria-haspopup="dialog" aria-label="Open Tensegrity Table web preview">
+        <div className={gallery.study} aria-hidden="true"><img src="/tensegrity-table-cover.png" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 72</span><strong>Tensegrity Table</strong><small>Two platforms, three struts, nine cords · nothing touches and it floats</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "mach",
+      description: "Break the sound barrier · the shock cone emerges from the wavefronts",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "mach")} aria-haspopup="dialog" aria-label="Open Mach Cone web preview">
+        <div className={gallery.study} aria-hidden="true"><img src="/mach-cone-cover.png" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 71</span><strong>Mach Cone</strong><small>Break the sound barrier · the shock cone emerges from the wavefronts</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "forcechains",
+      description: "Squeeze the pile · rainbow fringes trace the load paths",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "forcechains")} aria-haspopup="dialog" aria-label="Open Force Chains web preview">
+        <div className={gallery.study} aria-hidden="true"><img src="/force-chains-cover.png" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 69</span><strong>Force Chains</strong><small>Squeeze the pile · rainbow fringes trace the load paths</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "storm",
+      description: "Drag the wand · fractal lightning forks to the ground rods",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "storm")} aria-haspopup="dialog" aria-label="Open Storm Rod web preview">
+        <div className={gallery.study} aria-hidden="true"><img src="/storm-rod-cover.svg" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 68</span><strong>Storm Rod</strong><small>Drag the wand · fractal lightning forks to the ground rods</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "upload",
+      description: "Drop, upload, done · one pill morphs through the whole flow",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "upload")} aria-haspopup="dialog" aria-label="Open Upload Morph web preview">
+        <div className={gallery.study} aria-hidden="true"><img src="/upload-morph-cover.svg" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 67</span><strong>Upload Morph</strong><small>Drop, upload, done · one pill morphs through the whole flow</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "schrodinger",
+      description: "Fire a quantum wavepacket at slits and walls · interference and tunnelling",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "schrodinger")} aria-haspopup="dialog" aria-label="Open Schrodinger Tank web preview">
+        <div className={gallery.study} aria-hidden="true"><img src="/schrodinger-tank-cover.svg" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 66</span><strong>Schrodinger Tank</strong><small>Fire a quantum wavepacket at slits and walls · interference and tunnelling</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "lavalamp",
+      description: "Wax rises, cools and sinks · blobs merge and pinch apart",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "lavalamp")} aria-haspopup="dialog" aria-label="Open Lava Lamp web preview">
+        <div className={gallery.study} aria-hidden="true"><img src="/lava-lamp-cover.svg" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 64</span><strong>Lava Lamp</strong><small>Wax rises, cools and sinks · blobs merge and pinch apart</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "soapbubble",
+      description: "Blow it, steer it, poke it · thin-film swirls and merging",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "soapbubble")} aria-haspopup="dialog" aria-label="Open Soap Bubble web preview">
+        <div className={gallery.study} aria-hidden="true"><img src="/soap-bubble-cover.svg" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 63</span><strong>Soap Bubble</strong><small>Blow it, steer it, poke it · thin-film swirls and merging</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "pottery",
+      description: "Drag across spinning clay · press it in, pull it out, shape a vase",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "pottery")} aria-haspopup="dialog" aria-label="Open Pottery Wheel web preview">
+        <div className={gallery.study} aria-hidden="true"><img src="/pottery-cover.svg" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 51</span><strong>Pottery Wheel</strong><small>Drag across spinning clay · press it in, pull it out, shape a vase</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "zipper",
+      description: "Pull to unzip, reveal and close · fabric with a little give",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "zipper")} aria-haspopup="dialog" aria-label="Open Zipper Reveal web preview">
+        <div className={gallery.study} aria-hidden="true"><img src="/zipper-cover.svg" alt="" style={{height:"140px",width:"auto",maxWidth:"74%",borderRadius:"10px",boxShadow:"0 6px 14px #17252422"}} /></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 50</span><strong>Zipper Reveal</strong><small>Pull to unzip, reveal and close · fabric with a little give</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "gyro",
+      description: "Flick the rotor, torque the gimbals · angular momentum in three dimensions",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "gyro")} aria-haspopup="dialog" aria-label="Open Gyroscope web preview">
+        <div className={gallery.study} aria-hidden="true"><img src="/gyroscope-cover.svg" alt="" style={{height:"92px",width:"auto",maxWidth:"52%",objectFit:"contain",borderRadius:"14px",boxShadow:"0 6px 14px rgba(4,8,16,0.35)"}} /></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 49</span><strong>Gyroscope</strong><small>Flick the rotor, torque the gimbals · angular momentum in three dimensions</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "galton",
+      description: "Tap or pour wooden beads · the bell curve emerges from real collisions",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "galton")} aria-haspopup="dialog" aria-label="Open Galton Board web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniGalton}><i /><i /><i /><i /><i /><i /><i /></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 48</span><strong>Galton Board</strong><small>Tap or pour wooden beads · the bell curve emerges from real collisions</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "pins",
+      description: "Sculpt lasting impressions in a thousand metal pins",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "pins")} aria-haspopup="dialog" aria-label="Open Pin Art Board web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniPins}><i /></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 46</span><strong>Pin Art Board</strong><small>Sculpt lasting impressions in a thousand metal pins</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "plasma",
+      description: "Branching electric filaments · touch to gather, release to scatter",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "plasma")} aria-haspopup="dialog" aria-label="Open Plasma Globe web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniPlasma}><i /><i /><i /><i /><b /></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 45</span><strong>Plasma Globe</strong><small>Branching electric filaments · touch to gather, release to scatter</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "cymatics",
+      description: "Sand on a vibrating plate · drag to retune, tap to scatter",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "cymatics")} aria-haspopup="dialog" aria-label="Open Cymatics web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniCymatics}><i /><i /><i /><b /></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 44</span><strong>Cymatics</strong><small>Sand on a vibrating plate · drag to retune, tap to scatter</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "venom",
+      description: "Tendrils reach out, grab your finger and snap back",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "venom")} aria-haspopup="dialog" aria-label="Open Venom Button web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniVenom}><i /><i /><i /><i /><i /><b /><em /></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 43</span><strong>Venom Button</strong><small>Tendrils reach out, grab your finger and snap back</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "recorder",
+      description: "Hold to record · slide to cancel, drag up to lock",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "recorder")} aria-haspopup="dialog" aria-label="Open Voice Recorder web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniRecorder}><i /><b /><em /></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 42</span><strong>Voice Recorder</strong><small>Hold to record · slide to cancel, drag up to lock</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "shatter",
+      description: "Break a pane of glass · 360 shards fall, spin and collide",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "shatter")} aria-haspopup="dialog" aria-label="Open Glass Shatter web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniShatter}><i /><b /></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 41</span><strong>Glass Shatter</strong><small>Break a pane of glass · 360 shards fall, spin and collide</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "flow",
+      description: "1,400 particles ride a live fluid current · drag to stir, watch it heal",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "flow")} aria-haspopup="dialog" aria-label="Open Flow Field web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniFlow}><i /><i /><i /><i /><i /><i /></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 39</span><strong>Flow Field</strong><small>1,400 particles ride a live fluid current · drag to stir, watch it heal</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "player",
+      description: "Drag the bar into a full player · artwork morphs, waveform scrubs",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "player")} aria-haspopup="dialog" aria-label="Open Mini Player web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniPlayer}><i /><b /><em /></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 38</span><strong>Mini Player</strong><small>Drag the bar into a full player · artwork morphs, waveform scrubs</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "path",
+      description: "Your signature · drawn by you, replayed in ink",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "path")} aria-haspopup="dialog" aria-label="Open Signature Ink web preview">
+        <div className={gallery.study} aria-hidden="true"><svg viewBox="0 0 340 220" width="78%" height="78%"><path d="M38 150 C75 130 100 58 115 65 C135 75 58 173 80 172 C100 176 145 115 151 122 C165 143 116 166 139 166 C155 165 170 146 173 143 C177 160 195 172 213 145 C218 134 217 123 220 119 M76 188 C150 168 242 177 293 145" fill="none" stroke="#294b38" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/></svg></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 37</span><strong>Signature Ink</strong><small>Your signature · drawn by you, replayed in ink</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "timeline",
+      description: "Pinch to zoom · trim, scrub and snap in source time",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "timeline")} aria-haspopup="dialog" aria-label="Open Timeline Trim web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniTimeline}><i/><b/><em/></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 36</span><strong>Timeline Trim</strong><small>Pinch to zoom · trim, scrub and snap in source time</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "wheel",
+      description: "Spin three glass drums · real inertia, ticks sharpen as they slow",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "wheel")} aria-haspopup="dialog" aria-label="Open Wheel Time Picker web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniWheel}><i /><b /><em /></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 35</span><strong>Wheel Time Picker</strong><small>Spin three glass drums · real inertia, ticks sharpen as they slow</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "range",
+      description: "Pick two dates · a photo stack reloads and fans out",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "range")} aria-haspopup="dialog" aria-label="Open Range Stack web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniRange}><i /><b /><em /><span /></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 34</span><strong>Range Stack</strong><small>Pick two dates · a photo stack reloads and fans out</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "strings",
+      description: "Drag and release copper strings · waves reflect and fade",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "strings")} aria-haspopup="dialog" aria-label="Open Plucked Strings web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniStrings}><i /><b /><em /><span /><strong /></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 33</span><strong>Plucked Strings</strong><small>Drag and release copper strings · waves reflect and fade</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "hourglass",
+      description: "Tilt and flip a glass hourglass · real granular physics",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "hourglass")} aria-haspopup="dialog" aria-label="Open Sand Hourglass web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniHourglass}><i /><b /></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 32</span><strong>Sand Hourglass</strong><small>Tilt and flip a glass hourglass · real granular physics</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "prism",
+      description: "Drag a glass prism through a light beam · real refraction splits a rainbow",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "prism")} aria-haspopup="dialog" aria-label="Open Prism web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniPrism}><i /><b /><em /></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 31</span><strong>Prism</strong><small>Drag a glass prism through a light beam · real refraction splits a rainbow</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "reveal",
+      description: "Drag across a picture · it turns into glyphs under your finger",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "reveal")} aria-haspopup="dialog" aria-label="Open Code Reveal web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniReveal}><i /><b>@#x+=:.</b></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 30</span><strong>Code Reveal</strong><small>Drag across a picture · it turns into glyphs under your finger</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "coin",
+      description: "Flick a floating metal coin · it tumbles with exact rigid-body physics",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "coin")} aria-haspopup="dialog" aria-label="Open Coin web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniCoin}><i /></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 29</span><strong>Coin</strong><small>Flick a floating metal coin · it tumbles with exact rigid-body physics</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "blackhole",
+      description: "Drag a black hole across a starfield · real gravitational lensing",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "blackhole")} aria-haspopup="dialog" aria-label="Open Black Hole Lens web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniBlackHole}><i /><b /><u /></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 28</span><strong>Black Hole Lens</strong><small>Drag a black hole across a starfield · real gravitational lensing</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+    {
+      id: "pendulum",
+      description: "Grab and fling a double pendulum · glowing trails, exact physics",
+      node: (
+      <button className={gallery.tile} onClick={(event) => openComponent(event, "pendulum")} aria-haspopup="dialog" aria-label="Open Chaos Pendulum web preview">
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniPendulum}><i /><b /><u /></div></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 27</span><strong>Chaos Pendulum</strong><small>Grab and fling a double pendulum · glowing trails, exact physics</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+      </button>
+      ),
+    },
+  ];
+
+  const normalizedQuery = query.trim().toLowerCase();
+  const activeField = field === 0 ? null : FIELD_ORDER[field - 1];
+  const fieldOptions = ["All fields", ...FIELD_ORDER.map((name) => FIELD_LABELS[name])];
+  const matches = (tile: Tile) => {
+    const meta = META[tile.id];
+    if (activeField && meta.field !== activeField) return false;
+    if (!normalizedQuery) return true;
+    const haystack = `${meta.title} ${tile.description} ${FIELD_LABELS[meta.field]}`.toLowerCase();
+    return normalizedQuery.split(/\s+/).every((word) => haystack.includes(word));
+  };
+  const rankTile = (id: ComponentId) => {
+    const featured = FEATURED.indexOf(id);
+    return featured === -1
+      ? FEATURED.length + tiles.findIndex((tile) => tile.id === id)
+      : featured;
+  };
+  const orderedTiles = [...tiles].sort((a, b) => rankTile(a.id) - rankTile(b.id));
+  const filteredTiles = orderedTiles.filter(matches);
+  const shownTiles = filteredTiles.slice(0, shown);
+
   return (
     <MotionConfig reducedMotion="user">
       <div className={styles.site}>
@@ -465,322 +1196,63 @@ export default function NativeletSite({
                 className={gallery.search}
                 placeholder="Search components, e.g. swipe, tabs, toast"
                 value={query}
-                onChange={(event) => setQuery(event.target.value)}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setShown(PAGE_SIZE);
+                }}
                 autoComplete="off"
               />
+              <span id="component-field-label" className={gallery.searchLabel}>Filter by field</span>
+              <SourceDropdown
+                id="component-field"
+                labelId="component-field-label"
+                variant="toolbar"
+                options={fieldOptions}
+                value={field}
+                onChange={(index) => {
+                  setField(index);
+                  setShown(PAGE_SIZE);
+                }}
+              />
               <p className={gallery.searchCount} role="status" aria-live="polite">
-                {normalizedQuery ? `${visibleCount} of ${COMPONENT_COUNT} components` : `${COMPONENT_COUNT} components`}
+                {filteredTiles.length < COMPONENT_COUNT
+                  ? `${filteredTiles.length} of ${COMPONENT_COUNT} components`
+                  : shownTiles.length < COMPONENT_COUNT
+                    ? `${shownTiles.length} of ${COMPONENT_COUNT} components`
+                    : `${COMPONENT_COUNT} components`}
               </p>
             </div>
-            {visibleCount === 0 ? (
+            {filteredTiles.length === 0 ? (
               <div className={gallery.empty}>
                 <p>No components match &ldquo;{query.trim()}&rdquo;.</p>
-                <button type="button" onClick={() => setQuery("")}>Clear search</button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery("");
+                    setField(0);
+                    setShown(PAGE_SIZE);
+                  }}
+                >
+                  Clear filters
+                </button>
               </div>
             ) : null}
             <div className={gallery.grid}>
-              <button className={gallery.tile} hidden={!matches("Preview Rail", "Vertical and horizontal navigation · switch inside")} onClick={(event) => openComponent(event, "rail")} aria-haspopup="dialog" aria-label="Open Preview Rail web preview">
-                <div className={gallery.study} aria-hidden="true">
-                  <div className={gallery.miniRail}>
-                    {[0, 1, 2].map((tick) => <span key={tick} className={gallery.tick} />)}
-                  </div>
-                  <div className={gallery.miniCard}><span>A LITTLE CLARITY</span><strong>One thing at a time.</strong></div>
-                </div>
-                <div className={gallery.caption}>
-                  <div><span className={gallery.label}>WEB PREVIEW · 01</span><strong>Preview Rail</strong><small>Vertical and horizontal navigation · switch inside</small></div>
-                  <ArrowUpRight size={20} aria-hidden="true" />
-                </div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Morph Capsule", "Idle, compact and expanded · tap or drag inside")} onClick={(event) => openComponent(event, "capsule")} aria-haspopup="dialog" aria-label="Open Morph Capsule web preview">
-                <div className={gallery.study} aria-hidden="true">
-                  <div className={gallery.miniCapsule}><span>Focus session</span><strong>24:10</strong></div>
-                </div>
-                <div className={gallery.caption}>
-                  <div><span className={gallery.label}>WEB PREVIEW · 02</span><strong>Morph Capsule</strong><small>Idle, compact and expanded · tap or drag inside</small></div>
-                  <ArrowUpRight size={20} aria-hidden="true" />
-                </div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Toast Stack", "Queue, swipe, pause and undo · feedback that feels right")} onClick={(event) => openComponent(event, "toast")} aria-haspopup="dialog" aria-label="Open Toast Stack web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniToasts}><span>✓ Saved to collection <b>Undo</b></span><span>A little less to carry.</span></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 03</span><strong>Toast Stack</strong><small>Queue, swipe, pause and undo · feedback that feels right</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Liquid Tabs", "A floating tab bar · native iOS glass with fallbacks")} onClick={(event) => openComponent(event, "glass")} aria-haspopup="dialog" aria-label="Open Liquid Tabs web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniGlass}><span>⌂<small>Home</small></span><span>◇<small>Explore</small></span><span>♡<small>Saved</small></span><span>○<small>You</small></span></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 04</span><strong>Liquid Tabs</strong><small>A floating tab bar · native iOS glass with fallbacks</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Swipe Row", "Swipe to reveal actions · full-swipe commit with undo")} onClick={(event) => openComponent(event, "swipe")} aria-haspopup="dialog" aria-label="Open Swipe Row web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniSwipe}><span className={gallery.miniSwipeAction}>Delete</span><span className={gallery.miniSwipeRow}><b>Asha Rao</b><small>Lunch on Thursday?</small></span></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 05</span><strong>Swipe Row</strong><small>Swipe to reveal actions · full-swipe commit with undo</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Expanding Card", "Tap to expand into a detail view · drag down to dismiss")} onClick={(event) => openComponent(event, "expand")} aria-haspopup="dialog" aria-label="Open Expanding Card web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniExpand}><span className={gallery.miniExpandBack} /><span className={gallery.miniExpandCard}><small>THE DAILY LIST</small><b>Slow mornings</b></span></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 06</span><strong>Expanding Card</strong><small>Tap to expand into a detail view · drag down to dismiss</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Drag to Sort", "Lift, make a gap, scroll the edge · drop to settle")} onClick={(event) => openComponent(event, "sort")} aria-haspopup="dialog" aria-label="Open Drag to Sort web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniSort}><span>01 · Sketch the idea <b>⠿</b></span><span>02 · Pick a direction <b>⠿</b></span><span>03 · Build the prototype <b>⠿</b></span></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 07</span><strong>Drag to Sort</strong><small>Lift, make a gap, scroll the edge · drop to settle</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Stacked Carousel", "Depth, tilt and a spring settle · swipe or focus a card")} onClick={(event) => openComponent(event, "carousel")} aria-haspopup="dialog" aria-label="Open Stacked Carousel web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniCarousel}><span>≋</span><span>↗<small>Take the long way</small></span><span>☾</span></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 08</span><strong>Stacked Carousel</strong><small>Depth, tilt and a spring settle · swipe or focus a card</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Gooey Menu", "Actions pull out like liquid · tap the plus")} onClick={(event) => openComponent(event, "gooey")} aria-haspopup="dialog" aria-label="Open Gooey Menu web preview">
-                <div className={gallery.study} aria-hidden="true"><svg width="0" height="0" style={{ position: "absolute" }}><filter id="nativelet-mini-goo" colorInterpolationFilters="sRGB"><feGaussianBlur stdDeviation="6" /><feColorMatrix type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 24 -11" /></filter></svg><div className={gallery.miniGooeyWrap}><div className={gallery.miniGooey}><i /><i /><i /><i /><b /></div><em className={gallery.miniGooeyPlus}>+</em></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 09</span><strong>Gooey Menu</strong><small>Actions pull out like liquid · tap the plus</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Theme Reveal", "A theme switch that spreads from your tap")} onClick={(event) => openComponent(event, "ripple")} aria-haspopup="dialog" aria-label="Open Theme Reveal web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniRipple}><i /><b /></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 10</span><strong>Theme Reveal</strong><small>A theme switch that spreads from your tap</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Glass Lens", "A lens that trails your finger")} onClick={(event) => openComponent(event, "lens")} aria-haspopup="dialog" aria-label="Open Glass Lens web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniLens}><i /><b /></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 11</span><strong>Glass Lens</strong><small>A lens that trails your finger</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Scrub Chart", "A smooth trend, a reading under your finger")} onClick={(event) => openComponent(event, "chart")} aria-haspopup="dialog" aria-label="Open Scrub Chart web preview">
-                <div className={gallery.study} aria-hidden="true"><svg width="240" height="150" viewBox="0 0 240 150"><rect width="240" height="150" rx="20" fill="#132d2b"/><path d="M 20 115 C 40 115 40 84 62 84 S 80 100 97 100 S 117 49 139 49 S 155 65 171 65 S 199 27 220 27 L 220 132 L 20 132 Z" fill="#57dfb622"/><path d="M 20 115 C 40 115 40 84 62 84 S 80 100 97 100 S 117 49 139 49 S 155 65 171 65 S 199 27 220 27" fill="none" stroke="#57dfb6" strokeWidth="3"/><line x1="139" x2="139" y1="22" y2="132" stroke="#accec3"/><circle cx="139" cy="49" r="5" fill="#57dfb6"/></svg></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 12</span><strong>Scrub Chart</strong><small>A smooth trend, a reading under your finger</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Pinch Gallery", "Pinch to change density · hold and drag to select")} onClick={(event) => openComponent(event, "pinch")} aria-haspopup="dialog" aria-label="Open Pinch Gallery web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniPinch}><i /><i /><i /><i /><i /><i /><i /><i /><i /></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 13</span><strong>Pinch Gallery</strong><small>Pinch to change density · hold and drag to select</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Page Curl", "A curved fold, a paper back, a turn that follows your finger")} onClick={(event) => openComponent(event, "curl")} aria-haspopup="dialog" aria-label="Open Page Curl web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniCurl}><span>FIELD NOTES</span><strong>Into the green.</strong><i /><b /></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 14</span><strong>Page Curl</strong><small>A curved fold, a paper back, a turn that follows your finger</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Orbit QR", "A sphere of tiles that lands as a scannable code")} onClick={(event) => openComponent(event, "orbit")} aria-haspopup="dialog" aria-label="Open Orbit QR web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniOrbit}>{Array.from({ length: 36 }, (_, i) => <i key={i} />)}</div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 15</span><strong>Orbit QR</strong><small>A sphere of tiles that lands as a scannable code</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Blossom QR", "A voxel blossom tree that flattens into a scannable code")} onClick={(event) => openComponent(event, "blossom")} aria-haspopup="dialog" aria-label="Open Blossom QR web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniBlossom}><i /><b /></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 16</span><strong>Blossom QR</strong><small>A voxel blossom tree that flattens into a scannable code</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Light on Painting", "A bulb on a cord relights the scene as you drag it")} onClick={(event) => openComponent(event, "light")} aria-haspopup="dialog" aria-label="Open Light on Painting web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniLight}><i /></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 17</span><strong>Light on Painting</strong><small>A bulb on a cord relights the scene as you drag it</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Text Morph", "A paragraph whose letters fly into a picture and back")} onClick={(event) => openComponent(event, "morph")} aria-haspopup="dialog" aria-label="Open Text Morph web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniMorph}>{"lighthouse keeper wiped the glass".split("").map((c, i) => <i key={i}>{c}</i>)}</div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 18</span><strong>Text Morph</strong><small>A paragraph whose letters fly into a picture and back</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Genie Dismiss", "A textured card funnels into a target · drag to reverse")} onClick={(event) => openComponent(event, "genie")} aria-haspopup="dialog" aria-label="Open Genie Dismiss web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniGenie}><span>FIELD NOTES</span><strong>A little room<br />to wander.</strong><i /><b /></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 19</span><strong>Genie Dismiss</strong><small>A textured card funnels into a target · drag to reverse</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("GL Transitions", "Drag scrubs a shader transition · flick to fly")} onClick={(event) => openComponent(event, "transitions")} aria-haspopup="dialog" aria-label="Open GL Transitions web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniTransitions}><i /><b /></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 21</span><strong>GL Transitions</strong><small>Drag scrubs a shader transition · flick to fly</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Folded Pass", "A paper pass that unfolds under your finger · drag to fold")} onClick={(event) => openComponent(event, "fold")} aria-haspopup="dialog" aria-label="Open Folded Pass web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniFold}><span>BLR → LHR</span><i /><b /></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 20</span><strong>Folded Pass</strong><small>A paper pass that unfolds under your finger · drag to fold</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Split-Flap Board", "Letter flaps clatter to the next word · tap to flip")} onClick={(event) => openComponent(event, "flap")} aria-haspopup="dialog" aria-label="Open Split-Flap Board web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniFlap}><i /><i /><i /><i /><i /><i /><i /><i /></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 24</span><strong>Split-Flap Board</strong><small>Letter flaps clatter to the next word · tap to flip</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Mosaic Gallery", "Paintings as 2,816 flying tiles · tap to ripple to the next")} onClick={(event) => openComponent(event, "mosaic")} aria-haspopup="dialog" aria-label="Open Mosaic Gallery web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniMosaic}><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /><i /></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 23</span><strong>Mosaic Gallery</strong><small>Paintings as 2,816 flying tiles · tap to ripple to the next</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Bubble Picker", "Fling, bounce and pop-select topics · a real physics solver")} onClick={(event) => openComponent(event, "bubbles")} aria-haspopup="dialog" aria-label="Open Bubble Picker web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniBubbles}><i style={{ left: 24, top: 62, width: 54, height: 54, background: "#e2725b" }} /><i style={{ left: 88, top: 18, width: 44, height: 44, background: "#5ca4a9" }} /><i style={{ left: 96, top: 84, width: 40, height: 40, background: "#f2a65a" }} /><i style={{ left: 152, top: 44, width: 58, height: 58, background: "#8e7cc3" }} /></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 22</span><strong>Bubble Picker</strong><small>Fling, bounce and pop-select topics · a real physics solver</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Fogged Glass", "Wipe the misted window · beads run, fog creeps back")} onClick={(event) => openComponent(event, "fog")} aria-haspopup="dialog" aria-label="Open Fogged Glass web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniFog}><i /><b /></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 26</span><strong>Fogged Glass</strong><small>Wipe the misted window · beads run, fog creeps back</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Cloth Banner", "A banner in the breeze · drag the fabric and let go")} onClick={(event) => openComponent(event, "banner")} aria-haspopup="dialog" aria-label="Open Cloth Banner web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniCloth}><i /><b>FLOWER SHOW</b></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 25</span><strong>Cloth Banner</strong><small>A banner in the breeze · drag the fabric and let go</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Paper Crumple", "Crumple a sheet into a ball · flick it, roll it, smooth it out")} onClick={(event) => openComponent(event, "crumple")} aria-haspopup="dialog" aria-label="Open Paper Crumple web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniCrumple}><i /><b /></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 40</span><strong>Paper Crumple</strong><small>Crumple a sheet into a ball · flick it, roll it, smooth it out</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Newton's Cradle", "Pull back and release · momentum clicks through, same count swings out")} onClick={(event) => openComponent(event, "cradle")} aria-haspopup="dialog" aria-label="Open Newton's Cradle web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniCradle}><i /><i /><i /><i /><i /></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 47</span><strong>Newton&apos;s Cradle</strong><small>Pull back and release · momentum clicks through, same count swings out</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Jenga Tower", "Pull blocks from a 3D tower with real physics · it wobbles, drags along and topples")} onClick={(event) => openComponent(event, "jenga")} aria-haspopup="dialog" aria-label="Open Jenga Tower web preview">
-                <div className={gallery.study} aria-hidden="true"><img src="/jenga-cover.svg" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 61</span><strong>Jenga Tower</strong><small>Pull blocks from a 3D tower with real physics · it wobbles, drags along and topples</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Rubik's Cube", "Turn any layer of a 3D cube like a real one · it coasts, clicks into place and scrambles, undoes and solves")} onClick={(event) => openComponent(event, "cube")} aria-haspopup="dialog" aria-label="Open Rubik's Cube web preview">
-                <div className={gallery.study} aria-hidden="true"><img src="/cube-cover.svg" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 60</span><strong>Rubik&apos;s Cube</strong><small>Turn any layer of a 3D cube like a real one · it coasts, clicks into place and scrambles, undoes and solves</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Tear-off Ticket", "Pull the stub of a perforated ticket · the paper tears bridge by bridge and the stub falls free")} onClick={(event) => openComponent(event, "tear")} aria-haspopup="dialog" aria-label="Open Tear-off Ticket web preview">
-                <div className={gallery.study} aria-hidden="true"><img src="/tear-cover.svg" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 59</span><strong>Tear-off Ticket</strong><small>Pull the stub of a perforated ticket · the paper tears bridge by bridge and the stub falls free</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Roulette Wheel", "Spin a 3D roulette wheel · the ball circles, drops, bounces and settles")} onClick={(event) => openComponent(event, "roulette")} aria-haspopup="dialog" aria-label="Open Roulette Wheel web preview">
-                <div className={gallery.study} aria-hidden="true"><img src="/roulette-cover.svg" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 58</span><strong>Roulette Wheel</strong><small>Spin a 3D roulette wheel · the ball circles, drops, bounces and settles</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Origami Fold", "Fold a sheet of paper any way you like · press and drag in any direction")} onClick={(event) => openComponent(event, "origami")} aria-haspopup="dialog" aria-label="Open Origami Fold web preview">
-                <div className={gallery.study} aria-hidden="true"><img src="/origami-cover.svg" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 57</span><strong>Origami Fold</strong><small>Fold a sheet of paper any way you like · press and drag in any direction</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("3D Dice Tray", "Pick up, flick and throw real 3D dice · they tumble, bounce and settle")} onClick={(event) => openComponent(event, "dice")} aria-haspopup="dialog" aria-label="Open 3D Dice Tray web preview">
-                <div className={gallery.study} aria-hidden="true"><img src="/dice-cover.svg" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 55</span><strong>3D Dice Tray</strong><small>Pick up, flick and throw real 3D dice · they tumble, bounce and settle</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Burn Dismiss", "Touch to ignite · hold to feed the fire, restore to rewind it")} onClick={(event) => openComponent(event, "burn")} aria-haspopup="dialog" aria-label="Open Burn Dismiss web preview">
-                <div className={gallery.study} aria-hidden="true"><img src="/burn-cover.svg" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 54</span><strong>Burn Dismiss</strong><small>Touch to ignite · hold to feed the fire, restore to rewind it</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Cable Patchbay", "Unplug, swing and reconnect a weighted cable")} onClick={(event) => openComponent(event, "patchbay")} aria-haspopup="dialog" aria-label="Open Cable Patchbay web preview">
-                <div className={gallery.study} aria-hidden="true"><img src="/patchbay-cover.svg" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 53</span><strong>Cable Patchbay</strong><small>Unplug, swing and reconnect a weighted cable</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Slingshot", "Pull the pouch back, aim by the dots · release to launch")} onClick={(event) => openComponent(event, "slingshot")} aria-haspopup="dialog" aria-label="Open Slingshot web preview">
-                <div className={gallery.study} aria-hidden="true"><img src="/slingshot-cover.svg" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 52</span><strong>Slingshot</strong><small>Pull the pouch back, aim by the dots · release to launch</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Liquid Pull-to-Refresh", "Pull the list down · a drop of water stretches, snaps and refreshes")} onClick={(event) => openComponent(event, "liquidrefresh")} aria-haspopup="dialog" aria-label="Open Liquid Pull-to-Refresh web preview">
-                <div className={gallery.study} aria-hidden="true"><img src="/liquid-refresh-cover.svg" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 62</span><strong>Liquid Pull-to-Refresh</strong><small>Pull the list down · a drop of water stretches, snaps and refreshes</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Bookshelf", "Nine real jackets · hover one, pull it out and it turns to show its cover")} onClick={(event) => openComponent(event, "bookshelf")} aria-haspopup="dialog" aria-label="Open Bookshelf web preview">
-                <div className={gallery.study} aria-hidden="true"><img src="/bookshelf-cover.png" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 74</span><strong>Bookshelf</strong><small>Nine real jackets · hover one, pull it out and it turns to show its cover</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Card Wallet", "Five cards · tap the wallet, pull one out and it turns over")} onClick={(event) => openComponent(event, "cardwallet")} aria-haspopup="dialog" aria-label="Open Card Wallet web preview">
-                <div className={gallery.study} aria-hidden="true"><img src="/card-wallet-cover.png" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 75</span><strong>Card Wallet</strong><small>Five cards · tap the wallet, pull one out and it turns over</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Anamorphic Mirror", "A printed smear that reads as a picture in a mirrored cylinder")} onClick={(event) => openComponent(event, "mirror")} aria-haspopup="dialog" aria-label="Open Anamorphic Mirror web preview">
-                <div className={gallery.study} aria-hidden="true"><img src="/anamorphic-mirror-cover.png" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 72</span><strong>Anamorphic Mirror</strong><small>Two platforms, three struts, nine cords · nothing touches and it floats</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Tensegrity Table", "Two platforms, three struts, nine cords · nothing touches and it floats")} onClick={(event) => openComponent(event, "tensegrity")} aria-haspopup="dialog" aria-label="Open Tensegrity Table web preview">
-                <div className={gallery.study} aria-hidden="true"><img src="/tensegrity-table-cover.png" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 72</span><strong>Tensegrity Table</strong><small>Two platforms, three struts, nine cords · nothing touches and it floats</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Mach Cone", "Break the sound barrier · the shock cone emerges from the wavefronts")} onClick={(event) => openComponent(event, "mach")} aria-haspopup="dialog" aria-label="Open Mach Cone web preview">
-                <div className={gallery.study} aria-hidden="true"><img src="/mach-cone-cover.png" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 71</span><strong>Mach Cone</strong><small>Break the sound barrier · the shock cone emerges from the wavefronts</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Force Chains", "Squeeze the pile · rainbow fringes trace the load paths")} onClick={(event) => openComponent(event, "forcechains")} aria-haspopup="dialog" aria-label="Open Force Chains web preview">
-                <div className={gallery.study} aria-hidden="true"><img src="/force-chains-cover.png" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 69</span><strong>Force Chains</strong><small>Squeeze the pile · rainbow fringes trace the load paths</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Storm Rod", "Drag the wand · fractal lightning forks to the ground rods")} onClick={(event) => openComponent(event, "storm")} aria-haspopup="dialog" aria-label="Open Storm Rod web preview">
-                <div className={gallery.study} aria-hidden="true"><img src="/storm-rod-cover.svg" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 68</span><strong>Storm Rod</strong><small>Drag the wand · fractal lightning forks to the ground rods</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Upload Morph", "Drop, upload, done · one pill morphs through the whole flow")} onClick={(event) => openComponent(event, "upload")} aria-haspopup="dialog" aria-label="Open Upload Morph web preview">
-                <div className={gallery.study} aria-hidden="true"><img src="/upload-morph-cover.svg" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 67</span><strong>Upload Morph</strong><small>Drop, upload, done · one pill morphs through the whole flow</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Schrodinger Tank", "Fire a quantum wavepacket at slits and walls · interference and tunnelling")} onClick={(event) => openComponent(event, "schrodinger")} aria-haspopup="dialog" aria-label="Open Schrodinger Tank web preview">
-                <div className={gallery.study} aria-hidden="true"><img src="/schrodinger-tank-cover.svg" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 66</span><strong>Schrodinger Tank</strong><small>Fire a quantum wavepacket at slits and walls · interference and tunnelling</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Lava Lamp", "Wax rises, cools and sinks · blobs merge and pinch apart")} onClick={(event) => openComponent(event, "lavalamp")} aria-haspopup="dialog" aria-label="Open Lava Lamp web preview">
-                <div className={gallery.study} aria-hidden="true"><img src="/lava-lamp-cover.svg" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 64</span><strong>Lava Lamp</strong><small>Wax rises, cools and sinks · blobs merge and pinch apart</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Soap Bubble", "Blow it, steer it, poke it · thin-film swirls and merging")} onClick={(event) => openComponent(event, "soapbubble")} aria-haspopup="dialog" aria-label="Open Soap Bubble web preview">
-                <div className={gallery.study} aria-hidden="true"><img src="/soap-bubble-cover.svg" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 63</span><strong>Soap Bubble</strong><small>Blow it, steer it, poke it · thin-film swirls and merging</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Pottery Wheel", "Drag across spinning clay · press it in, pull it out, shape a vase")} onClick={(event) => openComponent(event, "pottery")} aria-haspopup="dialog" aria-label="Open Pottery Wheel web preview">
-                <div className={gallery.study} aria-hidden="true"><img src="/pottery-cover.svg" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 51</span><strong>Pottery Wheel</strong><small>Drag across spinning clay · press it in, pull it out, shape a vase</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Zipper Reveal", "Pull to unzip, reveal and close · fabric with a little give")} onClick={(event) => openComponent(event, "zipper")} aria-haspopup="dialog" aria-label="Open Zipper Reveal web preview">
-                <div className={gallery.study} aria-hidden="true"><img src="/zipper-cover.svg" alt="" style={{height:"140px",width:"auto",maxWidth:"74%",borderRadius:"10px",boxShadow:"0 6px 14px #17252422"}} /></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 50</span><strong>Zipper Reveal</strong><small>Pull to unzip, reveal and close · fabric with a little give</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Gyroscope", "Flick the rotor, torque the gimbals · angular momentum in three dimensions")} onClick={(event) => openComponent(event, "gyro")} aria-haspopup="dialog" aria-label="Open Gyroscope web preview">
-                <div className={gallery.study} aria-hidden="true"><img src="/gyroscope-cover.svg" alt="" style={{height:"92px",width:"auto",maxWidth:"52%",objectFit:"contain",borderRadius:"14px",boxShadow:"0 6px 14px rgba(4,8,16,0.35)"}} /></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 49</span><strong>Gyroscope</strong><small>Flick the rotor, torque the gimbals · angular momentum in three dimensions</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Galton Board", "Tap or pour wooden beads · the bell curve emerges from real collisions")} onClick={(event) => openComponent(event, "galton")} aria-haspopup="dialog" aria-label="Open Galton Board web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniGalton}><i /><i /><i /><i /><i /><i /><i /></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 48</span><strong>Galton Board</strong><small>Tap or pour wooden beads · the bell curve emerges from real collisions</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Pin Art Board", "Sculpt lasting impressions in a thousand metal pins")} onClick={(event) => openComponent(event, "pins")} aria-haspopup="dialog" aria-label="Open Pin Art Board web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniPins}><i /></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 46</span><strong>Pin Art Board</strong><small>Sculpt lasting impressions in a thousand metal pins</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Plasma Globe", "Branching electric filaments · touch to gather, release to scatter")} onClick={(event) => openComponent(event, "plasma")} aria-haspopup="dialog" aria-label="Open Plasma Globe web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniPlasma}><i /><i /><i /><i /><b /></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 45</span><strong>Plasma Globe</strong><small>Branching electric filaments · touch to gather, release to scatter</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Cymatics", "Sand on a vibrating plate · drag to retune, tap to scatter")} onClick={(event) => openComponent(event, "cymatics")} aria-haspopup="dialog" aria-label="Open Cymatics web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniCymatics}><i /><i /><i /><b /></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 44</span><strong>Cymatics</strong><small>Sand on a vibrating plate · drag to retune, tap to scatter</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Venom Button", "Tendrils reach out, grab your finger and snap back")} onClick={(event) => openComponent(event, "venom")} aria-haspopup="dialog" aria-label="Open Venom Button web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniVenom}><i /><i /><i /><i /><i /><b /><em /></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 43</span><strong>Venom Button</strong><small>Tendrils reach out, grab your finger and snap back</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Voice Recorder", "Hold to record · slide to cancel, drag up to lock")} onClick={(event) => openComponent(event, "recorder")} aria-haspopup="dialog" aria-label="Open Voice Recorder web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniRecorder}><i /><b /><em /></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 42</span><strong>Voice Recorder</strong><small>Hold to record · slide to cancel, drag up to lock</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Glass Shatter", "Break a pane of glass · 360 shards fall, spin and collide")} onClick={(event) => openComponent(event, "shatter")} aria-haspopup="dialog" aria-label="Open Glass Shatter web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniShatter}><i /><b /></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 41</span><strong>Glass Shatter</strong><small>Break a pane of glass · 360 shards fall, spin and collide</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Flow Field", "1,400 particles ride a live fluid current · drag to stir, watch it heal")} onClick={(event) => openComponent(event, "flow")} aria-haspopup="dialog" aria-label="Open Flow Field web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniFlow}><i /><i /><i /><i /><i /><i /></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 39</span><strong>Flow Field</strong><small>1,400 particles ride a live fluid current · drag to stir, watch it heal</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Mini Player", "Drag the bar into a full player · artwork morphs, waveform scrubs")} onClick={(event) => openComponent(event, "player")} aria-haspopup="dialog" aria-label="Open Mini Player web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniPlayer}><i /><b /><em /></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 38</span><strong>Mini Player</strong><small>Drag the bar into a full player · artwork morphs, waveform scrubs</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Signature Ink", "Your signature · drawn by you, replayed in ink")} onClick={(event) => openComponent(event, "path")} aria-haspopup="dialog" aria-label="Open Signature Ink web preview">
-                <div className={gallery.study} aria-hidden="true"><svg viewBox="0 0 340 220" width="78%" height="78%"><path d="M38 150 C75 130 100 58 115 65 C135 75 58 173 80 172 C100 176 145 115 151 122 C165 143 116 166 139 166 C155 165 170 146 173 143 C177 160 195 172 213 145 C218 134 217 123 220 119 M76 188 C150 168 242 177 293 145" fill="none" stroke="#294b38" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/></svg></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 37</span><strong>Signature Ink</strong><small>Your signature · drawn by you, replayed in ink</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Timeline Trim", "Pinch to zoom · trim, scrub and snap in source time")} onClick={(event) => openComponent(event, "timeline")} aria-haspopup="dialog" aria-label="Open Timeline Trim web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniTimeline}><i/><b/><em/></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 36</span><strong>Timeline Trim</strong><small>Pinch to zoom · trim, scrub and snap in source time</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Wheel Time Picker", "Spin three glass drums · real inertia, ticks sharpen as they slow")} onClick={(event) => openComponent(event, "wheel")} aria-haspopup="dialog" aria-label="Open Wheel Time Picker web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniWheel}><i /><b /><em /></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 35</span><strong>Wheel Time Picker</strong><small>Spin three glass drums · real inertia, ticks sharpen as they slow</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Range Stack", "Pick two dates · a photo stack reloads and fans out")} onClick={(event) => openComponent(event, "range")} aria-haspopup="dialog" aria-label="Open Range Stack web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniRange}><i /><b /><em /><span /></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 34</span><strong>Range Stack</strong><small>Pick two dates · a photo stack reloads and fans out</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Plucked Strings", "Drag and release copper strings · waves reflect and fade")} onClick={(event) => openComponent(event, "strings")} aria-haspopup="dialog" aria-label="Open Plucked Strings web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniStrings}><i /><b /><em /><span /><strong /></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 33</span><strong>Plucked Strings</strong><small>Drag and release copper strings · waves reflect and fade</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Sand Hourglass", "Tilt and flip a glass hourglass · real granular physics")} onClick={(event) => openComponent(event, "hourglass")} aria-haspopup="dialog" aria-label="Open Sand Hourglass web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniHourglass}><i /><b /></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 32</span><strong>Sand Hourglass</strong><small>Tilt and flip a glass hourglass · real granular physics</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Prism", "Drag a glass prism through a light beam · real refraction splits a rainbow")} onClick={(event) => openComponent(event, "prism")} aria-haspopup="dialog" aria-label="Open Prism web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniPrism}><i /><b /><em /></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 31</span><strong>Prism</strong><small>Drag a glass prism through a light beam · real refraction splits a rainbow</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Code Reveal", "Drag across a picture · it turns into glyphs under your finger")} onClick={(event) => openComponent(event, "reveal")} aria-haspopup="dialog" aria-label="Open Code Reveal web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniReveal}><i /><b>@#x+=:.</b></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 30</span><strong>Code Reveal</strong><small>Drag across a picture · it turns into glyphs under your finger</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Coin", "Flick a floating metal coin · it tumbles with exact rigid-body physics")} onClick={(event) => openComponent(event, "coin")} aria-haspopup="dialog" aria-label="Open Coin web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniCoin}><i /></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 29</span><strong>Coin</strong><small>Flick a floating metal coin · it tumbles with exact rigid-body physics</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Black Hole Lens", "Drag a black hole across a starfield · real gravitational lensing")} onClick={(event) => openComponent(event, "blackhole")} aria-haspopup="dialog" aria-label="Open Black Hole Lens web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniBlackHole}><i /><b /><u /></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 28</span><strong>Black Hole Lens</strong><small>Drag a black hole across a starfield · real gravitational lensing</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
-              <button className={gallery.tile} hidden={!matches("Chaos Pendulum", "Grab and fling a double pendulum · glowing trails, exact physics")} onClick={(event) => openComponent(event, "pendulum")} aria-haspopup="dialog" aria-label="Open Chaos Pendulum web preview">
-                <div className={gallery.study} aria-hidden="true"><div className={gallery.miniPendulum}><i /><b /><u /></div></div>
-                <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 27</span><strong>Chaos Pendulum</strong><small>Grab and fling a double pendulum · glowing trails, exact physics</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
-              </button>
+              {shownTiles.map((tile) => (
+                <Fragment key={tile.id}>{tile.node}</Fragment>
+              ))}
             </div>
+            {shownTiles.length < filteredTiles.length ? (
+              <div className={gallery.more}>
+                <button
+                  type="button"
+                  className={gallery.loadMore}
+                  onClick={() => setShown((count) => count + PAGE_SIZE)}
+                >
+                  Load more
+                </button>
+              </div>
+            ) : null}
             <dialog ref={dialog} className={gallery.dialog} aria-labelledby="preview-dialog-title" aria-describedby="preview-dialog-description" onClose={afterClose} onCancel={(event) => { event.preventDefault(); closeComponent(); }} onKeyDown={(event) => {
               if (event.key !== "Tab") return;
               const elements = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], select, [tabindex="0"]')).filter((element) => element.getClientRects().length > 0);

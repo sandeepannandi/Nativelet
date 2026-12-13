@@ -72,6 +72,35 @@
 .option svg { flex-shrink: 0; }
 .active { background: #edf3e5; }
 .option[aria-selected="true"] { font-weight: 600; }
+
+/* Toolbar variant: the catalog field filter sits beside the search field. */
+.toolbar {
+  flex: 0 0 auto;
+}
+.toolbar .trigger {
+  min-height: 46px;
+  padding: 0 16px;
+  gap: 10px;
+  border-color: #cfd8c4;
+  border-radius: 999px;
+  background: #fff;
+  font-size: 15px;
+}
+.toolbar .trigger:hover {
+  border-color: #91ac7d;
+  background: #f7faf2;
+}
+.toolbar .menu {
+  padding: 6px;
+  border-radius: 14px;
+}
+.toolbar .option {
+  min-height: 40px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  font-size: 14px;
+}
+
 @media (max-width: 760px) {
   .dropdown { width: 100%; }
   .menu { width: 100%; max-width: 100%; }
