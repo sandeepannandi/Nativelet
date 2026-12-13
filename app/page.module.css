@@ -506,20 +506,6 @@
   color: #59664f;
   margin: 0;
 }
-.demoFooter {
-  border-top: 1px solid #e3e8de;
-  padding: 16px 28px;
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  font-size: 10px;
-  color: #67765e;
-}
-.demoFooter a {
-  display: flex;
-  gap: 5px;
-  align-items: center;
-}
 .quickstart {
   margin-top: 15px;
   border: 1px solid #dce4d6;
@@ -596,12 +582,8 @@
   border-radius: 6px;
   padding: 11px;
 }
-.sourcePanel > p {
-  font-size: 10px;
-  color: #65745e;
-  line-height: 1.7;
-}
 .sourcePanel pre {
+  margin: 14px 0 0;
   max-height: 420px;
   overflow: auto;
   background: #f3f6ed;
@@ -820,11 +802,6 @@
     min-height: 44px;
     padding: 10px 16px;
   }
-  .demoFooter {
-    padding: 16px 17px;
-    flex-wrap: wrap;
-    font-size: 9px;
-  }
   .quickstart summary {
     font-size: 11px;
     padding: 18px 17px;
@@ -898,18 +875,12 @@
 .demoNavigation > p {
   font-size: 12px;
 }
-.demoFooter {
-  font-size: 11px;
-}
 .detailCard p:last-child {
   font-size: 12px;
 }
 @media (max-width: 760px) {
   .visualCaption {
     font-size: 9px;
-  }
-  .demoFooter {
-    font-size: 10px;
   }
   .demoNavigation > p {
     font-size: 11px;

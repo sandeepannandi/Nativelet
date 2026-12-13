@@ -111,19 +111,16 @@ export default function ComponentPage({ params }: { params: { id: string } }) {
         <span>{meta.title}</span>
       </nav>
       <article className={styles.article}>
-        <p className={styles.kicker}>React Native · Skia · Gesture Handler · Component {meta.number}</p>
         <h1 className={styles.title}>{meta.title}</h1>
         {cover ? (
           <img className={styles.cover} src={cover} alt={`${meta.title} component preview`} />
         ) : null}
-        <p className={styles.note}>{meta.note}</p>
         <div className={styles.actions}>
           <a href={`${REPO}/tree/main/packages/ui/src/components/${meta.folder}`}>
             Copy the source on GitHub
           </a>
           <Link href="/#components">Try the live preview</Link>
         </div>
-        <p className={styles.footer}>{meta.footer}. MIT licensed, free to copy into your own Expo or React Native app.</p>
       </article>
     </main>
   );
