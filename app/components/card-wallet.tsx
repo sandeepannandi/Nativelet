@@ -15,9 +15,12 @@ import {
 } from '../../packages/ui/src/components/card-wallet/walletMath';
 import styles from './card-wallet.module.css';
 
+const paths = new Map<string, Path2D>();
+
 function drawMark(ctx: CanvasRenderingContext2D, m: CwMark) {
   ctx.save();
   ctx.globalAlpha = m.alpha ?? 1;
+  if (m.blur) ctx.filter = `blur(${m.blur * ctx.getTransform().a}px)`;
   const xf = m.xf;
   if (xf) {
     ctx.translate(xf.ox, xf.oy);
@@ -40,7 +43,10 @@ function drawMark(ctx: CanvasRenderingContext2D, m: CwMark) {
   } else if (m.k === 'circ') {
     p = new Path2D();
     p.arc(m.x, m.y, m.r, 0, Math.PI * 2);
-  } else p = new Path2D(m.d);
+  } else {
+    p = paths.get(m.d) ?? new Path2D(m.d);
+    paths.set(m.d, p);
+  }
   if (m.stroke) {
     ctx.strokeStyle = style;
     ctx.lineWidth = m.sw ?? 1;
@@ -72,6 +78,17 @@ export function CardWalletPreview() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     el.width = CW_W * dpr;
     el.height = CW_H * dpr;
+    // Pebbled leather has thousands of tiny strokes. Raster it once per
+    // instance at the display density, not once per animation frame.
+    const leather = document.createElement('canvas');
+    leather.width = el.width;
+    leather.height = el.height;
+    const leatherCtx = leather.getContext('2d');
+    if (leatherCtx) {
+      leatherCtx.scale(dpr, dpr);
+      const scene = cwScene(sim.current);
+      for (let i = scene.artFrom; i < scene.marks.length; i++) drawMark(leatherCtx, scene.marks[i]);
+    }
     let raf = 0;
     let last = 0;
     let alive = true;
@@ -84,7 +101,10 @@ export function CardWalletPreview() {
       cwStep(sim.current, dt * (latest.current.reduced ? 0.6 : 1));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, CW_W, CW_H);
-      for (const m of cwScene(sim.current).marks) drawMark(ctx, m);
+      const scene = cwScene(sim.current);
+      const end = leatherCtx ? scene.artFrom : scene.marks.length;
+      for (let i = 0; i < end; i++) drawMark(ctx, scene.marks[i]);
+      if (leatherCtx) ctx.drawImage(leather, 0, 0, CW_W, CW_H);
     };
     raf = requestAnimationFrame(frame);
     let pointer = -1;
