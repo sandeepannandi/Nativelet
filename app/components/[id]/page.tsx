@@ -121,6 +121,7 @@ export default function ComponentPage({ params }: { params: { id: string } }) {
           </a>
           <Link href="/#components">Try the live preview</Link>
         </div>
+        <p className={styles.footer}>{meta.footer}. MIT licensed, free to copy into your own Expo or React Native app.</p>
       </article>
     </main>
   );
