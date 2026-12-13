@@ -1442,6 +1442,12 @@ export default function NativeletSite({
                   </pre>
                 </div>
               )}
+              <div className={styles.demoFooter}>
+                <span>{meta.footer}</span>
+                <a href={`${REPO}/tree/main/packages/ui/src/components/${meta.folder}`}>
+                  View in repository <ArrowUpRight size={15} />
+                </a>
+              </div>
             </div>
               </div>
             </dialog>
