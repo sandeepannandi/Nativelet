@@ -1,0 +1,18 @@
+{
+  "slug": "acoustic-levitation",
+  "files": [
+    "AcousticLevitation.tsx",
+    "levitationMath.ts",
+    "Example.tsx",
+    "README.md",
+    "LICENSE"
+  ],
+  "title": "Acoustic Levitation",
+  "category": "interaction",
+  "dependencies": [
+    "react",
+    "react-native",
+    "@shopify/react-native-skia",
+    "react-native-gesture-handler"
+  ]
+}
