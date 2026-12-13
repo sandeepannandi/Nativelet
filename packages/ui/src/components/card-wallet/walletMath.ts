@@ -174,20 +174,13 @@ export function cwHitCard(card: CwCard, x: number, y: number, pad = 0) {
   return Math.abs(lx) <= w && Math.abs(ly) <= h;
 }
 
-/** Card under the point. Cards in a fan overlap, so the nearest centre wins. */
+/** Card under the point. The scene draws cards back to front, so card 0 is on
+ *  top of the fan and of the closed stack; the topmost card you can see wins. */
 export function cwPick(sim: CwSim, x: number, y: number) {
-  let best = -1;
-  let bestD = Infinity;
   for (let i = 0; i < sim.cards.length; i++) {
-    const card = sim.cards[i];
-    if (!cwHitCard(card, x, y, 4)) continue;
-    const d = Math.hypot(card.x - x, card.y - y);
-    if (d < bestD) {
-      bestD = d;
-      best = i;
-    }
+    if (cwHitCard(sim.cards[i], x, y)) return i;
   }
-  return best;
+  return -1;
 }
 
 export function cwGrab(sim: CwSim, x: number, y: number) {

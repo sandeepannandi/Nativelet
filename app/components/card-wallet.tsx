@@ -92,24 +92,37 @@ export function CardWalletPreview() {
       const r = el.getBoundingClientRect();
       return [((e.clientX - r.left) / r.width) * CW_W, ((e.clientY - r.top) / r.height) * CW_H] as const;
     };
+    let moved = 0;
+    let fromX = 0;
+    let fromY = 0;
     const down = (e: PointerEvent) => {
       if (pointer !== -1) return;
       pointer = e.pointerId;
-      el.setPointerCapture(pointer);
+      try {
+        el.setPointerCapture(pointer);
+      } catch {
+        // A pointer that is already gone cannot be captured; the drag still works.
+      }
       const [x, y] = pos(e);
+      fromX = x;
+      fromY = y;
+      moved = 0;
       grabbed = cwGrab(sim.current, x, y);
     };
     const move = (e: PointerEvent) => {
       if (e.pointerId !== pointer || grabbed < 0) return;
       const [x, y] = pos(e);
+      moved = Math.max(moved, Math.hypot(x - fromX, y - fromY));
       cwDrag(sim.current, x, y);
     };
     const up = (e: PointerEvent) => {
       if (e.pointerId !== pointer) return;
       pointer = -1;
       if (grabbed >= 0) cwRelease(sim.current);
-      else cwToggle(sim.current);
+      // A press that never moved is a tap, on a card or on the leather: it opens or closes the wallet.
+      if (moved < 8) cwToggle(sim.current);
       grabbed = -1;
+      moved = 0;
     };
     el.addEventListener('pointerdown', down);
     el.addEventListener('pointermove', move);

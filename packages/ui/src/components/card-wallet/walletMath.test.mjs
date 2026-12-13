@@ -6,6 +6,7 @@ import {
   CW_H,
   CW_POCKET,
   CW_PIVOT,
+  CW_STACK_STEP,
   CW_W,
   cwCreate,
   cwDrag,
@@ -23,6 +24,20 @@ import {
 } from './walletMath.ts';
 
 const near = (a, b, eps) => Math.abs(a - b) <= eps;
+
+// The visible part of a card in the fan, found by scanning around its home pose.
+// Cards are drawn back to front, so a covered centre is not a grab point.
+function grabPoint(sim, i) {
+  const home = cwFanPose(sim, i);
+  for (let r = 0; r <= 90; r += 3) {
+    for (let a = 0; a < Math.PI * 2; a += Math.PI / 24) {
+      const x = home.x + Math.cos(a) * r;
+      const y = home.y + Math.sin(a) * r;
+      if (cwPick(sim, x, y) === i) return { x, y };
+    }
+  }
+  return null;
+}
 
 test('a fresh wallet is a closed stack', () => {
   const sim = cwCreate();
@@ -92,7 +107,9 @@ test('the turn rides the gesture and does not animate on its own', () => {
   cwToggle(sim);
   cwRun(sim, 1.2);
   const home = cwFanPose(sim, 2);
-  const i = cwGrab(sim, home.x, home.y);
+  const spot = grabPoint(sim, 2);
+  assert.ok(spot, 'card 2 has an exposed part');
+  const i = cwGrab(sim, spot.x, spot.y);
   assert.equal(i, 2);
   cwDrag(sim, home.x + 10, home.y - 70);
   const turn = sim.cards[i].turn;
@@ -123,8 +140,23 @@ test('the pick takes the topmost card and misses outside', () => {
   assert.equal(cwPick(sim, 4, 4), -1);
   cwToggle(sim);
   cwRun(sim, 1.2);
-  const top = cwFanPose(sim, 4);
-  assert.equal(cwPick(sim, top.x, top.y), 4);
+  for (let i = 0; i < sim.cards.length; i++) {
+    const spot = grabPoint(sim, i);
+    assert.ok(spot, `card ${i} has an exposed part to grab`);
+    assert.equal(cwPick(sim, spot.x, spot.y), i);
+  }
+});
+
+test('the pick follows the paint order, not the nearest centre', () => {
+  const sim = cwCreate();
+  // (160, 250) is inside every card of the closed stack and nearest card 4 by
+  // centre, but card 0 is drawn last, so card 0 is the one you can see there.
+  assert.equal(cwPick(sim, 160, 250), 0);
+  // The top edge of the stack is card 4's alone, so that part picks card 4.
+  const stackTop = CW_POCKET.y - (sim.cards.length - 1) * CW_STACK_STEP - CW_CARD_H / 2 + 2;
+  assert.equal(cwPick(sim, 160, stackTop), 4);
+  const scene = cwScene(sim);
+  assert.equal(scene.order[scene.order.length - 1], 0);
 });
 
 test('the grabbed card is drawn last and the stack is drawn back to front', () => {
@@ -133,7 +165,9 @@ test('the grabbed card is drawn last and the stack is drawn back to front', () =
   assert.deepEqual(closed.order, [4, 3, 2, 1, 0]);
   cwToggle(sim);
   cwRun(sim, 1.2);
-  cwGrab(sim, cwFanPose(sim, 1).x, cwFanPose(sim, 1).y);
+  const spot = grabPoint(sim, 1);
+  assert.ok(spot);
+  cwGrab(sim, spot.x, spot.y);
   const dragged = cwScene(sim);
   assert.equal(dragged.order[dragged.order.length - 1], 1);
   assert.equal(dragged.order.length, 5);

@@ -151,9 +151,11 @@ export function CardWallet({ count = 5, size, paused = false, defaultOpen = fals
     .onUpdate((e) => {
       if (grabbed.current >= 0) cwDrag(sim.current, e.x / scale, e.y / scale);
     })
-    .onFinalize(() => {
+    .onFinalize((e) => {
+      const moved = Math.hypot(e.translationX ?? 0, e.translationY ?? 0) / scale;
       if (grabbed.current >= 0) cwRelease(sim.current);
-      else cwToggle(sim.current);
+      // A press that never moved is a tap, on a card or on the leather: it opens or closes the wallet.
+      if (moved < 8) cwToggle(sim.current);
       grabbed.current = -1;
     });
 
