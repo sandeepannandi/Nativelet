@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, StyleSheet, View, useWindowDimensions, type ViewStyle } from 'react-native';
-import { Canvas, FillType, Group, PaintStyle, Picture, Skia, StrokeCap, TileMode, type SkPicture } from '@shopify/react-native-skia';
+import { BlurStyle, Canvas, FillType, Group, PaintStyle, Picture, Skia, StrokeCap, StrokeJoin, TileMode, type SkPath, type SkPicture, type SkShader } from '@shopify/react-native-skia';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import {
   CW_H,
@@ -12,6 +12,7 @@ import {
   cwScene,
   cwStep,
   cwToggle,
+  type CwGrad,
   type CwMark,
 } from './walletMath';
 
@@ -47,31 +48,46 @@ function skColor(v: string) {
   }
 }
 
+// Static material paths are shared by all frames. The current foil shader is
+// generated from the turn angle and can be collected after its picture retires.
+const paths = new Map<string, SkPath>();
+const shaders = new WeakMap<CwGrad, SkShader>();
+
 function makePath(d: string) {
+  const cached = paths.get(d);
+  if (cached) return cached;
   const p = Skia.Path.MakeFromSVGString(d);
-  if (p) p.setFillType(FillType.EvenOdd);
+  if (p) {
+    p.setFillType(FillType.EvenOdd);
+    paths.set(d, p);
+  }
   return p;
+}
+
+function makeShader(grad: CwGrad) {
+  const cached = shaders.get(grad);
+  if (cached) return cached;
+  const colors = grad.stops.map((s) => skColor(s[1]));
+  const pos = grad.stops.map((s) => s[0]);
+  const shader = grad.radial
+    ? Skia.Shader.MakeRadialGradient({ x: grad.x0, y: grad.y0 }, grad.radius ?? 1, colors, pos, TileMode.Clamp)
+    : Skia.Shader.MakeLinearGradient({ x: grad.x0, y: grad.y0 }, { x: grad.x1 ?? grad.x0, y: grad.y1 ?? grad.y0 }, colors, pos, TileMode.Clamp);
+  if (shader) shaders.set(grad, shader);
+  return shader;
 }
 
 function drawMark(c: Rec, m: CwMark) {
   const paint = Skia.Paint();
   paint.setAntiAlias(true);
-  const style = typeof m.fill === 'string' ? m.fill : typeof m.stroke === 'string' ? m.stroke : '#000000';
-  const grad = typeof m.fill === 'object' ? m.fill : undefined;
-  if (grad) {
-    const colors = grad.stops.map((s) => skColor(s[1]));
-    const pos = grad.stops.map((s) => s[0]);
-    paint.setShader(
-      grad.radial
-        ? Skia.Shader.MakeRadialGradient({ x: grad.x0, y: grad.y0 }, grad.radius ?? 1, colors, pos, TileMode.Clamp)
-        : Skia.Shader.MakeLinearGradient({ x: grad.x0, y: grad.y0 }, { x: grad.x1 ?? grad.x0, y: grad.y1 ?? grad.y0 }, colors, pos, TileMode.Clamp),
-    );
-  } else paint.setColor(skColor(style));
+  if (typeof m.fill === 'object') paint.setShader(makeShader(m.fill));
+  else paint.setColor(skColor(m.fill ?? m.stroke ?? '#000000'));
+  if (m.blur) paint.setMaskFilter(Skia.MaskFilter.MakeBlur(BlurStyle.Normal, m.blur, true));
   if (m.alpha != null) paint.setAlphaf(m.alpha);
   if (m.stroke) {
     paint.setStyle(PaintStyle.Stroke);
     paint.setStrokeWidth(m.sw ?? 1);
     paint.setStrokeCap(StrokeCap.Round);
+    paint.setStrokeJoin(StrokeJoin.Round);
   } else paint.setStyle(PaintStyle.Fill);
 
   const xf = m.xf;
@@ -119,6 +135,13 @@ export function CardWallet({ count = 5, size, paused = false, defaultOpen = fals
   live.current = { paused, reduce: !!(reducedMotion ?? systemReduce) };
 
   useEffect(() => {
+    // Cache the fixed leather strokes in a picture; only the cards move.
+    const bounds = Skia.XYWHRect(0, 0, CW_W, CW_H);
+    const leatherRec = Skia.PictureRecorder();
+    const leatherCanvas = leatherRec.beginRecording(bounds);
+    const initial = cwScene(sim.current);
+    for (let i = initial.artFrom; i < initial.marks.length; i++) drawMark(leatherCanvas, initial.marks[i]);
+    const leather = leatherRec.finishRecordingAsPicture();
     let raf = 0;
     let last = 0;
     let alive = true;
@@ -131,8 +154,9 @@ export function CardWallet({ count = 5, size, paused = false, defaultOpen = fals
       if (!live.current.paused) cwStep(s, dt * (live.current.reduce ? 0.6 : 1));
       const scene = cwScene(s);
       const rec = Skia.PictureRecorder();
-      const c = rec.beginRecording(Skia.XYWHRect(0, 0, CW_W, CW_H));
-      for (const m of scene.marks) drawMark(c, m);
+      const c = rec.beginRecording(bounds);
+      for (let i = 0; i < scene.artFrom; i++) drawMark(c, scene.marks[i]);
+      c.drawPicture(leather);
       setPicture(rec.finishRecordingAsPicture());
     };
     raf = requestAnimationFrame(frame);
