@@ -184,6 +184,31 @@
   font-size: 13px;
   color: #566b60;
 }
+.more {
+  display: flex;
+  justify-content: center;
+  margin: 26px 0 0;
+}
+.loadMore {
+  height: 46px;
+  padding: 0 24px;
+  border: 1px solid #cfd8c4;
+  border-radius: 999px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease;
+}
+.loadMore:hover {
+  border-color: #91ac7d;
+  background: #f4f7ee;
+}
+.loadMore:focus-visible {
+  outline: 2px solid #668c45;
+  outline-offset: 2px;
+}
 .empty {
   padding: 40px 0;
   text-align: center;

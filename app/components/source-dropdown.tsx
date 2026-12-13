@@ -11,6 +11,7 @@ type SourceDropdownProps = {
   options: string[];
   value: number;
   onChange: (value: number) => void;
+  variant?: "panel" | "toolbar";
 };
 
 export function SourceDropdown({
@@ -19,6 +20,7 @@ export function SourceDropdown({
   options,
   value,
   onChange,
+  variant = "panel",
 }: SourceDropdownProps) {
   const listId = useId();
   const reduce = useReducedMotion();
@@ -64,7 +66,7 @@ export function SourceDropdown({
   return (
     <div
       ref={root}
-      className={styles.dropdown}
+      className={`${styles.dropdown} ${variant === "toolbar" ? styles.toolbar : ""}`}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
       }}
