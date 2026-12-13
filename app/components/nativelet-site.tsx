@@ -404,17 +404,11 @@ export default function NativeletSite({
               </p>
               <div className={styles.actions}>
                 <a href="#components" className={styles.primary}>
-                  Explore the components <ArrowUpRight size={19} />
+                  Explore the components
                 </a>
               </div>
-              <p className={styles.status}>
-                <Code2 size={15} /> Web previews of real React Native source.
-              </p>
             </motion.div>
             <div className={styles.heroVisual}>
-              <span className={styles.visualLabel}>
-                LIVE WEB PREVIEWS
-              </span>
               <HeroShowcase paused={paused} />
               <div className={styles.visualCaption}>
                 <span>
