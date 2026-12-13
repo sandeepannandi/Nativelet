@@ -798,12 +798,11 @@ export default function NativeletSite({
               const box = event.currentTarget.getBoundingClientRect();
               if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) closeComponent();
             }}>
-              <p id="preview-dialog-description" className={gallery.srOnly}>Web preview of the React Native {meta.title}. Press Escape or tap outside the dialog to close it.</p>
+              <span id="preview-dialog-description" className={gallery.srOnly}>Web preview of the React Native {meta.title}. Press Escape or tap outside the dialog to close it.</span>
               <div className={gallery.dialogBody}>
             <div className={styles.workbench}>
               <div className={styles.workbenchHead}>
                 <div>
-                  <span className={styles.live}>REACT NATIVE · WEB PREVIEW</span>
                   <h3 id="preview-dialog-title">
                     {meta.title} <span>{meta.number}</span>
                   </h3>
@@ -960,25 +959,17 @@ export default function NativeletSite({
                     />
                     <button onClick={copy}>
                       {copied ? <Check size={16} /> : <Copy size={16} />}
-                      {copied ? "Copied" : "Copy"}
+                      {copyError ? "Copy failed" : copied ? "Copied" : "Copy"}
                     </button>
                   </div>
-                  <p role="status">
-                    {copyError
-                      ? "Clipboard unavailable. Select the source below and copy it manually."
-                      : meta.note}
-                  </p>
+                  <span role="status" className={gallery.srOnly}>
+                    {copyError ? "Clipboard unavailable. Select the source below and copy it manually." : copied ? "Copied" : ""}
+                  </span>
                   <pre tabIndex={0} aria-label={list[source].name}>
                     <code>{list[source].code}</code>
                   </pre>
                 </div>
               )}
-              <div className={styles.demoFooter}>
-                <span>{meta.footer}</span>
-                <a href={`${REPO}/tree/main/packages/ui/src/components/${meta.folder}`}>
-                  View in repository <ArrowUpRight size={15} />
-                </a>
-              </div>
             </div>
               </div>
             </dialog>

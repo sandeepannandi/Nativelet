@@ -24,14 +24,6 @@
   gap: 20px;
 }
 
-.kicker {
-  font-size: 13px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: #4b6053;
-  margin: 0;
-}
-
 .title {
   font-size: 40px;
   line-height: 1.1;
@@ -47,13 +39,6 @@
   background: #ece7de;
 }
 
-.note {
-  font-size: 17px;
-  line-height: 1.65;
-  color: #2b3a33;
-  margin: 0;
-}
-
 .actions {
   display: flex;
   gap: 20px;
@@ -66,10 +51,4 @@
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 3px;
-}
-
-.footer {
-  font-size: 13px;
-  color: #71817a;
-  margin: 16px 0 0;
 }
