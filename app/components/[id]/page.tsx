@@ -25,6 +25,7 @@ const COVERS: Partial<Record<ComponentId, string>> = {
   mach: "/mach-cone-cover.png",
   bookshelf: "/bookshelf-cover.png",
   cardwallet: "/card-wallet-cover.png",
+  tapemeasure: "/tape-measure-cover.png",
   mirror: "/anamorphic-mirror-cover.png",
   tensegrity: "/tensegrity-table-cover.png",
   upload: "/upload-morph-cover.svg",

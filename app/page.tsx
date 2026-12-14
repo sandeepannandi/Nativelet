@@ -17,6 +17,7 @@ const components = {
   mach: { dir: "packages/ui/src/components/mach-cone", files: ["MachCone.tsx", "machMath.ts", "Example.tsx"] },
   bookshelf: { dir: "packages/ui/src/components/bookshelf", files: ["Bookshelf.tsx", "shelfMath.ts", "Example.tsx"] },
   cardwallet: { dir: "packages/ui/src/components/card-wallet", files: ["CardWallet.tsx", "walletMath.ts", "Example.tsx"] },
+  tapemeasure: { dir: "packages/ui/src/components/tape-measure", files: ["TapeMeasure.tsx", "tapeMath.ts", "Example.tsx"] },
   mirror: { dir: "packages/ui/src/components/anamorphic-mirror", files: ["AnamorphicMirror.tsx", "mirrorMath.ts", "Example.tsx"] },
   tensegrity: { dir: "packages/ui/src/components/tensegrity-table", files: ["TensegrityTable.tsx", "tensegrityMath.ts", "Example.tsx"] },
   upload: { dir: "packages/ui/src/components/upload-morph", files: ["UploadMorph.tsx", "uploadMath.ts", "Example.tsx"] },
@@ -164,6 +165,7 @@ export default function Home() {
     toast: read(components.toast.dir, components.toast.files),
     rail: read(components.rail.dir, components.rail.files),
     capsule: read(components.capsule.dir, components.capsule.files),
+    tapemeasure: read(components.tapemeasure.dir, components.tapemeasure.files),
   };
   return <NativeletSite sources={sources} />;
   }
