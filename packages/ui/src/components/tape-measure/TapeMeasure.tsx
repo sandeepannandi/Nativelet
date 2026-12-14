@@ -8,7 +8,9 @@ import {
   tapeCreate,
   tapeDrag,
   tapeGrab,
-  tapeHitHook,
+  tapeDragLock,
+  tapeHitLock,
+  tapeReleaseLock,
   tapeRelease,
   tapeScene,
   tapeStep,
@@ -92,10 +94,13 @@ function drawMark(c: Rec, m: TwMark) {
 
   const xf = m.xf;
   if (xf) {
+    const px = xf.px ?? 0;
+    const py = xf.py ?? 0;
     c.save();
-    c.translate(xf.ox, xf.oy);
+    c.translate(xf.ox + px, xf.oy + py);
     if (xf.rot) c.rotate((xf.rot * 180) / Math.PI, 0, 0);
-    if (xf.sx != null && xf.sx !== 1) c.scale(xf.sx, 1);
+    if ((xf.sx != null && xf.sx !== 1) || (xf.sy != null && xf.sy !== 1)) c.scale(xf.sx ?? 1, xf.sy ?? 1);
+    c.translate(-px, -py);
   }
   if (m.k === 'rect') c.drawRRect(Skia.RRectXY(Skia.XYWHRect(m.x, m.y, m.w, m.h), m.r, m.r), paint);
   else if (m.k === 'circ') c.drawCircle(m.x, m.y, m.r, paint);
@@ -163,20 +168,29 @@ export function TapeMeasure({ size, paused = false, defaultMm = 0, reducedMotion
   }, []);
 
   const holding = useRef(false);
+  const onLock = useRef(false);
   const drag = Gesture.Pan()
     .runOnJS(true)
     .onBegin((e) => {
-      holding.current = tapeGrab(sim.current, e.x / scale, e.y / scale);
+      const x = e.x / scale;
+      const y = e.y / scale;
+      onLock.current = tapeHitLock(x, y);
+      holding.current = onLock.current ? false : tapeGrab(sim.current, x, y);
     })
     .onUpdate((e) => {
-      if (holding.current) tapeDrag(sim.current, e.x / scale, e.y / scale);
+      const x = e.x / scale;
+      const y = e.y / scale;
+      if (onLock.current) tapeDragLock(sim.current, y);
+      else if (holding.current) tapeDrag(sim.current, x, y);
     })
     .onFinalize((e) => {
       const moved = Math.hypot(e.translationX ?? 0, e.translationY ?? 0) / scale;
-      if (holding.current) tapeRelease(sim.current);
+      if (onLock.current) tapeReleaseLock(sim.current);
+      else if (holding.current) tapeRelease(sim.current);
       // A press that never moved is a tap: the thumb lock slides over.
-      if (moved < 8) tapeToggleLock(sim.current);
+      else if (moved < 8) tapeToggleLock(sim.current);
       holding.current = false;
+      onLock.current = false;
     });
 
   return (

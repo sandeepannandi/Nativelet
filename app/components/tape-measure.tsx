@@ -7,7 +7,10 @@ import {
   tapeCreate,
   tapeDrag,
   tapeGrab,
+  tapeHitLock,
+  tapeDragLock,
   tapeRelease,
+  tapeReleaseLock,
   tapeScene,
   tapeStep,
   tapeToggleLock,
@@ -22,9 +25,12 @@ function drawMark(ctx: CanvasRenderingContext2D, m: TwMark) {
   ctx.globalAlpha = m.alpha ?? 1;
   const xf = m.xf;
   if (xf) {
-    ctx.translate(xf.ox, xf.oy);
+    const px = xf.px ?? 0;
+    const py = xf.py ?? 0;
+    ctx.translate(xf.ox + px, xf.oy + py);
     if (xf.rot) ctx.rotate(xf.rot);
-    if (xf.sx != null && xf.sx !== 1) ctx.scale(xf.sx, 1);
+    if ((xf.sx != null && xf.sx !== 1) || (xf.sy != null && xf.sy !== 1)) ctx.scale(xf.sx ?? 1, xf.sy ?? 1);
+    ctx.translate(-px, -py);
   }
   const paint = m.fill;
   let style: string | CanvasGradient = typeof paint === 'string' ? paint : m.stroke ?? '#000';
@@ -100,6 +106,7 @@ export function TapeMeasurePreview() {
     };
     raf = requestAnimationFrame(frame);
     let pointer = -1;
+    let onLock = false;
     const pos = (e: PointerEvent) => {
       const r = el.getBoundingClientRect();
       return [((e.clientX - r.left) / r.width) * TW_W, ((e.clientY - r.top) / r.height) * TW_H] as const;
@@ -119,21 +126,25 @@ export function TapeMeasurePreview() {
       fromX = x;
       fromY = y;
       moved = 0;
-      grabbed = tapeGrab(sim.current, x, y);
+      onLock = tapeHitLock(x, y);
+      grabbed = onLock ? false : tapeGrab(sim.current, x, y);
     };
     const move = (e: PointerEvent) => {
-      if (e.pointerId !== pointer || !grabbed) return;
+      if (e.pointerId !== pointer) return;
       const [x, y] = pos(e);
       moved = Math.max(moved, Math.hypot(x - fromX, y - fromY));
-      tapeDrag(sim.current, x, y);
+      if (onLock) tapeDragLock(sim.current, y);
+      else if (grabbed) tapeDrag(sim.current, x, y);
     };
     const up = (e: PointerEvent) => {
       if (e.pointerId !== pointer) return;
       pointer = -1;
-      if (grabbed) tapeRelease(sim.current);
+      if (onLock) tapeReleaseLock(sim.current);
+      else if (grabbed) tapeRelease(sim.current);
       // A press that never moved is a tap on the case: the thumb lock slides.
-      if (moved < 8) tapeToggleLock(sim.current);
+      else if (moved < 8) tapeToggleLock(sim.current);
       grabbed = false;
+      onLock = false;
       moved = 0;
     };
     el.addEventListener('pointerdown', down);
@@ -157,7 +168,7 @@ export function TapeMeasurePreview() {
         ref={canvas}
         className={styles.canvas}
         role="img"
-        aria-label="A yellow tape measure. Pull the hook at the end of the blade and the blade stands up, then leans over as it gets longer. Tap the case to slide the thumb lock, then let go and the blade springs back and stops with a rattle."
+        aria-label="A yellow tape measure. Pull the blade out in any direction and it follows your finger, bending where you pull. Slide the thumb lock on the case to hold it, then let go and the blade springs back and stops with a rattle."
         tabIndex={0}
         onKeyDown={(e) => {
           if (e.key === ' ' || e.key === 'Enter') {
