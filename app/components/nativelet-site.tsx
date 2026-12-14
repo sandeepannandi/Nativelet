@@ -738,11 +738,11 @@ export default function NativeletSite({
     },
     {
       id: "tapemeasure",
-      description: "Pull the blade out · it stands up, leans over, then snaps home",
+      description: "Pull the blade any way · it bends where you pull, then snaps home",
       node: (
       <button className={gallery.tile} onClick={(event) => openComponent(event, "tapemeasure")} aria-haspopup="dialog" aria-label="Open Tape Measure web preview">
         <div className={gallery.study} aria-hidden="true"><img src="/tape-measure-cover.png" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
-        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 76</span><strong>Tape Measure</strong><small>Pull the blade out · it stands up, leans over, then snaps home</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 76</span><strong>Tape Measure</strong><small>Pull the blade any way · it bends where you pull, then snaps home</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
       </button>
       ),
     },

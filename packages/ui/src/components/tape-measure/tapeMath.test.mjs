@@ -12,7 +12,7 @@ import {
   tapeCreate,
   tapeDrag,
   tapeGrab,
-  tapeHitHook,
+  tapeHitBlade,
   tapeHookPose,
   tapeIsOut,
   tapeMm,
@@ -20,97 +20,153 @@ import {
   tapeReset,
   tapeRun,
   tapeScene,
+  tapeShape,
   tapeStep,
   tapeToggleLock,
   twBladePoint,
-  twLean,
 } from './tapeMath.ts';
 
 const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
+
+function pull(sim, x, y) {
+  const h = tapeHookPose(sim);
+  assert.ok(tapeGrab(sim, h.x, h.y), 'the blade can be grabbed at its hook');
+  tapeDrag(sim, x, y);
+}
 
 test('a fresh tape is closed and reads zero', () => {
   const sim = tapeCreate();
   assert.equal(sim.len, 0);
   assert.equal(tapeMm(sim), 0);
   assert.equal(tapeIsOut(sim), false);
-  assert.equal(tapeBladePath(sim.len), '');
+  assert.equal(tapeBladePath(tapeShape(sim)), '');
 });
 
-test('the blade leaves the mouth straight up and stiff', () => {
+test('a taut blade comes out straight along the line to the hook', () => {
   const sim = tapeCreate();
-  sim.len = TW_MAX * 0.2;
-  assert.equal(twLean(sim.len), 0, 'a short blade does not lean at all');
-  const base = twBladePoint(sim.len, 0);
-  const tip = twBladePoint(sim.len, sim.len);
-  assert.ok(near(base.x, TW_MOUTH.x, 1e-6), 'the blade starts at the mouth');
-  assert.ok(near(tip.x, TW_MOUTH.x, 1e-6), 'and stands straight up');
-  assert.ok(near(TW_MOUTH.y - tip.y, sim.len, 0.5), 'reaching its full length upward');
+  sim.len = 40;
+  const hook = tapeHookPose(sim);
+  pull(sim, TW_MOUTH.x, TW_MOUTH.y - 140);
+  const shape = tapeShape(sim);
+  assert.ok(shape.curl < 1e-5, 'a taut blade has no curl at all');
+  assert.ok(near(shape.dir, 0, 1e-6), 'pulled straight up, the blade points straight up');
+  const tip = twBladePoint(shape, shape.len);
+  assert.ok(near(tip.x, TW_MOUTH.x, 0.001), 'the blade stands on the mouth');
+  assert.ok(near(TW_MOUTH.y - tip.y, sim.len, 0.6), 'and reaches its full length upward');
 });
 
-test('a long blade leans over and droops', () => {
+test('the blade goes wherever the hook is dragged', () => {
+  for (const [dx, dy] of [[100, -40], [-100, -60], [90, -90], [0, -200], [-60, -150]]) {
+    const want = Math.atan2(dx, -dy);
+    const sim = tapeCreate();
+    sim.len = 30;
+    const hook = tapeHookPose(sim);
+    pull(sim, hook.x, hook.y - 40);
+    tapeDrag(sim, TW_MOUTH.x + dx, TW_MOUTH.y + dy);
+    const shape = tapeShape(sim);
+    assert.ok(Math.abs(shape.dir - want) < 0.02, `dragging to (${dx}, ${dy}) points the blade at ${shape.dir.toFixed(3)}, wanted ${want}`);
+    const tip = twBladePoint(shape, shape.len);
+    assert.ok(Math.hypot(tip.x - (TW_MOUTH.x + dx), tip.y - (TW_MOUTH.y + dy)) < 0.3, 'the hook ends under the finger');
+    assert.ok(shape.len >= Math.hypot(dx, dy) - 1e-6, 'pulling further pays out more blade');
+  }
+});
+
+test('bringing the finger back bows the blade instead of shortening it', () => {
   const sim = tapeCreate();
-  sim.len = TW_MAX;
-  const lean = twLean(TW_MAX);
-  assert.ok(lean > 1.0 && lean < 1.3, `full lean is about 68 degrees, got ${lean}`);
-  const tip = twBladePoint(sim.len, sim.len);
-  assert.ok(tip.x > TW_MOUTH.x + 60, 'the tip has swung out to the right');
-  assert.ok(TW_MOUTH.y - tip.y < sim.len * 0.85, 'and it no longer reaches straight up');
-  const mid = twBladePoint(sim.len, sim.len / 2);
-  assert.ok(mid.x > TW_MOUTH.x, 'the blade bends rather than kinking at the tip');
-  assert.ok(mid.x < tip.x, 'the lean grows toward the tip');
+  sim.len = 30;
+  const hook = tapeHookPose(sim);
+  pull(sim, hook.x, hook.y - 200);
+  const out = sim.len;
+  tapeDrag(sim, TW_MOUTH.x, TW_MOUTH.y - 70);
+  const shape = tapeShape(sim);
+  assert.ok(near(sim.len, out, 1e-6), 'the blade does not go back in while it is still held');
+  assert.ok(shape.curl > 0.5, `the slack bows the blade, curl ${shape.curl.toFixed(2)}`);
+  assert.ok(shape.reach < sim.len, 'the hook is closer than the blade is long');
+  const tip = twBladePoint(shape, shape.len);
+  assert.ok(Math.hypot(tip.x - TW_MOUTH.x, tip.y - (TW_MOUTH.y - 70)) < 0.3, 'and the blade still ends at the finger');
 });
 
-test('the blade never doubles back on itself', () => {
-  for (const len of [20, 80, 150, 240, TW_MAX]) {
-    let lastX = -Infinity;
-    for (let s = 0; s <= len; s += len / 24) {
-      const p = twBladePoint(len, s);
-      assert.ok(p.x >= lastX - 1e-9, 'x is monotone along the blade');
-      lastX = p.x;
+test('the bowed blade stays inside the card', () => {
+  for (const [dir, reach] of [[0, 40], [1.4, 60], [-1.4, 60], [2.4, 40], [-2.4, 40]]) {
+    const sim = tapeCreate();
+    sim.len = 260;
+    sim.dir = dir;
+    sim.reach = reach;
+    const shape = tapeShape(sim);
+    for (const p of shape.pts) {
+      assert.ok(p.x > 0 && p.x < TW_W, `x ${p.x.toFixed(1)} inside the frame`);
+      assert.ok(p.y > 0 && p.y < TW_H, `y ${p.y.toFixed(1)} inside the frame`);
     }
   }
 });
 
-test('dragging the hook pays out the blade and letting go springs it home', () => {
+test('the hook cannot be dragged off the card', () => {
   const sim = tapeCreate();
   sim.len = 30;
   const hook = tapeHookPose(sim);
-  assert.ok(tapeHitHook(sim, hook.x, hook.y));
-  assert.ok(tapeGrab(sim, hook.x, hook.y), 'the hook can be grabbed');
-  tapeDrag(sim, TW_MOUTH.x + 10, TW_MOUTH.y - 180);
-  assert.ok(near(sim.len, 174, 1), 'the blade follows the finger');
+  pull(sim, hook.x, hook.y - 60);
+  tapeDrag(sim, 900, -400);
+  const shape = tapeShape(sim);
+  const tip = twBladePoint(shape, shape.len);
+  assert.ok(tip.x <= TW_W - 15 && tip.y >= 15, 'the blade stops at the edge instead of leaving the frame');
+});
+
+test('the blade is drawn with the print on it and no font', () => {
+  const sim = tapeCreate();
+  sim.len = 200;
+  sim.reach = 200;
+  const scene = tapeScene(sim);
+  const steel = scene.marks.findIndex((m) => m.k === 'path' && m.fill === '#9aa4ac');
+  const ticks = scene.marks.filter((m) => m.k === 'path' && m.stroke === '#23282d').length;
+  const caseBody = scene.marks.findIndex((m) => m.k === "rect" && m.x === TW_CASE.x && m.y === TW_CASE.y);
+  assert.ok(steel > 0, 'the steel is in the scene');
+  assert.ok(ticks > 40, `graduations are drawn on the blade, got ${ticks}`);
+  assert.ok(caseBody > steel, 'the case is drawn over the blade, so the blade runs into the mouth');
+});
+
+test('the blade never doubles back on itself while it is taut', () => {
+  const sim = tapeCreate();
+  sim.len = 240;
+  sim.reach = 240;
+  const shape = tapeShape(sim);
+  for (let i = 1; i < shape.pts.length; i++) {
+    const a = shape.pts[i - 1];
+    const b = shape.pts[i];
+    assert.ok(Math.hypot(b.x - a.x, b.y - a.y) > 0, 'consecutive samples advance');
+  }
+});
+
+test('letting go springs the blade home and it stops hard', () => {
+  const sim = tapeCreate();
+  sim.len = 30;
+  const hook = tapeHookPose(sim);
+  pull(sim, hook.x, hook.y - 190);
+  const out = sim.len;
+  assert.ok(out > 180);
   tapeRelease(sim);
   assert.equal(sim.held, false);
   tapeRun(sim, 0.06);
-  assert.ok(sim.len < 174, 'the spring starts pulling it back');
-  tapeRun(sim, 1.4);
-  assert.equal(sim.len, 0, 'and it comes all the way in');
-});
-
-test('the blade hits a hard stop and rattles instead of easing in', () => {
-  const sim = tapeCreate();
-  sim.len = 150;
-  tapeRun(sim, 1.2);
-  assert.equal(sim.len, 0);
-  assert.ok(Math.abs(sim.shake) > 0 || Math.abs(sim.ring) > 0, 'the case kicks or the blade rings');
-  // The blade bounces off the stop rather than stopping dead at it.
-  const bounced = tapeCreate();
-  bounced.len = 150;
+  assert.ok(sim.len < out, 'the spring starts pulling it back');
   let sawBounce = false;
-  for (let i = 0; i < 400; i++) {
-    tapeStep(bounced, 1 / 240);
-    if (bounced.len > 0.5 && bounced.vel > 0) sawBounce = true;
+  for (let i = 0; i < 700; i++) {
+    tapeStep(sim, 1 / 240);
+    if (sim.len > 0.5 && sim.vel > 0) sawBounce = true;
   }
   assert.ok(sawBounce, 'it rebounds off the stop');
+  assert.equal(sim.len, 0, 'and comes to rest against it');
+  assert.ok(Math.abs(sim.shake) > 0 || Math.abs(sim.ring) > 0, 'the case kicks or the blade rings');
 });
 
-test('the thumb lock holds the blade where it is', () => {
+test('the thumb lock holds the blade where it is, in any direction', () => {
   const sim = tapeCreate();
-  sim.len = 120;
+  sim.len = 160;
+  sim.dir = -0.8;
+  sim.reach = 160;
   tapeToggleLock(sim);
   assert.equal(sim.locked, true);
   tapeRun(sim, 1.5);
-  assert.ok(near(sim.len, 120, 0.5), 'a locked blade stays out');
+  assert.ok(near(sim.len, 160, 0.5), 'a locked blade stays out');
+  assert.ok(near(sim.dir, -0.8, 1e-9), 'and keeps the direction it was left in');
   tapeToggleLock(sim);
   tapeRun(sim, 1.5);
   assert.ok(near(sim.len, 0, 0.5), 'unlocking lets it run home');
@@ -124,42 +180,42 @@ test('the tape reads millimetres off the blade', () => {
   assert.equal(tapeMm(sim), Math.round(TW_MM_MAX / 2));
 });
 
-test('the blade is drawn over the case mouth, under nothing it should cover', () => {
-  const sim = tapeCreate();
-  sim.len = 200;
-  const scene = tapeScene(sim);
-  const blade = scene.marks.findIndex((m) => m.k === 'path' && m.fill === '#c3ccd3');
-  const caseBody = scene.marks.findIndex((m) => m.k === 'rect' && m.x === TW_CASE.x && m.y === TW_CASE.y);
-  assert.ok(blade > 0, 'the steel is in the scene');
-  assert.ok(caseBody > blade, 'the case is drawn after the blade, so the blade runs into the mouth');
-});
-
-test('the blade is wide enough to read and sits inside the scene when it is out', () => {
+test('the blade is wide enough to read and can be grabbed anywhere along it', () => {
   assert.ok(TW_BLADE_T >= 10);
   const sim = tapeCreate();
-  sim.len = TW_MAX;
-  for (let s = 0; s <= sim.len; s += 4) {
-    const p = twBladePoint(sim.len, s);
-    assert.ok(p.x > 0 && p.x < TW_W, 'x stays in frame');
-    assert.ok(p.y > 0 && p.y < TW_H, 'y stays in frame');
+  sim.len = 200;
+  sim.reach = 200;
+  const shape = tapeShape(sim);
+  for (const s of [10, 90, 190]) {
+    const p = twBladePoint(shape, s);
+    assert.ok(tapeHitBlade(sim, p.x, p.y), `a press at ${s} along the blade catches it`);
   }
+  assert.ok(!tapeHitBlade(sim, TW_MOUTH.x + 120, TW_MOUTH.y), 'empty paper is not the blade');
 });
 
 test('the same input gives the same scene', () => {
   const a = tapeCreate();
   const b = tapeCreate();
   a.len = 137.5;
+  a.dir = 0.6;
+  a.reach = 90;
   b.len = 137.5;
+  b.dir = 0.6;
+  b.reach = 90;
   assert.equal(JSON.stringify(tapeScene(a).marks), JSON.stringify(tapeScene(b).marks));
 });
 
-test('reset closes the tape and clears the rattle', () => {
+test('reset closes the tape and clears the shape', () => {
   const sim = tapeCreate();
   sim.len = 200;
+  sim.dir = 1.1;
+  sim.reach = 80;
   tapeRun(sim, 1);
   tapeToggleLock(sim);
   tapeReset(sim);
   assert.equal(sim.len, 0);
+  assert.equal(sim.dir, 0);
+  assert.equal(sim.reach, 0);
   assert.equal(sim.locked, false);
   assert.equal(sim.shake, 0);
   assert.equal(sim.ring, 0);
