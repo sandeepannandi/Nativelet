@@ -19,7 +19,8 @@ export const TW_SWING = (148 * Math.PI) / 180;
 export const TW_LOCK_STEP = 2;
 
 export type TwGrad = { x0: number; y0: number; x1?: number; y1?: number; radial?: boolean; radius?: number; stops: [number, string][] };
-export type TwXform = { rot?: number; sx?: number; ox: number; oy: number };
+/** A 2D transform: translate by (ox, oy), rotate and scale about (px, py). */
+export type TwXform = { rot?: number; sx?: number; sy?: number; px?: number; py?: number; ox: number; oy: number };
 
 export type TwMark =
   | { k: "rect"; x: number; y: number; w: number; h: number; r: number; fill?: string | TwGrad; stroke?: string; sw?: number; alpha?: number; xf?: TwXform }
@@ -32,6 +33,12 @@ export type TwSim = {
   vel: number;
   /** Held by the thumb lock. */
   locked: boolean;
+  /** Where the thumb slide sits, 0 released and 1 bitten. */
+  lockPos: number;
+  lockV: number;
+  /** The case leans against the pull, in radians. */
+  tilt: number;
+  tiltV: number;
   /** The finger is on the blade. */
   held: boolean;
   /** Which way the hook points, radians from straight up, positive to the right. */
@@ -55,7 +62,7 @@ const DAMP = 4.6;
 const STOP = 0.34;
 
 export function tapeCreate(): TwSim {
-  return { len: 0, vel: 0, locked: false, held: false, dir: 0, reach: 0, grabDX: 0, grabDY: 0, shake: 0, shakeV: 0, ring: 0, ringV: 0, t: 0 };
+  return { len: 0, vel: 0, locked: false, lockPos: 0, lockV: 0, tilt: 0, tiltV: 0, held: false, dir: 0, reach: 0, grabDX: 0, grabDY: 0, shake: 0, shakeV: 0, ring: 0, ringV: 0, t: 0 };
 }
 
 export function tapeReset(sim: TwSim) {
@@ -65,6 +72,10 @@ export function tapeReset(sim: TwSim) {
   sim.held = false;
   sim.dir = 0;
   sim.reach = 0;
+  sim.lockPos = 0;
+  sim.lockV = 0;
+  sim.tilt = 0;
+  sim.tiltV = 0;
   sim.shake = 0;
   sim.shakeV = 0;
   sim.ring = 0;
@@ -81,8 +92,33 @@ export function tapeIsOut(sim: TwSim) {
   return sim.len > 1.5;
 }
 
+/** The thumb slide's track, in scene units. */
+export const TW_LOCK = { x: TW_CASE.x + 72, y: TW_CASE.y + TW_CASE.h - 46, w: 36, h: 30 };
+/** How far the slide travels inside its track. */
+const LOCK_TRAVEL = 13;
+
 export function tapeToggleLock(sim: TwSim) {
   sim.locked = !sim.locked;
+  if (!sim.locked && !sim.held) sim.vel = -12;
+}
+
+/** A press on the thumb slide rather than on the blade. */
+export function tapeHitLock(x: number, y: number) {
+  return x >= TW_LOCK.x - 5 && x <= TW_LOCK.x + TW_LOCK.w + 5 && y >= TW_LOCK.y - 6 && y <= TW_LOCK.y + TW_LOCK.h + 6;
+}
+
+/** Drag the slide: it follows the finger and bites at the bottom of its travel. */
+export function tapeDragLock(sim: TwSim, y: number) {
+  const u = (y - (TW_LOCK.y + 3)) / LOCK_TRAVEL;
+  sim.lockPos = Math.max(0, Math.min(1, u));
+  const was = sim.locked;
+  sim.locked = sim.lockPos > 0.5;
+  if (was && !sim.locked && !sim.held) sim.vel = -12;
+  sim.lockV = 0;
+}
+
+export function tapeReleaseLock(sim: TwSim) {
+  sim.locked = sim.lockPos > 0.5;
   if (!sim.locked && !sim.held) sim.vel = -12;
 }
 
@@ -196,20 +232,92 @@ export function twBladeTangent(shape: TwShape, s: number) {
   return { x: x / m, y: y / m };
 }
 
-/** Point on one edge of the blade: side 1 is the right edge, -1 the left. */
-function edgePoint(shape: TwShape, s: number, side: number, half = TW_BLADE_T / 2) {
+/**
+ * The strip rolls about its own length as it curls, the way a real tape does.
+ * The roll is zero while the blade is taut and grows with the bend, so the
+ * sheen travels along the blade and the ribbon narrows and swings as it turns.
+ */
+export function bladeRoll(shape: TwShape, s: number) {
+  const u = Math.min(1, Math.max(0, s) / Math.max(1, shape.len));
+  return shape.curl * 1.5 * u * u;
+}
+
+/** Local frame on the blade at s: centre, tangent, normal, half width and roll. */
+export function bladeFrame(shape: TwShape, s: number) {
   const p = twBladePoint(shape, s);
   const t = twBladeTangent(shape, s);
-  return { x: p.x - t.y * half * side, y: p.y + t.x * half * side };
+  const n = { x: -t.y, y: t.x };
+  const roll = bladeRoll(shape, s);
+  const half = (TW_BLADE_T / 2) * (0.34 + 0.66 * Math.abs(Math.cos(roll)));
+  const off = (TW_BLADE_T / 2) * 0.45 * Math.sin(roll);
+  return { p: { x: p.x + n.x * off, y: p.y + n.y * off }, t, n, half, roll };
+}
+
+/**
+ * Light sits above and a little in front of the paper. The strip's broad face
+ * points mostly at the viewer, so the surface normal is the face normal rolled
+ * about the blade's length, plus the cup: across the width the normal swings
+ * from one side of the face to the other, which is what puts a lit edge and a
+ * shaded edge on the metal.
+ */
+const LIGHT = { x: -0.34, y: -0.46, z: 0.82 };
+/** How far the strip's two edges turn away from its face. */
+const CUP = 0.6;
+
+function steelTone(n: { x: number; y: number }, roll: number, v: number) {
+  const face = Math.cos(roll);
+  const side = Math.sin(roll) + v * Math.sin(CUP);
+  const d = n.x * side * LIGHT.x + n.y * side * LIGHT.y + face * LIGHT.z;
+  const diff = Math.max(0, Math.min(1, d));
+  const spec = Math.pow(diff, 14) * 0.7;
+  const t = Math.min(1, 0.22 + diff * 0.78);
+  const r = Math.round(96 + t * 140 + spec * 110);
+  const g = Math.round(106 + t * 142 + spec * 110);
+  const b = Math.round(114 + t * 140 + spec * 110);
+  return `rgb(${Math.min(255, r)},${Math.min(255, g)},${Math.min(255, b)})`;
+}
+
+/** The steel, drawn as short quads so the shading follows the bend and the roll. */
+function bladeSteel(shape: TwShape): TwMark[] {
+  const marks: TwMark[] = [];
+  if (shape.len <= 0.6) return marks;
+  const segs = Math.max(14, Math.min(34, Math.round(shape.len / 7)));
+  for (let i = 0; i < segs; i++) {
+    const s0 = (shape.len * i) / segs;
+    const s1 = (shape.len * (i + 1)) / segs;
+    const f0 = bladeFrame(shape, s0);
+    const f1 = bladeFrame(shape, s1);
+    const a0 = { x: f0.p.x + f0.n.x * f0.half, y: f0.p.y + f0.n.y * f0.half };
+    const b0 = { x: f0.p.x - f0.n.x * f0.half, y: f0.p.y - f0.n.y * f0.half };
+    const a1 = { x: f1.p.x + f1.n.x * f1.half, y: f1.p.y + f1.n.y * f1.half };
+    const b1 = { x: f1.p.x - f1.n.x * f1.half, y: f1.p.y - f1.n.y * f1.half };
+    const lit = steelTone(f0.n, f0.roll, 1);
+    const mid = steelTone(f0.n, f0.roll, 0);
+    const dark = steelTone(f0.n, f0.roll, -1);
+    const d = `M${a0.x.toFixed(2)},${a0.y.toFixed(2)} L${b0.x.toFixed(2)},${b0.y.toFixed(2)} L${b1.x.toFixed(2)},${b1.y.toFixed(2)} L${a1.x.toFixed(2)},${a1.y.toFixed(2)} Z`;
+    marks.push({
+      k: "path",
+      d,
+      fill: { x0: a0.x, y0: a0.y, x1: b0.x, y1: b0.y, stops: [[0, lit], [0.42, mid], [1, dark]] },
+    });
+  }
+  return marks;
+}
+
+/** Point on one edge of the blade: side 1 is the left edge, -1 the right. */
+
+function edgePoint(shape: TwShape, s: number, side: number, inset = 0) {
+  const f = bladeFrame(shape, s);
+  const half = Math.max(0.5, f.half - inset);
+  return { x: f.p.x + f.n.x * half * side, y: f.p.y + f.n.y * half * side };
 }
 
 /** Polyline along one edge, used for the steel bands. */
 function edgeLine(shape: TwShape, side: number, inset: number) {
   const n = Math.max(8, Math.min(48, Math.round(shape.len / 6)));
-  const half = TW_BLADE_T / 2 - inset;
   let d = "";
   for (let i = 0; i <= n; i++) {
-    const p = edgePoint(shape, (shape.len * i) / n, side, half);
+    const p = edgePoint(shape, (shape.len * i) / n, side, inset);
     d += `${i === 0 ? "M" : " L"}${p.x.toFixed(2)},${p.y.toFixed(2)}`;
   }
   return d;
@@ -337,6 +445,16 @@ export function tapeStep(sim: TwSim, dt: number) {
     const sa = -sim.shake * 210 - sim.shakeV * 15;
     sim.shakeV += sa * sub;
     sim.shake += sim.shakeV * sub;
+    const lockTarget = sim.locked ? 1 : 0;
+    const la = (lockTarget - sim.lockPos) * 320 - sim.lockV * 26;
+    sim.lockV += la * sub;
+    sim.lockPos += sim.lockV * sub;
+    sim.lockPos = Math.max(0, Math.min(1, sim.lockPos));
+    const pull = sim.held ? Math.min(1, sim.len / TW_MAX) : 0;
+    const tiltTarget = sim.held ? -sim.dir * 0.06 * pull : 0;
+    const ta = (tiltTarget - sim.tilt) * 90 - sim.tiltV * 11;
+    sim.tiltV += ta * sub;
+    sim.tilt += sim.tiltV * sub;
     const ra = -sim.ring * 160 - sim.ringV * 9;
     sim.ringV += ra * sub;
     sim.ring += sim.ringV * sub;
@@ -394,22 +512,21 @@ function bladeMarks(shape: TwShape): TwMark[] {
   const marks: TwMark[] = [];
   if (shape.len <= 0.6) return marks;
   const mmPerUnit = TW_MM_MAX / TW_MAX;
-  const half = TW_BLADE_T / 2;
   const stepMm = 20;
   for (let mm = 0; mm <= TW_MM_MAX; mm += stepMm) {
     const s = mm / mmPerUnit;
     if (s > shape.len - 1.2) break;
+    const f = bladeFrame(shape, s);
     const major = mm % 100 === 0;
     const mid = mm % 50 === 0;
-    const inner = half - (major ? 0.6 : mid ? 1.9 : 3.1);
-    const a = edgePoint(shape, s, 1, half - 0.7);
-    const b = edgePoint(shape, s, 1, inner);
-    marks.push({ k: "path", d: `M${a.x.toFixed(2)},${a.y.toFixed(2)} L${b.x.toFixed(2)},${b.y.toFixed(2)}`, stroke: "#23282d", sw: major ? 1 : 0.65, alpha: major ? 0.92 : 0.66 });
+    const inset = major ? 0.7 : mid ? 2.0 : 3.2;
+    const a = { x: f.p.x + f.n.x * (f.half - 0.5), y: f.p.y + f.n.y * (f.half - 0.5) };
+    const b = { x: f.p.x + f.n.x * (f.half - inset), y: f.p.y + f.n.y * (f.half - inset) };
+    marks.push({ k: "path", d: `M${a.x.toFixed(2)},${a.y.toFixed(2)} L${b.x.toFixed(2)},${b.y.toFixed(2)}`, stroke: "#1f2429", sw: major ? 1 : 0.65, alpha: major ? 0.92 : 0.66 });
     if (mm > 0 && mm % 200 === 0) {
-      const t = twBladeTangent(shape, s);
-      const p = edgePoint(shape, s + 1.7, 1, half - 1.1);
-      const xf: TwXform = { rot: Math.atan2(t.y, t.x), ox: p.x, oy: p.y };
-      for (const g of glyphMarks(String(mm / 10), 5.8, "#1a1f24", 0.92, xf)) marks.push(g);
+      const p = { x: f.p.x + f.n.x * (f.half - 1.2), y: f.p.y + f.n.y * (f.half - 1.2) };
+      const xf: TwXform = { rot: Math.atan2(f.t.y, f.t.x), ox: p.x, oy: p.y };
+      for (const g of glyphMarks(String(mm / 10), 5.6, "#1a1f24", 0.92, xf)) marks.push(g);
     }
   }
   return marks;
@@ -431,8 +548,10 @@ function caseMarks(sim: TwSim): TwMark[] {
   const c = TW_CASE;
   const dx = sim.shake;
   const marks: TwMark[] = [];
+  // The whole case leans about its own centre, so pulling the blade tips it.
+  const lean = { rot: sim.tilt, px: c.x + c.w / 2, py: c.y + c.h / 2, ox: dx, oy: 0 };
   const push = (m: TwMark) => {
-    marks.push({ ...m, xf: { ox: dx, oy: 0 } } as TwMark);
+    marks.push({ ...m, xf: lean } as TwMark);
   };
   // chrome belt clip, behind the case on the left, with its own edge
   push({ k: "rect", x: c.x - 17, y: c.y + 18, w: 24, h: 62, r: 10, fill: { x0: c.x - 17, y0: c.y + 18, x1: c.x + 7, y1: c.y + 80, stops: [[0, "#ffffff"], [0.35, "#dfe6eb"], [0.7, "#aab4bc"], [1, "#78838b"]] } });
@@ -465,7 +584,7 @@ function caseMarks(sim: TwSim): TwMark[] {
   const trackY = c.y + c.h - 46;
   push({ k: "rect", x: c.x + 72, y: trackY, w: 36, h: 30, r: 8, fill: "#7d5510", alpha: 0.34 });
   push({ k: "path", d: roundRectPath(c.x + 72, trackY, 36, 30, 8), stroke: "#8a5f12", sw: 1, alpha: 0.3 });
-  const lockY = sim.locked ? trackY + 13 : trackY + 2;
+  const lockY = trackY + 2 + Math.max(0, Math.min(1, sim.lockPos)) * 13;
   push({ k: "rect", x: c.x + 74, y: lockY + 2.5, w: 32, h: 15, r: 5, fill: "#0d0f10", alpha: 0.45 });
   push({ k: "rect", x: c.x + 74, y: lockY, w: 32, h: 15, r: 5, fill: { x0: c.x + 74, y0: lockY, x1: c.x + 74, y1: lockY + 15, stops: [[0, "#9aa4ac"], [0.35, "#6a7278"], [0.75, "#3a4045"], [1, "#22262a"]] } });
   push({ k: "path", d: `M${c.x + 77},${lockY + 2.5} L${c.x + 103},${lockY + 2.5}`, stroke: "#dfe6eb", sw: 1, alpha: 0.55 });
@@ -496,14 +615,11 @@ export function tapeScene(sim: TwSim): TwScene {
     marks.push({ k: "path", d: path, fill: "rgba(72,56,32,0.07)", xf: { ox: 6, oy: 8 } });
     marks.push({ k: "path", d: path, fill: "rgba(72,56,32,0.08)", xf: { ox: 3.5, oy: 4.5 } });
     marks.push({ k: "path", d: path, fill: "rgba(72,56,32,0.09)", xf: { ox: 1.5, oy: 2 } });
-    // steel: a base tone with bands that follow the bend, so the metal reads round
-    marks.push({ k: "path", d: path, fill: "#9aa4ac" });
-    marks.push({ k: "path", d: edgeLine(shape, -1, 1.1), stroke: "#e8eef2", sw: 3.2, alpha: 0.75 });
-    marks.push({ k: "path", d: edgeLine(shape, -1, 3.1), stroke: "#ffffff", sw: 1.6, alpha: 0.6 });
-    marks.push({ k: "path", d: edgeLine(shape, 0, 0.4), stroke: "#c3ccd3", sw: 1.4, alpha: 0.35 });
-    marks.push({ k: "path", d: edgeLine(shape, 1, 2.4), stroke: "#6c767e", sw: 2.8, alpha: 0.6 });
-    marks.push({ k: "path", d: edgeLine(shape, 1, 0.8), stroke: "#4c555b", sw: 1.2, alpha: 0.55 });
-    marks.push({ k: "path", d: path, stroke: "#7d878f", sw: 0.8, alpha: 0.35 });
+    // steel: shaded quads that follow the bend and the roll of the strip
+    for (const m of bladeSteel(shape)) marks.push(m);
+    marks.push({ k: "path", d: edgeLine(shape, 1, 0.4), stroke: "#f2f7fa", sw: 1.1, alpha: 0.5 });
+    marks.push({ k: "path", d: edgeLine(shape, -1, 0.5), stroke: "#4a5359", sw: 1.1, alpha: 0.5 });
+    marks.push({ k: "path", d: path, stroke: "#6f7981", sw: 0.6, alpha: 0.3 });
     for (const m of bladeMarks(shape)) marks.push(m);
   }
   for (const m of hookMarks(sim)) marks.push(m);

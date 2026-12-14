@@ -23,6 +23,10 @@ import {
   tapeShape,
   tapeStep,
   tapeToggleLock,
+  tapeDragLock,
+  tapeHitLock,
+  tapeReleaseLock,
+  TW_LOCK,
   twBladePoint,
 } from './tapeMath.ts';
 
@@ -116,8 +120,8 @@ test('the blade is drawn with the print on it and no font', () => {
   sim.len = 200;
   sim.reach = 200;
   const scene = tapeScene(sim);
-  const steel = scene.marks.findIndex((m) => m.k === 'path' && m.fill === '#9aa4ac');
-  const ticks = scene.marks.filter((m) => m.k === 'path' && m.stroke === '#23282d').length;
+  const steel = scene.marks.findIndex((m) => m.k === 'path' && m.fill && typeof m.fill === 'object' && !m.fill.radial && String(m.fill.stops[0][1]).startsWith('rgb('));
+  const ticks = scene.marks.filter((m) => m.k === 'path' && m.stroke === '#1f2429').length;
   const caseBody = scene.marks.findIndex((m) => m.k === "rect" && m.x === TW_CASE.x && m.y === TW_CASE.y);
   assert.ok(steel > 0, 'the steel is in the scene');
   assert.ok(ticks > 40, `graduations are drawn on the blade, got ${ticks}`);
@@ -170,6 +174,63 @@ test('the thumb lock holds the blade where it is, in any direction', () => {
   tapeToggleLock(sim);
   tapeRun(sim, 1.5);
   assert.ok(near(sim.len, 0, 0.5), 'unlocking lets it run home');
+});
+
+test('the steel is shaded across its width and rolls as it bends', () => {
+  const flat = tapeCreate();
+  flat.len = 200;
+  flat.reach = 200;
+  const bent = tapeCreate();
+  bent.len = 220;
+  bent.reach = 70;
+  const quads = (sim) => tapeScene(sim).marks.filter((m) => m.k === 'path' && m.fill && typeof m.fill === 'object' && String(m.fill.stops[0][1]).startsWith('rgb('));
+  const a = quads(flat);
+  const b = quads(bent);
+  assert.ok(a.length > 10, 'the blade is drawn as many short quads');
+  const first = a[0].fill.stops;
+  assert.notEqual(first[0][1], first[2][1], 'one edge of the strip is lit and the other is not');
+  const widths = (marks) => marks.map((m) => m.d.length);
+  assert.notDeepEqual(widths(a), widths(b), 'the bend changes the shading along the blade');
+  const narrow = (sim) => {
+    const sc = tapeScene(sim).marks.filter((m) => m.k === 'path' && typeof m.fill === 'object' && m.fill.stops);
+    return sc.length;
+  };
+  assert.ok(narrow(bent) > 0, 'the bent blade still draws its steel');
+});
+
+test('the thumb slide is a slider: dragging it bites the lock', () => {
+  const sim = tapeCreate();
+  sim.len = 160;
+  sim.reach = 160;
+  assert.ok(tapeHitLock(TW_LOCK.x + 10, TW_LOCK.y + 10), 'the slide can be pressed');
+  assert.ok(!tapeHitLock(TW_LOCK.x + 10, TW_LOCK.y - 40), 'and not from far above it');
+  tapeDragLock(sim, TW_LOCK.y + 2);
+  assert.equal(sim.locked, false, 'up is released');
+  tapeDragLock(sim, TW_LOCK.y + 26);
+  assert.equal(sim.locked, true, 'down is bitten');
+  assert.ok(sim.lockPos > 0.9, 'the slide travelled to the bottom');
+  tapeReleaseLock(sim);
+  tapeRun(sim, 1.2);
+  assert.ok(near(sim.len, 160, 0.6), 'a bitten slide holds the blade');
+  tapeDragLock(sim, TW_LOCK.y + 2);
+  tapeReleaseLock(sim);
+  tapeRun(sim, 1.6);
+  assert.ok(near(sim.len, 0, 0.6), 'sliding it back lets the blade run home');
+});
+
+test('the case leans against the pull and settles back', () => {
+  const sim = tapeCreate();
+  sim.len = 30;
+  const h = tapeHookPose(sim);
+  tapeGrab(sim, h.x, h.y);
+  tapeDrag(sim, TW_MOUTH.x + 150, TW_MOUTH.y - 120);
+  tapeRun(sim, 0.4);
+  const lean = sim.tilt;
+  assert.ok(lean < 0, `pulling right tips the case left, tilt ${lean.toFixed(4)}`);
+  assert.ok(Math.abs(lean) < 0.12, 'and only a little');
+  tapeRelease(sim);
+  tapeRun(sim, 2);
+  assert.ok(Math.abs(sim.tilt) < 0.002, 'it settles back upright');
 });
 
 test('the tape reads millimetres off the blade', () => {
