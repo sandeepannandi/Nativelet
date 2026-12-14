@@ -79,7 +79,9 @@ export function TapeMeasurePreview() {
     el.height = TW_H * dpr;
     // Open with the blade half out and the lock down, so the component reads
     // as a tape measure before anyone touches it.
-    sim.current.len = 150;
+    sim.current.len = 170;
+    sim.current.reach = 170;
+    sim.current.dir = 0.34;
     sim.current.locked = true;
     let raf = 0;
     let last = 0;

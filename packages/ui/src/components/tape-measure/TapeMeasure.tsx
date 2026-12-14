@@ -130,6 +130,7 @@ export function TapeMeasure({ size, paused = false, defaultMm = 0, reducedMotion
   useEffect(() => {
     const s = tapeCreate();
     s.len = Math.max(0, Math.min(TW_MAX, (defaultMm / TW_MM_MAX) * TW_MAX));
+    s.reach = s.len;
     s.locked = s.len > 0;
     sim.current = s;
   }, [defaultMm]);
