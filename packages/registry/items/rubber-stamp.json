@@ -1,0 +1,18 @@
+{
+  "slug": "rubber-stamp",
+  "files": [
+    "RubberStamp.tsx",
+    "stampMath.ts",
+    "Example.tsx",
+    "README.md",
+    "LICENSE"
+  ],
+  "title": "Rubber Stamp",
+  "category": "interaction",
+  "dependencies": [
+    "react",
+    "react-native",
+    "@shopify/react-native-skia",
+    "react-native-gesture-handler"
+  ]
+}
