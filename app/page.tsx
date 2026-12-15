@@ -18,7 +18,6 @@ const components = {
   bookshelf: { dir: "packages/ui/src/components/bookshelf", files: ["Bookshelf.tsx", "shelfMath.ts", "Example.tsx"] },
   cardwallet: { dir: "packages/ui/src/components/card-wallet", files: ["CardWallet.tsx", "walletMath.ts", "Example.tsx"] },
   tapemeasure: { dir: "packages/ui/src/components/tape-measure", files: ["TapeMeasure.tsx", "tapeMath.ts", "Example.tsx"] },
-  rubberstamp: { dir: "packages/ui/src/components/rubber-stamp", files: ["RubberStamp.tsx", "stampMath.ts", "Example.tsx"] },
   mirror: { dir: "packages/ui/src/components/anamorphic-mirror", files: ["AnamorphicMirror.tsx", "mirrorMath.ts", "Example.tsx"] },
   tensegrity: { dir: "packages/ui/src/components/tensegrity-table", files: ["TensegrityTable.tsx", "tensegrityMath.ts", "Example.tsx"] },
   upload: { dir: "packages/ui/src/components/upload-morph", files: ["UploadMorph.tsx", "uploadMath.ts", "Example.tsx"] },
@@ -167,7 +166,6 @@ export default function Home() {
     rail: read(components.rail.dir, components.rail.files),
     capsule: read(components.capsule.dir, components.capsule.files),
     tapemeasure: read(components.tapemeasure.dir, components.tapemeasure.files),
-    rubberstamp: read(components.rubberstamp.dir, components.rubberstamp.files),
   };
   return <NativeletSite sources={sources} />;
   }
