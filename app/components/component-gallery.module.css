@@ -399,3 +399,10 @@
 .miniGalton i:nth-child(5){left:71px;top:50px}
 .miniGalton i:nth-child(6){left:87px;top:50px}
 .miniGalton i:nth-child(7){left:63px;top:74px;width:22px;height:14px;border-radius:0 0 7px 7px;background:linear-gradient(#d1883a,#9c5a1e);box-shadow:none}
+
+/* Stirling Engine: a flywheel, a glass cylinder and the mug it stands on. */
+.miniStirling{position:relative;width:96px;height:150px}
+.miniStirling em{position:absolute;left:4px;bottom:0;width:88px;height:36px;border-radius:8px 8px 14px 14px;background:linear-gradient(180deg,#fbf8ef,#e8dfcb);box-shadow:inset 0 2px 0 #fffdf6,0 3px 6px #6d5b4022}
+.miniStirling b{position:absolute;right:12px;bottom:32px;width:28px;height:68px;border-radius:5px;background:linear-gradient(90deg,#f2f7f9,#cdd9df 55%,#aab9c1);box-shadow:inset 0 0 0 1px #ffffffdd,0 1px 3px #6d5b4033}
+.miniStirling b::before{content:"";position:absolute;left:6px;top:10px;right:6px;height:16px;border-radius:3px;background:linear-gradient(180deg,#fffdf4,#e2d9c4)}
+.miniStirling i{position:absolute;left:10px;bottom:46px;width:36px;height:36px;border-radius:50%;background:radial-gradient(circle at 34% 28%,#fbe7b6,#c9a04a 58%,#7a5a1e);box-shadow:inset 0 0 0 5px #f7e0a9aa,0 2px 4px #6d5b4033}

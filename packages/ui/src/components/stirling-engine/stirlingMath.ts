@@ -1,0 +1,590 @@
+/* Stirling engine geometry, gas dynamics and draw marks. No React, no Skia. */
+
+export const ST_W = 320;
+export const ST_H = 440;
+
+/** The mug the engine stands on. */
+export const ST_MUG = { x: 30, y: 330, w: 260, h: 108, r: 22 };
+/** Water level, measured down from the mug's rim. */
+export const ST_WATER = 16;
+/** The glass displacer cylinder. */
+export const ST_GLASS = { x: 172, y: 146, w: 82, h: 184, wall: 5 };
+/** The power cylinder. */
+export const ST_POWER = { x: 112, y: 244, w: 48, h: 86 };
+/** Flywheel centre and radius. */
+export const ST_WHEEL = { x: 56, y: 200, r: 44 };
+/** Crank pin radius. */
+export const ST_CRANK = 18;
+/** Displacer travel, in scene units. */
+export const ST_DISP = 76;
+/** The displacer leads the power piston by a quarter turn. That is the engine. */
+export const ST_LEAD = Math.PI / 2;
+/** Crank speed below which the engine has stopped, for the caller to read. */
+export const ST_STOP = 0.6;
+/** The temperature of the room, in the model's own units. */
+export const ST_AMBIENT = 0.3;
+
+export type StGrad = { x0: number; y0: number; x1?: number; y1?: number; radial?: boolean; radius?: number; stops: [number, string][] };
+export type StXform = { rot?: number; sx?: number; sy?: number; px?: number; py?: number; ox: number; oy: number };
+
+export type StMark =
+  | { k: "rect"; x: number; y: number; w: number; h: number; r: number; fill?: string | StGrad; stroke?: string; sw?: number; alpha?: number; xf?: StXform }
+  | { k: "circ"; x: number; y: number; r: number; fill?: string | StGrad; stroke?: string; sw?: number; alpha?: number; xf?: StXform }
+  | { k: "path"; d: string; fill?: string | StGrad; stroke?: string; sw?: number; alpha?: number; cap?: string; xf?: StXform };
+
+export type StSim = {
+  /** Crank angle, radians. */
+  th: number;
+  /** Crank speed, radians per second. */
+  om: number;
+  /** Gas temperature in the hot and cold spaces. */
+  thHot: number;
+  thCold: number;
+  /** Heat left in the mug, 1 fresh and 0 cold. */
+  water: number;
+  /** Finger on the flywheel. */
+  held: boolean;
+  /** Finger angle minus crank angle at the grab, so the wheel does not jump. */
+  grabA: number;
+  /** Last finger angle, to measure how fast the finger is moving. */
+  lastA: number;
+  /** Revolutions since the start. */
+  revs: number;
+  /** What the finger is doing, for the hint: 0 free, 1 held. */
+  t: number;
+};
+
+/* ---- gas model ---------------------------------------------------------
+ * Two spaces share a fixed amount of gas. The displacer shuttles it between
+ * the hot end, which sits in the mug, and the cold end under the glass cap.
+ * Each space's gas relaxes towards its wall with a first-order lag, and how
+ * much of the temperature difference survives depends on how fast the engine
+ * turns: too slow and the gas is at wall temperature the whole cycle, so the
+ * work out of the expansion is handed back on compression; too fast and the
+ * gas never picks up the heat. That is why it only runs in a band, and why it
+ * cannot start from rest.
+ */
+const V_HOT0 = 0.3;
+const V_COLD0 = 0.18;
+const A_DISP = 0.58;
+const A_PIST = 0.34;
+const TAU_HOT = 0.05;
+const TAU_COLD = 0.05;
+/** Speed where the gas starts to keep its temperature difference. */
+const LEAK = 5;
+/** Speed where it stops having time to take heat in. */
+const FAST = 10;
+const TORQUE_K = 3;
+const INERTIA = 0.018;
+const DRAG_VISC = 3e-4;
+const DRAG_COUL = 4e-3;
+const DRAG_WIND = 6e-5;
+
+/** Displacer position: 0 with the gas at the hot end, 1 with it at the cold end. */
+export function stDisplacer(th: number): number {
+  return 0.5 * (1 - Math.sin(th));
+}
+
+/** Power piston position: 0 down, 1 up. */
+export function stPiston(th: number): number {
+  return 0.5 * (1 - Math.cos(th));
+}
+
+/** Gas pressure, from the two volumes and their temperatures. */
+export function stPressure(s: StSim): number {
+  const u = stDisplacer(s.th);
+  const v = stPiston(s.th);
+  // The two volumes have to add up to the same total at every crank angle. If
+  // they do not, a uniform temperature still produces a pressure swing and the
+  // engine starts itself from cold, which no Stirling engine does.
+  const vh = V_HOT0 + A_DISP * (1 - u);
+  const vc = V_COLD0 + A_DISP * u + A_PIST * (1 - v);
+  return 1 / (vh / Math.max(0.05, s.thHot) + vc / Math.max(0.05, s.thCold));
+}
+
+/** Instantaneous torque on the crank from the gas.
+ *
+ * The crank feels the pressure difference across the piston, not the absolute
+ * pressure: the same gas pushes back on the other side of it through the
+ * crankcase. Taking the reference as the pressure the gas would have at the
+ * mean temperature of the whole machine is what makes an engine with no
+ * temperature difference sit still instead of rocking on the spot.
+ */
+export function stTorque(s: StSim): number {
+  const p = stPressure(s);
+  const pRef = 0.5 * (s.thHot + s.thCold) / (V_HOT0 + V_COLD0 + A_DISP + A_PIST);
+  const dv = 0.5 * Math.sin(s.th) * A_PIST;
+  const du = -0.5 * Math.cos(s.th) * A_DISP;
+  return TORQUE_K * (p - pRef) * (dv + du * 0.18);
+}
+
+/** Wall temperature the hot space is trying to reach. */
+export function stPlateHot(s: StSim): number {
+  return ST_AMBIENT + (1 - ST_AMBIENT) * Math.max(0, Math.min(1, s.water));
+}
+
+export function stCreate(): StSim {
+  return {
+    th: 0,
+    om: 0,
+    thHot: ST_AMBIENT,
+    thCold: ST_AMBIENT,
+    water: 1,
+    held: false,
+    grabA: 0,
+    lastA: 0,
+    revs: 0,
+    t: 0,
+  };
+}
+
+function angleAt(x: number, y: number): number {
+  return Math.atan2(y - ST_WHEEL.y, x - ST_WHEEL.x);
+}
+
+/** The flywheel is grabbable on its rim or its spokes. */
+export function stHit(x: number, y: number): boolean {
+  const dx = x - ST_WHEEL.x;
+  const dy = y - ST_WHEEL.y;
+  return dx * dx + dy * dy < (ST_WHEEL.r + 14) * (ST_WHEEL.r + 14);
+}
+
+export function stGrab(s: StSim, x: number, y: number): boolean {
+  if (!stHit(x, y)) return false;
+  s.held = true;
+  s.grabA = angleAt(x, y) - s.th;
+  s.lastA = angleAt(x, y);
+  return true;
+}
+
+/** Turn the wheel with the finger: the speed comes from the hand, not a timer. */
+export function stDrag(s: StSim, x: number, y: number, dt: number): void {
+  if (!s.held) return;
+  const a = angleAt(x, y);
+  let d = a - s.lastA;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  s.lastA = a;
+  let err = a - (s.grabA + s.th);
+  while (err > Math.PI) err -= Math.PI * 2;
+  while (err < -Math.PI) err += Math.PI * 2;
+  const before = s.th;
+  s.th += err;
+  s.revs += (s.th - before) / (Math.PI * 2);
+  if (dt > 0) s.om = s.om * 0.45 + (d / dt) * 0.55;
+}
+
+export function stRelease(s: StSim): void {
+  s.held = false;
+}
+
+/** A flick, as a finger leaves the rim. */
+export function stFlick(s: StSim, om: number): void {
+  s.om = om;
+}
+
+/** Put a fresh mug under the engine, or take it off. */
+export function stSetMug(s: StSim, on: boolean): void {
+  s.water = on ? 1 : 0;
+}
+
+const SUB = 1 / 480;
+
+export function stStep(s: StSim, dt: number): void {
+  if (!(dt > 0)) return;
+  const n = Math.min(64, Math.max(1, Math.round(dt / SUB)));
+  const h = dt / n;
+  for (let i = 0; i < n; i++) substep(s, h);
+}
+
+function substep(s: StSim, h: number): void {
+  // a mug holds its heat, then cools towards the room
+  if (s.water > 0) s.water = Math.max(0, s.water - h / 1800);
+  const hot = stPlateHot(s);
+  const cold = ST_AMBIENT;
+  const mean = (hot + cold) / 2;
+  const om = Math.abs(s.om);
+  // how much of the temperature difference the gas keeps at this speed
+  const a = (om * om / (om * om + LEAK * LEAK)) / (1 + (om / FAST) * (om / FAST));
+  const u = stDisplacer(s.th);
+  const wantHot = mean + (hot - (hot - cold) * 0.45 * u - mean) * a;
+  const wantCold = mean + (cold + (hot - cold) * 0.18 * u - mean) * a;
+  s.thHot += ((wantHot - s.thHot) / TAU_HOT) * h;
+  s.thCold += ((wantCold - s.thCold) / TAU_COLD) * h;
+
+  if (!s.held) {
+    const tq = stTorque(s);
+    const drag = DRAG_VISC * s.om + DRAG_COUL * Math.tanh(s.om * 6) + DRAG_WIND * s.om * Math.abs(s.om);
+    s.om += ((tq - drag) / INERTIA) * h;
+    // stiction: below a crawl the bearings hold it
+    if (Math.abs(s.om) < 0.9 && Math.abs(tq) < DRAG_COUL * 2) s.om = 0;
+    const before = s.th;
+    s.th += s.om * h;
+    s.revs += (s.th - before) / (Math.PI * 2);
+  }
+  s.t += h;
+}
+
+/** Run for a while without rendering: tests, and the opening pose. */
+export function stRun(s: StSim, seconds: number): void {
+  const steps = Math.round(seconds / SUB);
+  for (let i = 0; i < steps; i++) substep(s, SUB);
+}
+
+/* ---- drawing ---------------------------------------------------------- */
+
+function rnd(seed: number, i: number) {
+  const v = Math.sin(seed * 127.1 + i * 311.7) * 43758.5453;
+  return v - Math.floor(v);
+}
+
+function lin(x0: number, y0: number, x1: number, y1: number, stops: [number, string][]): StGrad {
+  return { x0, y0, x1, y1, stops };
+}
+
+function rad(cx: number, cy: number, radius: number, stops: [number, string][]): StGrad {
+  return { x0: cx, y0: cy, radial: true, radius, stops };
+}
+
+/** A soft shadow blob. */
+function shade(cx: number, cy: number, rx: number, ry: number, alpha: number, colour = "40,26,12"): StMark {
+  return {
+    k: "rect",
+    x: cx - rx,
+    y: cy - ry,
+    w: rx * 2,
+    h: ry * 2,
+    r: ry,
+    fill: rad(cx, cy, Math.max(rx, ry), [[0, `rgba(${colour},${alpha})`], [0.55, `rgba(${colour},${alpha * 0.4})`], [1, `rgba(${colour},0)`]]),
+  };
+}
+
+/** A soft highlight, for a glaze or a polished face. */
+function gleam(cx: number, cy: number, rx: number, ry: number, alpha: number, colour = "255,252,242"): StMark {
+  return {
+    k: "rect",
+    x: cx - rx,
+    y: cy - ry,
+    w: rx * 2,
+    h: ry * 2,
+    r: ry,
+    fill: rad(cx, cy, Math.max(rx, ry), [[0, `rgba(${colour},${alpha})`], [1, `rgba(${colour},0)`]]),
+  };
+}
+
+/** A circle path, so rings can be drawn with a hole. */
+function ringPath(cx: number, cy: number, rOuter: number, rInner: number): string {
+  const o = `M${cx - rOuter},${cy} A${rOuter},${rOuter} 0 1 0 ${cx + rOuter},${cy} A${rOuter},${rOuter} 0 1 0 ${cx - rOuter},${cy} Z`;
+  const i = `M${cx - rInner},${cy} A${rInner},${rInner} 0 1 1 ${cx + rInner},${cy} A${rInner},${rInner} 0 1 1 ${cx - rInner},${cy} Z`;
+  return o + " " + i;
+}
+
+/** The crank pin that drives the power piston. */
+export function stPin(th: number): { x: number; y: number } {
+  return { x: ST_WHEEL.x + Math.cos(th) * ST_CRANK, y: ST_WHEEL.y + Math.sin(th) * ST_CRANK };
+}
+
+/** The second throw, a quarter turn ahead, that drives the displacer. */
+export function stPin2(th: number): { x: number; y: number } {
+  return { x: ST_WHEEL.x + Math.cos(th + ST_LEAD) * 30, y: ST_WHEEL.y + Math.sin(th + ST_LEAD) * 30 };
+}
+
+/** Top of the piston rod, above the power cylinder. */
+function stCrosshead(): { x: number; y: number } {
+  return { x: ST_POWER.x + ST_POWER.w / 2, y: ST_POWER.y - 16 };
+}
+
+/** The piston crown's top edge. */
+export function stCrownY(s: StSim): number {
+  return ST_POWER.y + ST_POWER.h - 14 - stPiston(s.th) * 34;
+}
+
+/** The displacer disc's top edge. */
+export function stDiscY(s: StSim): number {
+  const u = stDisplacer(s.th);
+  return ST_GLASS.y + ST_GLASS.h - 78 - u * ST_DISP;
+}
+
+/** Pivot of the lever that carries the displacer rod. */
+const LEVER = { x: 213, y: 96, arm: 30 };
+
+/** The stage: paper, light, and the shadow the mug throws. */
+function stStage(): StMark[] {
+  const m: StMark[] = [];
+  m.push({ k: "rect", x: 0, y: 0, w: ST_W, h: ST_H, r: 0, fill: lin(0, 0, ST_W * 0.4, ST_H, [[0, "#f7f3e9"], [0.45, "#f0e9d9"], [1, "#dccfb4"]]) });
+  m.push({ k: "rect", x: 0, y: 0, w: ST_W, h: ST_H, r: 0, fill: rad(ST_W * 0.32, ST_H * 0.22, ST_W * 1.1, [[0, "rgba(255,253,246,0.6)"], [0.5, "rgba(255,253,246,0.06)"], [1, "rgba(84,62,30,0.2)"]]) });
+  for (let i = 6; i >= 1; i--) {
+    m.push({ k: "rect", x: ST_MUG.x + 16 + i * 2.4, y: ST_MUG.y + 18 + i * 2.4, w: ST_MUG.w - 16, h: ST_MUG.h - 10, r: ST_MUG.r, fill: "rgba(58,40,18,0.045)" });
+  }
+  m.push({ k: "rect", x: ST_MUG.x + 18, y: ST_MUG.y + 20, w: ST_MUG.w - 20, h: ST_MUG.h - 8, r: ST_MUG.r, fill: "rgba(52,34,14,0.15)" });
+  return m;
+}
+
+/** The mug: ceramic, glaze, water, and a thread of steam while it is hot. */
+function stMug(s: StSim): StMark[] {
+  const m: StMark[] = [];
+  const { x, y, w, h } = ST_MUG;
+  const cx = x + w / 2;
+  const rx = w / 2;
+  const rimY = y + 10;
+  const heat = Math.max(0, Math.min(1, s.water));
+
+  // handle, behind the body
+  m.push({ k: "path", d: `M${x + w - 12},${rimY + 18} C${x + w + 42},${rimY + 16} ${x + w + 42},${rimY + 74} ${x + w - 14},${rimY + 78}`, stroke: "#d3c7ad", sw: 15, cap: "round" });
+  m.push({ k: "path", d: `M${x + w - 12},${rimY + 18} C${x + w + 36},${rimY + 18} ${x + w + 36},${rimY + 72} ${x + w - 14},${rimY + 76}`, stroke: "#f4eee0", sw: 9, cap: "round" });
+  m.push({ k: "path", d: `M${x + w - 12},${rimY + 22} C${x + w + 28},${rimY + 24} ${x + w + 28},${rimY + 68} ${x + w - 14},${rimY + 71}`, stroke: "#fffdf6", sw: 2.6, cap: "round", alpha: 0.8 });
+
+  // body: a cylinder with a slight taper, lit from the upper left
+  m.push({
+    k: "path",
+    d: `M${x},${rimY} L${x + 4},${y + h - 12} Q${cx},${y + h + 2} ${x + w - 4},${y + h - 12} L${x + w},${rimY} Z`,
+    fill: lin(x, rimY, x + w, y + h, [[0, "#fffdf7"], [0.22, "#f7f1e3"], [0.55, "#e9e0cc"], [0.82, "#d5c8ac"], [1, "#bcae90"]]),
+  });
+  m.push({ k: "path", d: `M${x + w * 0.62},${rimY} L${x + w * 0.64},${y + h - 8} L${x + w - 4},${y + h - 12} L${x + w},${rimY} Z`, fill: lin(x + w * 0.62, 0, x + w, 0, [[0, "rgba(96,78,48,0)"], [1, "rgba(80,62,34,0.34)"]]) });
+  m.push(gleam(x + 42, rimY + 46, 16, 52, 0.75));
+  m.push(gleam(x + 62, rimY + 30, 5, 30, 0.5));
+
+  // the rim, an ellipse in perspective, and the water inside it
+  m.push({ k: "path", d: `M${x},${rimY} A${rx},${13} 0 1 1 ${x + w},${rimY} A${rx},${13} 0 1 1 ${x},${rimY} Z`, fill: lin(x, rimY - 13, x + w, rimY + 13, [[0, "#fffef9"], [0.45, "#f6efe0"], [1, "#d9ccb2"]]) });
+  m.push({ k: "path", d: `M${x + 6},${rimY} A${rx - 6},${10} 0 1 1 ${x + w - 6},${rimY} A${rx - 6},${10} 0 1 1 ${x + 6},${rimY} Z`, fill: lin(x + 6, rimY - 10, x + w - 6, rimY + 10, [[0, "#6b5636"], [0.5, "#8d7450"], [1, "#4e3d22"]]) });
+  m.push({ k: "path", d: `M${x + 12},${rimY + 1} A${rx - 12},${8} 0 1 1 ${x + w - 12},${rimY + 1} A${rx - 12},${8} 0 1 1 ${x + 12},${rimY + 1} Z`, fill: lin(x + 12, rimY - 8, x + w - 12, rimY + 8, [[0, "rgba(96,74,42,0.92)"], [0.45, "rgba(132,102,58,0.92)"], [1, "rgba(74,54,26,0.94)"]]) });
+  m.push({ k: "path", d: `M${x + 26},${rimY - 2} A${rx - 30},${5} 0 0 1 ${x + w * 0.62},${rimY - 6}`, stroke: "rgba(255,246,222,0.5)", sw: 1.6, cap: "round" });
+  if (heat > 0.02) {
+    m.push({ k: "path", d: `M${x + 14},${rimY - 2} A${rx - 14},${7} 0 0 1 ${x + w * 0.5},${rimY - 8}`, stroke: `rgba(255,248,226,${0.6 * heat})`, sw: 2, cap: "round" });
+    for (let i = 0; i < 3; i++) {
+      const sway = Math.sin(s.t * 0.8 + i * 2.4) * 7;
+      const bx = cx - 46 + i * 46;
+      m.push({
+        k: "path",
+        d: `M${bx},${rimY - 6} C${bx + sway},${rimY - 30} ${bx - sway},${rimY - 52} ${bx + sway * 0.5},${rimY - 74}`,
+        stroke: "#fffdf4",
+        sw: 8 - i * 1.6,
+        cap: "round",
+        alpha: 0.09 * heat,
+      });
+    }
+  }
+  return m;
+}
+
+/** The flywheel: rim, spokes, hub, and the two throws. */
+function stWheel(s: StSim): StMark[] {
+  const m: StMark[] = [];
+  const { x, y, r } = ST_WHEEL;
+  const spin = s.th;
+
+  // the standard that carries the bearing: the wheel hangs on the frame, not on air
+  m.push({ k: "rect", x: x - 7, y, w: 14, h: ST_MUG.y - y + 8, r: 6, fill: lin(x - 7, 0, x + 7, 0, [[0, "#e9edf1"], [0.45, "#b6bec6"], [1, "#6f7881"]]) });
+  m.push({ k: "rect", x: x - 5.4, y: y + 4, w: 2.4, h: ST_MUG.y - y, r: 1.2, fill: "rgba(255,255,255,0.7)" });
+  m.push({ k: "rect", x: x - 11, y: y - 3, w: 22, h: 20, r: 8, fill: lin(x - 11, y - 3, x + 11, y + 17, [[0, "#f2f5f8"], [0.5, "#bcc4cc"], [1, "#78818a"]]) });
+  m.push({ k: "circ", x, y, r: 9.5, fill: "rgba(58,66,74,0.5)" });
+  m.push(shade(x + 11, y + 13, r * 1.04, r * 1.04, 0.15));
+  m.push(shade(x + 6, y + 8, r * 0.98, r * 0.98, 0.18));
+
+  // spokes across the open middle
+  for (let i = 0; i < 5; i++) {
+    const a = spin + (i * Math.PI * 2) / 5;
+    const x1 = x + Math.cos(a) * 11;
+    const y1 = y + Math.sin(a) * 11;
+    const x2 = x + Math.cos(a) * (r - 10);
+    const y2 = y + Math.sin(a) * (r - 10);
+    m.push({ k: "path", d: `M${x1},${y1} L${x2},${y2}`, stroke: "#6f551f", sw: 8, cap: "round" });
+    m.push({ k: "path", d: `M${x1},${y1} L${x2},${y2}`, stroke: "#c69c46", sw: 5.2, cap: "round" });
+    m.push({ k: "path", d: `M${x1 - 0.8},${y1} L${x2 - 0.8},${y2}`, stroke: "#ffeec0", sw: 1.4, cap: "round", alpha: 0.55 });
+  }
+
+  // the rim, a ring with the stage showing through the spokes
+  m.push({ k: "path", d: ringPath(x, y, r, r - 10), fill: lin(x - r, y - r, x + r, y + r, [[0, "#8a6a2c"], [0.22, "#efd18c"], [0.44, "#c9a04a"], [0.7, "#8d6a2a"], [1, "#4a3611"]]) });
+  m.push({ k: "path", d: `M${x - r * 0.7},${y - r * 0.68} A${r - 5},${r - 5} 0 0 1 ${x + r * 0.34},${y - r * 0.94}`, stroke: "#fff6d2", sw: 2.8, cap: "round", alpha: 0.8 });
+  m.push({ k: "path", d: `M${x - r * 0.92},${y - r * 0.06} A${r - 3},${r - 3} 0 0 1 ${x - r * 0.74},${y - r * 0.6}`, stroke: "#ffeeb8", sw: 3.4, cap: "round", alpha: 0.5 });
+  m.push({ k: "path", d: `M${x + r * 0.34},${y + r * 0.9} A${r - 4},${r - 4} 0 0 0 ${x + r * 0.88},${y + r * 0.4}`, stroke: "#2b1d08", sw: 3.6, cap: "round", alpha: 0.45 });
+  m.push({ k: "circ", x, y, r: r - 9.4, stroke: "rgba(58,40,12,0.35)", sw: 1 });
+
+  // hub
+  m.push({ k: "circ", x, y, r: 11, fill: lin(x - 11, y - 11, x + 11, y + 11, [[0, "#f6d998"], [0.5, "#c39a46"], [1, "#6b4f1c"]]) });
+  m.push({ k: "circ", x, y, r: 4.6, fill: lin(x - 5, y - 5, x + 5, y + 5, [[0, "#5a4418"], [1, "#2c200a"]]) });
+  m.push({ k: "circ", x: x - 2.2, y: y - 2.2, r: 2, fill: "rgba(255,248,220,0.8)" });
+
+  // the displacer throw, a quarter turn ahead, further out on the wheel
+  const p2 = stPin2(spin);
+  m.push({ k: "circ", x: p2.x + 1.4, y: p2.y + 1.8, r: 5.4, fill: "rgba(30,20,6,0.32)" });
+  m.push({ k: "circ", x: p2.x, y: p2.y, r: 5, fill: lin(p2.x - 5, p2.y - 5, p2.x + 5, p2.y + 5, [[0, "#fbe6a8"], [0.5, "#d2ab5c"], [1, "#7a5c22"]]) });
+  m.push({ k: "circ", x: p2.x - 1.4, y: p2.y - 1.6, r: 1.8, fill: "rgba(255,252,232,0.85)" });
+
+  // the power throw
+  const pin = stPin(spin);
+  m.push({ k: "circ", x: pin.x + 1.6, y: pin.y + 2.2, r: 7.2, fill: "rgba(30,20,6,0.34)" });
+  m.push({ k: "circ", x: pin.x, y: pin.y, r: 6.8, fill: lin(pin.x - 7, pin.y - 7, pin.x + 7, pin.y + 7, [[0, "#fbe6a8"], [0.45, "#d2ab5c"], [1, "#7a5c22"]]) });
+  m.push({ k: "circ", x: pin.x - 1.8, y: pin.y - 2, r: 2.4, fill: "rgba(255,252,232,0.85)" });
+  return m;
+}
+
+/** The link from the displacer throw up to the lever. Behind the cylinders. */
+function stLink(s: StSim): StMark[] {
+  const m: StMark[] = [];
+  const p2 = stPin2(s.th);
+  const end = { x: LEVER.x - LEVER.arm, y: LEVER.y };
+  m.push({ k: "path", d: `M${p2.x},${p2.y} L${end.x},${end.y}`, stroke: "#7c848c", sw: 5.4, cap: "round", alpha: 0.95 });
+  m.push({ k: "path", d: `M${p2.x - 1.2},${p2.y} L${end.x - 1.2},${end.y}`, stroke: "#e6ecf2", sw: 1.6, cap: "round", alpha: 0.65 });
+  m.push({ k: "circ", x: end.x, y: end.y, r: 4, fill: lin(end.x - 4, end.y - 4, end.x + 4, end.y + 4, [[0, "#eef2f6"], [1, "#767d85"]]) });
+  m.push({ k: "circ", x: p2.x, y: p2.y, r: 4.6, fill: "#8b929a" });
+  // the bracket the lever pivots on: a post behind the glass, up from the deck
+  m.push({ k: "path", d: `M${LEVER.x},${ST_MUG.y + 6} L${LEVER.x},${LEVER.y}`, stroke: "#8d949c", sw: 4.6 });
+  m.push({ k: "path", d: `M${LEVER.x - 1.3},${ST_MUG.y + 6} L${LEVER.x - 1.3},${LEVER.y}`, stroke: "#e8eef4", sw: 1.3, alpha: 0.55 });
+  return m;
+}
+
+/** The lever, the rod, and the gland in the cap. */
+function stLever(s: StSim): StMark[] {
+  const m: StMark[] = [];
+  const pivot = { x: LEVER.x, y: LEVER.y };
+  const left = { x: LEVER.x - LEVER.arm, y: LEVER.y };
+  const right = { x: LEVER.x + LEVER.arm, y: LEVER.y };
+  const rodX = ST_GLASS.x + ST_GLASS.w - 11;
+  const discY = stDiscY(s);
+
+  // the rod, from the disc up to the lever
+  m.push({ k: "path", d: `M${rodX},${discY + 5} L${rodX},${right.y}`, stroke: "#aeb6be", sw: 3.4, cap: "round" });
+  m.push({ k: "path", d: `M${rodX - 1},${discY + 5} L${rodX - 1},${right.y}`, stroke: "#ffffff", sw: 1.1, cap: "round", alpha: 0.6 });
+
+  // the lever itself, rocking about its pivot
+  const tilt = (stDisplacer(s.th) - 0.5) * 0.1;
+  const yl = left.y - tilt * LEVER.arm;
+  const yr = right.y + tilt * LEVER.arm;
+  m.push({ k: "path", d: `M${left.x},${yl} L${right.x},${yr}`, stroke: "#767d85", sw: 6.5, cap: "round" });
+  m.push({ k: "path", d: `M${left.x},${yl - 1.8} L${right.x},${yr - 1.8}`, stroke: "#eef2f6", sw: 2, cap: "round", alpha: 0.8 });
+  m.push({ k: "circ", x: pivot.x, y: pivot.y, r: 4.2, fill: lin(pivot.x - 4, pivot.y - 4, pivot.x + 4, pivot.y + 4, [[0, "#f2f6fa"], [1, "#767d85"]]) });
+  m.push({ k: "circ", x: pivot.x - 1.2, y: pivot.y - 1.2, r: 1.4, fill: "rgba(255,255,255,0.9)" });
+  m.push({ k: "circ", x: right.x, y: yr, r: 3.6, fill: lin(right.x - 4, yr - 4, right.x + 4, yr + 4, [[0, "#eef2f6"], [1, "#767d85"]]) });
+  return m;
+}
+
+/** The glass displacer cylinder: bore, displacer, walls, cap. */
+function stGlass(s: StSim): StMark[] {
+  const m: StMark[] = [];
+  const { x, y, w, h, wall } = ST_GLASS;
+  const cx = x + w / 2;
+  const discY = stDiscY(s);
+  const hot = Math.max(0, Math.min(1, s.water));
+
+  // the bore: a breath of gas, warm at the bottom
+  m.push({ k: "rect", x: x + wall, y: y + 6, w: w - wall * 2, h: h - 12, r: 4, fill: lin(x, y, x + w, y + h, [[0, "rgba(248,252,252,0.55)"], [0.5, "rgba(214,228,232,0.4)"], [1, "rgba(186,204,210,0.42)"]]) });
+  if (hot > 0.02) {
+    m.push({ k: "rect", x: x + wall, y: y + h - 66, w: w - wall * 2, h: 60, r: 6, fill: rad(cx, y + h - 10, 66, [[0, `rgba(255,164,80,${0.26 * hot})`], [1, "rgba(255,164,80,0)"]]) });
+  }
+
+  // the displacer: a light disc on the rod, with its shadow on the bore
+  m.push(shade(cx + 4, discY + 18, 30, 5, 0.2));
+  m.push({ k: "rect", x: x + wall + 3, y: discY, w: w - wall * 2 - 6, h: 13, r: 5, fill: lin(x + wall, discY, x + w - wall, discY + 13, [[0, "#fdfbf5"], [0.3, "#e6e2d6"], [0.72, "#bdb9ac"], [1, "#8e8b80"]]) });
+  m.push({ k: "rect", x: x + wall + 3, y: discY, w: w - wall * 2 - 6, h: 4.2, r: 2.1, fill: "rgba(255,255,253,0.95)" });
+  m.push({ k: "rect", x: x + wall + 5, y: discY + 11.6, w: w - wall * 2 - 10, h: 2.4, r: 1.2, fill: "rgba(52,50,44,0.5)" });
+  m.push({ k: "rect", x: x + wall + 3, y: discY + 13.2, w: w - wall * 2 - 6, h: 1.6, r: 0.8, fill: "rgba(255,255,255,0.5)" });
+
+  // walls: thick, with a dark edge so the glass has a silhouette
+  m.push({ k: "rect", x, y: y + 4, w: wall, h: h - 8, r: wall / 2, fill: lin(x, 0, x + wall, 0, [[0, "rgba(255,255,255,0.98)"], [0.5, "rgba(224,238,240,0.9)"], [1, "rgba(150,172,180,0.95)"]]) });
+  m.push({ k: "rect", x: x + w - wall, y: y + 4, w: wall, h: h - 8, r: wall / 2, fill: lin(x + w - wall, 0, x + w, 0, [[0, "rgba(176,196,204,0.95)"], [0.55, "rgba(132,154,164,0.95)"], [1, "rgba(96,118,128,0.95)"]]) });
+  m.push({ k: "path", d: `M${x + 0.6},${y + 8} L${x + 0.6},${y + h - 8}`, stroke: "rgba(86,106,116,0.55)", sw: 1.4 });
+  m.push({ k: "path", d: `M${x + w - 0.6},${y + 8} L${x + w - 0.6},${y + h - 8}`, stroke: "rgba(64,84,94,0.6)", sw: 1.6 });
+  // the front sheet of glass, faint but present
+  m.push({ k: "rect", x: x + wall, y: y + 4, w: w - wall * 2, h: h - 8, r: 3, fill: lin(x + wall, y, x + w - wall, y + h, [[0, "rgba(255,255,255,0.42)"], [0.38, "rgba(240,248,248,0.14)"], [1, "rgba(172,194,202,0.24)"]]) });
+  // speculars down the glass
+  m.push({ k: "rect", x: x + 1.2, y: y + 18, w: 2.6, h: h - 48, r: 1.3, fill: "rgba(255,255,255,0.98)" });
+  m.push({ k: "rect", x: x + 5.2, y: y + 36, w: 1.2, h: h - 100, r: 0.6, fill: "rgba(255,255,255,0.65)" });
+  m.push({ k: "rect", x: x + w - 6.4, y: y + 26, w: 1.8, h: h - 74, r: 0.9, fill: "rgba(255,255,255,0.4)" });
+  m.push({ k: "rect", x: x + wall + 2, y: y + 10, w: 3, h: h - 22, r: 1.5, fill: "rgba(255,255,255,0.45)" });
+
+  // the collar it stands in
+  m.push({ k: "rect", x: x - 7, y: y + h - 10, w: w + 14, h: 13, r: 5, fill: lin(x - 7, y + h - 10, x + w + 7, y + h + 3, [[0, "#f4d79a"], [0.45, "#c9a04a"], [1, "#7a5a1e"]]) });
+  m.push({ k: "rect", x: x - 7, y: y + h - 10, w: w + 14, h: 2.6, r: 1.3, fill: "rgba(255,250,226,0.9)" });
+
+  // the cap, and the gland the rod passes through
+  m.push({ k: "rect", x: x - 4, y: y - 8, w: w + 8, h: 12, r: 5, fill: lin(x - 4, y - 8, x + w + 4, y + 4, [[0, "#fffdf6"], [0.45, "#efe7d6"], [1, "#c9bda2"]]) });
+  m.push({ k: "rect", x: x - 4, y: y - 8, w: w + 8, h: 3.4, r: 1.7, fill: "rgba(255,255,255,0.92)" });
+  const gx = x + w - 11;
+  m.push({ k: "circ", x: gx, y: y - 2, r: 6, fill: lin(gx - 6, y - 8, gx + 6, y + 4, [[0, "#efe7d6"], [1, "#a89c86"]]) });
+  m.push({ k: "circ", x: gx, y: y - 2, r: 2.6, fill: "#6f6660" });
+  return m;
+}
+
+/** The power cylinder: fins, bore, crown, and the rod through the top. */
+function stPower(s: StSim): StMark[] {
+  const m: StMark[] = [];
+  const { x, y, w, h } = ST_POWER;
+  const crownY = stCrownY(s);
+  const cx = x + w / 2;
+
+  m.push(shade(cx + 12, ST_MUG.y + 4, w * 0.7, 8, 0.18));
+  // barrel
+  m.push({ k: "rect", x, y, w, h, r: 8, fill: lin(x, 0, x + w, 0, [[0, "#f6f8fa"], [0.18, "#dfe4e9"], [0.62, "#b3bcc4"], [1, "#828c95"]]) });
+  m.push({ k: "rect", x: x + 3.5, y: y + 4, w: 8, h: h - 10, r: 4, fill: "rgba(255,255,255,0.62)" });
+  m.push({ k: "rect", x: x + w - 9, y: y + 4, w: 6, h: h - 10, r: 3, fill: "rgba(66,56,38,0.3)" });
+  for (let i = 0; i < 3; i++) {
+    const fy = y + 18 + i * 17;
+    m.push({ k: "rect", x: x - 4, y: fy, w: w + 8, h: 4, r: 2, fill: lin(x - 4, fy, x + w + 4, fy + 4, [[0, "#fbfdfe"], [0.55, "#cdd5dc"], [1, "#98a2ab"]]) });
+    m.push({ k: "rect", x: x - 4, y: fy + 3, w: w + 8, h: 1.4, r: 0.7, fill: "rgba(58,48,32,0.34)" });
+  }
+  // the bore and the crown
+  m.push({ k: "rect", x: x + 6, y: y + 5, w: w - 12, h: h - 12, r: 5, fill: lin(x + 6, 0, x + w - 6, 0, [[0, "#6d757d"], [0.45, "#9aa3ab"], [1, "#585f66"]]) });
+  m.push({ k: "rect", x: x + 6, y: crownY, w: w - 12, h: 13, r: 3, fill: lin(x + 6, crownY, x + w - 6, crownY + 13, [[0, "#f6f8fa"], [0.4, "#c6ced6"], [1, "#7b838c"]]) });
+  m.push({ k: "rect", x: x + 7, y: crownY + 1.2, w: w - 14, h: 2, r: 1, fill: "rgba(255,255,255,0.92)" });
+  m.push({ k: "rect", x: x + 8, y: crownY + 12, w: w - 16, h: 2, r: 1, fill: "rgba(40,40,44,0.45)" });
+  // the top cap the rod passes through
+  m.push({ k: "rect", x: x - 3, y: y - 9, w: w + 6, h: 11, r: 5, fill: lin(x - 3, y - 9, x + w + 3, y + 2, [[0, "#f7dda2"], [0.45, "#cba24c"], [1, "#7b5a1f"]]) });
+  m.push({ k: "rect", x: x - 3, y: y - 9, w: w + 6, h: 2.6, r: 1.3, fill: "rgba(255,250,228,0.9)" });
+  m.push({ k: "circ", x: x + 2, y: y - 4, r: 1.8, fill: "#8d6c2c" });
+  m.push({ k: "circ", x: x + w - 2, y: y - 4, r: 1.8, fill: "#8d6c2c" });
+  m.push({ k: "circ", x: cx, y: y - 4, r: 5, fill: lin(cx - 5, y - 9, cx + 5, y + 1, [[0, "#efe7d6"], [1, "#a89c86"]]) });
+  return m;
+}
+
+/** The con-rod from the power throw to the crosshead. */
+function stRod(s: StSim): StMark[] {
+  const m: StMark[] = [];
+  const pin = stPin(s.th);
+  const top = stCrosshead();
+  const crownY = stCrownY(s);
+  const cx = ST_POWER.x + ST_POWER.w / 2;
+
+  // the piston rod, from the crosshead down to the crown
+  m.push({ k: "path", d: `M${cx},${top.y} L${cx},${crownY + 2}`, stroke: "#98a1ab", sw: 5, cap: "round" });
+  m.push({ k: "path", d: `M${cx - 1.2},${top.y} L${cx - 1.2},${crownY + 4}`, stroke: "#ffffff", sw: 1.5, cap: "round", alpha: 0.7 });
+
+  // the rod itself
+  const dx = top.x - pin.x;
+  const dy = top.y - pin.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len;
+  const ny = dx / len;
+  const w1 = 5;
+  m.push({
+    k: "path",
+    d: `M${pin.x + nx * w1},${pin.y + ny * w1} L${top.x + nx * w1 * 0.8},${top.y + ny * w1 * 0.8} L${top.x - nx * w1 * 0.8},${top.y - ny * w1 * 0.8} L${pin.x - nx * w1},${pin.y - ny * w1} Z`,
+    fill: lin(pin.x + nx * w1, pin.y + ny * w1, pin.x - nx * w1, pin.y - ny * w1, [[0, "#f4f7f9"], [0.45, "#bcc4cb"], [1, "#6d7681"]]),
+  });
+  m.push({ k: "path", d: `M${pin.x + nx * w1 * 0.55},${pin.y + ny * w1 * 0.55} L${top.x + nx * w1 * 0.45},${top.y + ny * w1 * 0.45}`, stroke: "#ffffff", sw: 1.5, alpha: 0.7 });
+  m.push({ k: "circ", x: top.x, y: top.y, r: 5.6, fill: lin(top.x - 6, top.y - 6, top.x + 6, top.y + 6, [[0, "#f0f3f6"], [1, "#767f89"]]) });
+  m.push({ k: "circ", x: top.x - 1.4, y: top.y - 1.6, r: 1.8, fill: "rgba(255,255,255,0.85)" });
+  return m;
+}
+
+export type StScene = { marks: StMark[]; running: boolean; speed: number; hot: number };
+
+export function stScene(s: StSim): StScene {
+  const marks: StMark[] = [];
+  for (const m of stStage()) marks.push(m);
+  for (const m of stMug(s)) marks.push(m);
+  // the engine stands on the mug's rim: a brass deck
+  marks.push(shade(160, ST_MUG.y + 18, 110, 8, 0.16));
+  marks.push({ k: "rect", x: 52, y: ST_MUG.y + 5, w: 216, h: 9, r: 4.5, fill: lin(52, ST_MUG.y + 5, 268, ST_MUG.y + 14, [[0, "#f6dca2"], [0.4, "#c9a04a"], [1, "#75561d"]]) });
+  marks.push({ k: "rect", x: 56, y: ST_MUG.y + 6, w: 208, h: 2.4, r: 1.2, fill: "rgba(255,250,226,0.9)" });
+  for (const m of stLink(s)) marks.push(m);
+  for (const m of stWheel(s)) marks.push(m);
+  for (const m of stGlass(s)) marks.push(m);
+  for (const m of stPower(s)) marks.push(m);
+  for (const m of stRod(s)) marks.push(m);
+  for (const m of stLever(s)) marks.push(m);
+  // the cylinders throw a shadow across the deck
+  marks.push(shade(150, ST_MUG.y + 15, 62, 8, 0.2));
+  marks.push(shade(214, ST_MUG.y + 15, 56, 7, 0.14));
+  return { marks, running: Math.abs(s.om) > ST_STOP, speed: Math.abs(s.om), hot: stPlateHot(s) };
+}
