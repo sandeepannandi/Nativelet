@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ST_LEAD,
+  ST_MUG,
   ST_STOP,
   ST_W,
   ST_H,
@@ -134,8 +135,10 @@ test('the engine is drawn as a machine, and the same state draws the same scene'
   const scene = stScene(sim);
   assert.ok(scene.marks.length > 40, `it draws ${scene.marks.length} marks`);
   assert.equal(scene.running, true);
-  const brass = scene.marks.filter((m) => typeof m.fill === 'object' && m.fill && String(m.fill.stops[0][1]).toLowerCase().includes('#f6dca2'));
-  assert.ok(brass.length > 0, 'the brass deck is in the scene');
+  // the hot plate the engine stands on: a brass gradient on the mug's rim
+  const brass = scene.marks.filter((m) => typeof m.fill === 'object' && m.fill && String(m.fill.stops[0][1]).toLowerCase().includes('#fbe8b8'));
+  assert.ok(brass.length > 0, 'the brass plate is in the scene');
+  assert.ok(brass[0].y > ST_MUG.y - 4 && brass[0].y < ST_MUG.y + 12, 'and it sits on the rim of the mug');
   const paths = scene.marks.filter((m) => m.k === 'path').length;
   assert.ok(paths > 8, `the linkage is drawn as paths, ${paths}`);
   assert.equal(JSON.stringify(stScene(sim).marks), JSON.stringify(scene.marks), 'the same state draws the same marks');
