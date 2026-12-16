@@ -16,7 +16,10 @@ import {
   stRelease,
   stRun,
   stScene,
+  stSetLoad,
   stSetMug,
+  stSetMugSlide,
+  stSetTemp,
   stStep,
 } from './stirlingMath.ts';
 
@@ -77,7 +80,7 @@ test('no heat, no engine', () => {
   const sim = stCreate();
   stSetMug(sim, false);
   stFlick(sim, 12);
-  stRun(sim, 120);
+  stRun(sim, 200);
   assert.ok(Math.abs(sim.om) < ST_STOP, `cold the flywheel only coasts down and stops, om ${sim.om.toFixed(3)}`);
   stSetMug(sim, true);
   stFlick(sim, 12);
@@ -155,5 +158,81 @@ test('the crank turns the parts it is bolted to', () => {
   assert.equal(ma.length, mb.length, 'and the same parts, in the same order');
   for (const m of ma) {
     if (m.k === 'circ') assert.ok(m.x > -40 && m.x < ST_W + 40 && m.y > -40 && m.y < ST_H + 40, 'nothing is drawn far off the card');
+  }
+});
+
+test('the burner sets how fast it runs', () => {
+  const at = (temp) => {
+    const s = stCreate();
+    stSetTemp(s, temp);
+    stFlick(s, 12);
+    stRun(s, 120);
+    return s;
+  };
+  const cold = at(0.35);
+  const warm = at(0.6);
+  const hot = at(1);
+  assert.ok(cold.om < warm.om, `a cooler plate runs slower, ${cold.om.toFixed(2)} against ${warm.om.toFixed(2)}`);
+  assert.ok(warm.om < hot.om, `and a hotter one runs faster, ${warm.om.toFixed(2)} against ${hot.om.toFixed(2)}`);
+  assert.ok(hot.om > 9, 'full heat runs near ten radians a second');
+  // the mug takes a few minutes to follow the burner down, then it stops
+  const starved = stCreate();
+  stSetTemp(starved, 0.05);
+  stFlick(starved, 12);
+  stRun(starved, 600);
+  assert.ok(Math.abs(starved.om) < ST_STOP, `with the burner barely lit it stops, om ${starved.om.toFixed(3)}`);
+});
+
+test('the brake slows it and can stall it, and letting go lets it run again', () => {
+  const withLoad = (load) => {
+    const s = stCreate();
+    stSetTemp(s, 1);
+    stSetLoad(s, load);
+    stFlick(s, 12);
+    stRun(s, 120);
+    return s;
+  };
+  const free = withLoad(0);
+  const light = withLoad(0.4);
+  const hard = withLoad(1);
+  assert.ok(light.om < free.om - 1, `a light brake drags the speed down, ${light.om.toFixed(2)} against ${free.om.toFixed(2)}`);
+  assert.ok(Math.abs(hard.om) < ST_STOP, `a brake hard on stalls it, om ${hard.om.toFixed(3)}`);
+  stSetLoad(hard, 0);
+  stFlick(hard, 12);
+  stRun(hard, 60);
+  assert.ok(hard.om > 8, `and it runs again once the brake is off, om ${hard.om.toFixed(2)}`);
+});
+
+test('sliding the mug off the plate stops it, sliding it back runs it', () => {
+  const sim = stCreate();
+  stSetTemp(sim, 1);
+  stFlick(sim, 12);
+  stRun(sim, 60);
+  assert.ok(sim.om > 8, 'running on the plate');
+  stSetMugSlide(sim, 1);
+  assert.equal(sim.mugOn, false);
+  stRun(sim, 120);
+  assert.ok(Math.abs(sim.om) < ST_STOP, `off the plate it stops, om ${sim.om.toFixed(3)}`);
+  stSetMugSlide(sim, 0);
+  assert.equal(sim.mugOn, true);
+  stFlick(sim, 12);
+  stRun(sim, 60);
+  assert.ok(sim.om > 8, 'back on the plate it runs again');
+});
+
+test('the controls do not make it easy to start', () => {
+  for (const temp of [0.5, 1]) {
+    for (const flick of [0.8, 1]) {
+      const s = stCreate();
+      stSetTemp(s, temp);
+      stFlick(s, flick);
+      stRun(s, 60);
+      assert.ok(Math.abs(s.om) < ST_STOP, `even at burner ${temp}, a flick of ${flick} still dies`);
+    }
+    const s = stCreate();
+    stSetTemp(s, temp);
+    stFlick(s, 1.2);
+    stRun(s, 60);
+    assert.ok(s.om > 8, `and at burner ${temp} a flick of 1.2 still catches`);
   }
 });

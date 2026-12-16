@@ -18,10 +18,20 @@ Everything is a prop:
 <StirlingEngine size={280} paused={false} />
 ```
 
+Controls, all of which change the simulation rather than the picture:
+
+- **The flywheel.** Drag it round and let go. Flicked fast enough it catches; flicked slowly it dies.
+- **The burner knob**, on the instrument panel clamped to the front of the mug. Drag it up and down. It sets the plate temperature, and the mug's temperature follows it over a couple of minutes, so turning it down slows the engine and eventually stops it.
+- **The brake**, the leather strap over the top of the flywheel. Drag it down to tighten and up to release. A light brake drags the running speed down; hard on, it stalls the engine, and releasing it lets the engine pick up again.
+- **The mug.** Drag it sideways and it slides off the hot plate; the plate goes cold and the engine stops. Drag it back and the engine runs again.
+- **The instruments.** The dial on the left is a tachometer with the running speed marked in red past the useful band, and its red rim arc is the mug's temperature. The thermometer on the right reads the mug directly. The knob's pointer shows the burner setting.
+
+Turning the burner up does not make the engine easier to start: the catch threshold is a property of the gas model, not of the heat, so a slow flick still dies at any burner setting.
+
 `size` (scene width in points), `paused`, `reducedMotion`, `style`. Drag the flywheel to turn it; a quick flick leaves it spinning. Tap the mug for a fresh hot mug.
 
 The scene is 320 by 440 points and keeps its proportions.
 
-Honest limits: the gas model is a two-space lumped model with a first-order wall lag, not a full thermodynamic cycle solver, so the numbers are the behaviour of a plausible engine rather than the calibration of a particular one; the drawing is a lit 2D projection with no true perspective; the displacer rod and the lever are drawn in one plane, so the linkage reads from the silhouette rather than from a solved three-dimensional mechanism; and physical-device frame rate and feel are unverified. The web preview draws the same marks in Canvas 2D; the native component draws them in Skia.
+Honest limits: the glass carries a refraction band and a base with thickness, but it does not refract what is behind it, so the rod seen through the bore is drawn rather than bent; the linkage has a lit face and a shaded face on each rod, but it is still drawn in one plane with no perspective on the pins; the brass is a multi-stop gradient with a knurl on the knob and a machined line on the plate, not a reflection model; the mug is a tapered cylinder with an elliptical base and a drawn handle rather than a modelled one. The gas model is a two-space lumped model with a first-order wall lag, not a full thermodynamic cycle solver, so the numbers are the behaviour of a plausible engine rather than the calibration of a particular one; the drawing is a lit 2D projection with no true perspective; the displacer rod and the lever are drawn in one plane, so the linkage reads from the silhouette rather than from a solved three-dimensional mechanism; and physical-device frame rate and feel are unverified. The web preview draws the same marks in Canvas 2D; the native component draws them in Skia.
 
 Copy `StirlingEngine.tsx` and `stirlingMath.ts` together and keep the LICENSE.

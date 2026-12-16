@@ -9,9 +9,12 @@ import {
   ST_WHEEL,
   stCreate,
   stDrag,
+  stDragControl,
   stFlick,
   stGrab,
+  stGrabControl,
   stRelease,
+  stReleaseControl,
   stScene,
   stSetMug,
   stStep,
@@ -134,6 +137,7 @@ export function StirlingEngine({ size, paused = false, defaultSpeed = 0, reduced
   useEffect(() => {
     const s = stCreate();
     if (defaultSpeed) stFlick(s, defaultSpeed);
+    else stFlick(s, 11);
     sim.current = s;
   }, [defaultSpeed]);
 
@@ -166,23 +170,28 @@ export function StirlingEngine({ size, paused = false, defaultSpeed = 0, reduced
   }, []);
 
   const holding = useRef(false);
+  const control = useRef('');
   const drag = Gesture.Pan()
     .runOnJS(true)
     .onBegin((e) => {
       const x = e.x / scale;
       const y = e.y / scale;
-      holding.current = stGrab(sim.current, x, y);
+      // a control first: the burner knob, the brake strap, or the mug
+      control.current = stGrabControl(sim.current, x, y);
+      holding.current = control.current ? false : stGrab(sim.current, x, y);
     })
     .onUpdate((e) => {
       const x = e.x / scale;
       const y = e.y / scale;
-      if (holding.current) stDrag(sim.current, x, y, dt.current);
+      if (control.current) stDragControl(sim.current, x, y);
+      else if (holding.current) stDrag(sim.current, x, y, dt.current);
     })
     .onFinalize((e) => {
       const moved = Math.hypot(e.translationX ?? 0, e.translationY ?? 0) / scale;
       const x = e.x / scale;
       const y = e.y / scale;
-      if (holding.current) stRelease(sim.current);
+      if (control.current) stReleaseControl(sim.current);
+      else if (holding.current) stRelease(sim.current);
       // A press that never moved is a tap: on the wheel it gives it a spin, on
       // the mug it puts a fresh hot mug under the engine.
       else if (moved < 8) {
@@ -190,6 +199,7 @@ export function StirlingEngine({ size, paused = false, defaultSpeed = 0, reduced
         else if (Math.hypot(x - ST_WHEEL.x, y - ST_WHEEL.y) < ST_WHEEL.r + 20) stFlick(sim.current, 9);
       }
       holding.current = false;
+      control.current = '';
     });
 
   return (
@@ -199,7 +209,7 @@ export function StirlingEngine({ size, paused = false, defaultSpeed = 0, reduced
           <View
             accessible
             accessibilityRole="image"
-            accessibilityLabel="A Stirling engine standing on a mug of hot water: a glass displacer cylinder, a steel power cylinder, a brass flywheel and a connecting rod. Drag the flywheel to turn it over and let go; flicked fast enough it catches and runs, flicked slowly it dies. Tap the flywheel to give it a spin, and tap the mug for a fresh hot one."
+            accessibilityLabel="A Stirling engine on a mug of hot water, with its instruments on the front of the mug. Drag the flywheel to turn it over and let go: flicked fast enough it catches, flicked slowly it dies, and it settles at its own speed. Drag the knob on the panel to set the burner, drag the strap over the flywheel to put the brake on, and drag the mug sideways to slide it off the hot plate. The dial reads the crank speed and the thermometer reads the mug."
           >
             <Canvas style={{ width: ST_W * scale, height: ST_H * scale, borderRadius: 18 * scale }}>
               {picture ? <Picture picture={picture} /> : <Group />}
