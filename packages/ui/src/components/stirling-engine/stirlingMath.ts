@@ -1,10 +1,10 @@
 /* Stirling engine geometry, gas dynamics and draw marks. No React, no Skia. */
 
 export const ST_W = 320;
-export const ST_H = 440;
+export const ST_H = 500;
 
 /** The mug the engine stands on. */
-export const ST_MUG = { x: 26, y: 332, w: 232, h: 136, r: 20 };
+export const ST_MUG = { x: 26, y: 332, w: 232, h: 112, r: 20 };
 /** Water level, measured down from the mug's rim. */
 export const ST_WATER = 16;
 /** The glass displacer cylinder. */
@@ -22,11 +22,11 @@ export const ST_LEAD = Math.PI / 2;
 /** Crank speed below which the engine has stopped, for the caller to read. */
 export const ST_STOP = 0.6;
 /** The brass tray the engine and its instruments stand on. */
-export const ST_TRAY = { x: 16, y: 332, w: 288, h: 40, r: 11 };
+export const ST_CONSOLE = { x: 10, y: 448, w: 300, h: 44, r: 10 };
 /** The burner knob, left of the tray. */
-export const ST_KNOB = { x: 62, y: 352, r: 13 };
+export const ST_KNOB = { x: 160, y: 470, r: 15 };
 /** The tachometer dial, right of the tray. */
-export const ST_DIAL = { x: 258, y: 352, r: 15 };
+export const ST_DIAL = { x: 62, y: 470, r: 17 };
 /** The temperature of the room, in the model's own units. */
 export const ST_AMBIENT = 0.3;
 
@@ -490,52 +490,51 @@ function stMug(s: StSim): StMark[] {
 }
 
 
-/** The instrument panel clamped to the front of the mug: a tachometer, the
- * burner knob, and a thermometer that reads the mug. They move with the mug,
- * because they are bolted to it. */
-function stControls(s: StSim): StMark[] {
+/** The instrument console under the engine: a tachometer, the burner knob and
+ * a thermometer, in their own brass case so the mug stays a mug. */
+function stConsole(s: StSim): StMark[] {
   const m: StMark[] = [];
-  const px = 44, py = 386, pw = 180, ph = 44;
-  m.push(shade(px + pw / 2 + 3, py + ph + 4, pw / 2 + 4, 7, 0.22));
-  m.push({ k: "rect", x: px, y: py, w: pw, h: ph, r: 9, fill: lin(px, py, px, py + ph, [[0, "#fbeecb"], [0.32, "#d9b464"], [0.72, "#a07b35"], [1, "#6a4c18"]]) });
-  m.push({ k: "rect", x: px + 2, y: py + 1.4, w: pw - 4, h: 2.6, r: 1.3, fill: "rgba(255,252,232,0.95)" });
-  m.push({ k: "rect", x: px + 2, y: py + ph - 4, w: pw - 4, h: 2.4, r: 1.2, fill: "rgba(56,38,10,0.4)" });
+  const { x: cx0, y: cy0, w: cw, h: ch } = ST_CONSOLE;
+  m.push(shade(cx0 + cw / 2 + 4, cy0 + ch + 3, cw / 2 + 6, 8, 0.2));
+  m.push({ k: "rect", x: cx0, y: cy0, w: cw, h: ch, r: 10, fill: lin(cx0, cy0, cx0, cy0 + ch, [[0, "#fdf3d8"], [0.3, "#d8b364"], [0.72, "#9e7a35"], [1, "#634715"]]) });
+  m.push({ k: "rect", x: cx0 + 3, y: cy0 + 2, w: cw - 6, h: ch - 4, r: 8, fill: lin(cx0, cy0, cx0, cy0 + ch, [[0, "#fbf7ec"], [0.5, "#efe7d4"], [1, "#dbcfb4"]]) });
+  m.push({ k: "rect", x: cx0 + 3, y: cy0 + 2, w: cw - 6, h: 2, r: 1, fill: "rgba(255,255,255,0.9)" });
 
-  const dx = px + 34, dy = py + 22, dr = 15;
-  m.push({ k: "circ", x: dx, y: dy, r: dr + 2.6, fill: lin(dx - 18, dy - 18, dx + 18, dy + 18, [[0, "#fff6dd"], [0.45, "#d8b364"], [1, "#7a5a1e"]]) });
-  m.push({ k: "circ", x: dx, y: dy, r: dr, fill: rad(dx - 4, dy - 5, dr * 1.5, [[0, "#fffdf4"], [0.7, "#f3ecdc"], [1, "#ded3bb"]]) });
+  const dx = ST_DIAL.x, dy = ST_DIAL.y, dr = ST_DIAL.r - 2;
+  m.push({ k: "circ", x: dx, y: dy, r: dr + 2.8, fill: lin(dx - 20, dy - 20, dx + 20, dy + 20, [[0, "#fff8e4"], [0.45, "#d8b364"], [1, "#75561d"]]) });
+  m.push({ k: "circ", x: dx, y: dy, r: dr, fill: rad(dx - 5, dy - 6, dr * 1.5, [[0, "#fffdf6"], [0.7, "#f4eddd"], [1, "#ded3bb"]]) });
   const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;
   const speed = Math.min(1, Math.abs(s.om) / (Math.PI * 2 * 2.2));
   for (let i = 0; i <= 10; i++) {
     const a = a0 + ((a1 - a0) * i) / 10;
-    const r0 = i % 5 === 0 ? dr - 5.5 : dr - 3.2;
-    m.push({ k: "path", d: `M${dx + Math.cos(a) * r0},${dy + Math.sin(a) * r0} L${dx + Math.cos(a) * (dr - 1.4)},${dy + Math.sin(a) * (dr - 1.4)}`, stroke: i > 8 ? "#a83b2a" : "#5c5344", sw: i % 5 === 0 ? 1.6 : 1 });
+    const r0 = i % 5 === 0 ? dr - 6.5 : dr - 3.6;
+    m.push({ k: "path", d: `M${dx + Math.cos(a) * r0},${dy + Math.sin(a) * r0} L${dx + Math.cos(a) * (dr - 1.6)},${dy + Math.sin(a) * (dr - 1.6)}`, stroke: i > 8 ? "#a83b2a" : "#5c5344", sw: i % 5 === 0 ? 1.7 : 1 });
   }
   const aT = a0 + (a1 - a0) * Math.max(0, Math.min(1, s.water));
-  m.push({ k: "path", d: `M${dx + Math.cos(a0) * (dr + 1.2)},${dy + Math.sin(a0) * (dr + 1.2)} A${dr + 1.2},${dr + 1.2} 0 1 1 ${dx + Math.cos(aT) * (dr + 1.2)},${dy + Math.sin(aT) * (dr + 1.2)}`, stroke: `rgba(196,66,40,${0.35 + 0.5 * Math.max(0, Math.min(1, s.water))})`, sw: 2.4, cap: "round" });
+  m.push({ k: "path", d: `M${dx + Math.cos(a0) * (dr + 1.3)},${dy + Math.sin(a0) * (dr + 1.3)} A${dr + 1.3},${dr + 1.3} 0 1 1 ${dx + Math.cos(aT) * (dr + 1.3)},${dy + Math.sin(aT) * (dr + 1.3)}`, stroke: `rgba(196,66,40,${0.35 + 0.5 * Math.max(0, Math.min(1, s.water))})`, sw: 2.6, cap: "round" });
   const aN = a0 + (a1 - a0) * speed;
-  m.push({ k: "path", d: `M${dx},${dy} L${dx + Math.cos(aN) * (dr - 3)},${dy + Math.sin(aN) * (dr - 3)}`, stroke: "#2b2620", sw: 1.8, cap: "round" });
-  m.push({ k: "circ", x: dx, y: dy, r: 2.6, fill: "#3a342c" });
+  m.push({ k: "path", d: `M${dx},${dy} L${dx + Math.cos(aN) * (dr - 3.4)},${dy + Math.sin(aN) * (dr - 3.4)}`, stroke: "#2b2620", sw: 1.9, cap: "round" });
+  m.push({ k: "circ", x: dx, y: dy, r: 2.8, fill: "#3a342c" });
 
-  const kx = px + 104, ky = py + 22, kr = 14;
-  if (s.temp > 0.01) m.push({ k: "circ", x: kx, y: ky, r: kr + 5, fill: rad(kx, ky, kr + 6, [[0, `rgba(255,150,60,${0.34 * s.temp})`], [1, "rgba(255,150,60,0)"]]), alpha: 1 });
-  m.push({ k: "circ", x: kx, y: ky, r: kr + 1.6, fill: "rgba(48,32,10,0.45)" });
+  const kx = ST_KNOB.x, ky = ST_KNOB.y, kr = ST_KNOB.r;
+  if (s.temp > 0.01) m.push({ k: "circ", x: kx, y: ky, r: kr + 6, fill: rad(kx, ky, kr + 7, [[0, `rgba(255,150,60,${0.34 * s.temp})`], [1, "rgba(255,150,60,0)"]]) });
+  m.push({ k: "circ", x: kx, y: ky, r: kr + 1.8, fill: "rgba(48,32,10,0.45)" });
   m.push({ k: "circ", x: kx, y: ky, r: kr, fill: rad(kx - 5, ky - 6, kr * 1.7, [[0, "#fff8e2"], [0.55, "#d9b365"], [1, "#6f5220"]]) });
-  for (let i = 0; i < 18; i++) {
-    const a = (i / 18) * Math.PI * 2;
-    m.push({ k: "path", d: `M${kx + Math.cos(a) * (kr - 2.6)},${ky + Math.sin(a) * (kr - 2.6)} L${kx + Math.cos(a) * kr},${ky + Math.sin(a) * kr}`, stroke: "rgba(60,42,12,0.45)", sw: 1 });
+  for (let i = 0; i < 20; i++) {
+    const a = (i / 20) * Math.PI * 2;
+    m.push({ k: "path", d: `M${kx + Math.cos(a) * (kr - 2.8)},${ky + Math.sin(a) * (kr - 2.8)} L${kx + Math.cos(a) * kr},${ky + Math.sin(a) * kr}`, stroke: "rgba(60,42,12,0.45)", sw: 1 });
   }
-  m.push({ k: "circ", x: kx, y: ky, r: kr * 0.62, fill: rad(kx - 3, ky - 4, kr, [[0, "#fffdf2"], [1, "#c39c4e"]]) });
+  m.push({ k: "circ", x: kx, y: ky, r: kr * 0.6, fill: rad(kx - 3, ky - 4, kr, [[0, "#fffdf2"], [1, "#c39c4e"]]) });
   const aK = -Math.PI * 0.75 + Math.PI * 1.5 * Math.max(0, Math.min(1, s.temp));
-  m.push({ k: "path", d: `M${kx},${ky} L${kx + Math.cos(aK) * (kr - 1)},${ky + Math.sin(aK) * (kr - 1)}`, stroke: "#3b2f18", sw: 2.4, cap: "round" });
+  m.push({ k: "path", d: `M${kx},${ky} L${kx + Math.cos(aK) * (kr - 1.2)},${ky + Math.sin(aK) * (kr - 1.2)}`, stroke: "#3b2f18", sw: 2.6, cap: "round" });
 
-  const tx = px + 152, ty = py + 7, th = ph - 14;
-  m.push({ k: "rect", x: tx - 4, y: ty - 2, w: 8, h: th + 4, r: 4, fill: lin(tx - 4, 0, tx + 4, 0, [[0, "#fffdf6"], [0.5, "#e8eef0"], [1, "#b9c6cc"]]) });
-  m.push({ k: "rect", x: tx - 2, y: ty + th * (1 - Math.max(0, Math.min(1, s.water))), w: 4, h: th * Math.max(0, Math.min(1, s.water)), r: 2, fill: lin(tx - 2, 0, tx + 2, 0, [[0, "#e8623c"], [1, "#a52c1c"]]) });
-  m.push({ k: "circ", x: tx, y: ty + th + 1, r: 4.2, fill: "#b3382a" });
+  const tx = cx0 + cw - 44, ty = cy0 + 8, th = ch - 18;
+  m.push({ k: "rect", x: tx - 5, y: ty - 3, w: 10, h: th + 6, r: 5, fill: lin(tx - 5, 0, tx + 5, 0, [[0, "#fffdf6"], [0.5, "#e8eef0"], [1, "#b9c6cc"]]) });
+  m.push({ k: "rect", x: tx - 2.6, y: ty + th * (1 - Math.max(0, Math.min(1, s.water))), w: 5.2, h: th * Math.max(0, Math.min(1, s.water)), r: 2.6, fill: lin(tx - 2.6, 0, tx + 2.6, 0, [[0, "#e8623c"], [1, "#a52c1c"]]) });
+  m.push({ k: "circ", x: tx, y: ty + th + 2, r: 5, fill: "#b3382a" });
   for (let i = 0; i < 5; i++) {
     const yy = ty + 2 + (th - 4) * (i / 4);
-    m.push({ k: "path", d: `M${tx + 5},${yy} L${tx + 8},${yy}`, stroke: "rgba(60,42,12,0.5)", sw: 0.9 });
+    m.push({ k: "path", d: `M${tx + 6},${yy} L${tx + 10},${yy}`, stroke: "rgba(60,42,12,0.5)", sw: 1 });
   }
   return m;
 }
@@ -802,8 +801,8 @@ export function stScene(s: StSim): StScene {
   // the plate is the engine's own base: two brass legs carry it to the table,
   // so the mug can be slid out from under it without the engine falling over
   for (const lx of [px0 + 6, px1 - 6]) {
-    marks.push({ k: "rect", x: lx - 3.4, y: py + 8, w: 6.8, h: ST_H - py - 8, r: 3, fill: lin(lx - 3.4, 0, lx + 3.4, 0, [[0, "#f3dcaa"], [0.42, "#c19a48"], [1, "#6b4d19"]]) });
-    marks.push({ k: "rect", x: lx - 3.4, y: py + 8, w: 1.8, h: ST_H - py - 8, r: 0.9, fill: "rgba(255,250,226,0.7)" });
+    marks.push({ k: "rect", x: lx - 3.4, y: py + 8, w: 6.8, h: ST_CONSOLE.y - py - 4, r: 3, fill: lin(lx - 3.4, 0, lx + 3.4, 0, [[0, "#f3dcaa"], [0.42, "#c19a48"], [1, "#6b4d19"]]) });
+    marks.push({ k: "rect", x: lx - 3.4, y: py + 8, w: 1.8, h: ST_CONSOLE.y - py - 4, r: 0.9, fill: "rgba(255,250,226,0.7)" });
   }
   // the burner under the plate, lit or not
   if (s.temp > 0.02) {
@@ -828,9 +827,7 @@ export function stScene(s: StSim): StScene {
   for (const m of stPower(s)) marks.push(m);
   for (const m of stRod(s)) marks.push(m);
   for (const m of stLever(s)) marks.push(m);
-  for (const m of stControls(s)) {
-    marks.push(slide ? { ...m, xf: { ox: -slide, oy: 0, ...(m.xf ?? {}) } } : m);
-  }
+  for (const m of stConsole(s)) marks.push(m);
   for (const m of stBrake(s)) marks.push(m);
   // the cylinders throw a shadow across the deck
   marks.push(shade(150, ST_MUG.y + 15, 62, 8, 0.2));
