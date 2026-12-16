@@ -1,0 +1,18 @@
+{
+  "slug": "stirling-engine",
+  "files": [
+    "StirlingEngine.tsx",
+    "stirlingMath.ts",
+    "Example.tsx",
+    "README.md",
+    "LICENSE"
+  ],
+  "title": "Stirling Engine",
+  "category": "interaction",
+  "dependencies": [
+    "react",
+    "react-native",
+    "@shopify/react-native-skia",
+    "react-native-gesture-handler"
+  ]
+}
