@@ -89,7 +89,7 @@ function drawMark(c: Rec, m: StMark) {
   if (m.stroke) {
     paint.setStyle(PaintStyle.Stroke);
     paint.setStrokeWidth(m.sw ?? 1);
-    paint.setStrokeCap(m.cap === 'round' ? StrokeCap.Round : StrokeCap.Butt);
+    paint.setStrokeCap('cap' in m && m.cap === 'round' ? StrokeCap.Round : StrokeCap.Butt);
     paint.setStrokeJoin(StrokeJoin.Round);
   } else paint.setStyle(PaintStyle.Fill);
 
