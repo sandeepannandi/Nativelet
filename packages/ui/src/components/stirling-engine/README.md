@@ -21,7 +21,7 @@ Everything is a prop:
 Controls, all of which change the simulation rather than the picture:
 
 - **The flywheel.** Drag it round and let go. Flicked fast enough it catches; flicked slowly it dies.
-- **The burner knob**, on the instrument panel clamped to the front of the mug. Drag it up and down. It sets the plate temperature, and the mug's temperature follows it over a couple of minutes, so turning it down slows the engine and eventually stops it.
+- **The burner knob**, on the instrument console below the scene. Drag it up and down. It sets the plate temperature, and the mug's temperature follows it over a couple of minutes, so turning it down slows the engine and eventually stops it.
 - **The brake**, the leather strap over the top of the flywheel. Drag it down to tighten and up to release. A light brake drags the running speed down; hard on, it stalls the engine, and releasing it lets the engine pick up again.
 - **The mug.** Drag it sideways and it slides off the hot plate; the plate goes cold and the engine stops. Drag it back and the engine runs again.
 - **The instruments.** The dial on the left is a tachometer with the running speed marked in red past the useful band, and its red rim arc is the mug's temperature. The thermometer on the right reads the mug directly. The knob's pointer shows the burner setting.

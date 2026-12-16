@@ -178,7 +178,7 @@ export function StirlingEnginePreview() {
         ref={canvas}
         className={styles.canvas}
         role="img"
-        aria-label="A Stirling engine on a mug of hot water, with its instruments on the front of the mug. Drag the flywheel to turn it over and let go: flicked fast enough it catches, flicked slowly it dies, and it settles at its own speed. Drag the knob on the left of the panel up and down to set the burner, drag the strap over the top of the flywheel down to put the brake on and up to release it, and drag the mug sideways to slide it off the hot plate. The dial reads the crank speed and the thermometer reads the mug. Keys: space or enter spins the flywheel, arrow up and down set the burner, B toggles the brake, M slides the mug."
+        aria-label="A Stirling engine on a mug of hot water, with a console of instruments below it. Drag the flywheel to turn it over and let go: flicked fast enough it catches, flicked slowly it dies, and it settles at its own speed. Drag the knob on the console up and down to set the burner, drag the strap over the top of the flywheel down to put the brake on and up to release it, and drag the mug sideways to slide it off the hot plate. The dial reads the crank speed and the thermometer reads the mug. Keys: space or enter spins the flywheel, arrow up and down set the burner, B toggles the brake, M slides the mug."
         tabIndex={0}
         onKeyDown={(e) => {
           if (e.key === ' ' || e.key === 'Enter') {
