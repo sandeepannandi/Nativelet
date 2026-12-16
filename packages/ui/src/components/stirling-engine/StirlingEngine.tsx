@@ -209,7 +209,7 @@ export function StirlingEngine({ size, paused = false, defaultSpeed = 0, reduced
           <View
             accessible
             accessibilityRole="image"
-            accessibilityLabel="A Stirling engine on a mug of hot water, with its instruments on the front of the mug. Drag the flywheel to turn it over and let go: flicked fast enough it catches, flicked slowly it dies, and it settles at its own speed. Drag the knob on the panel to set the burner, drag the strap over the flywheel to put the brake on, and drag the mug sideways to slide it off the hot plate. The dial reads the crank speed and the thermometer reads the mug."
+            accessibilityLabel="A Stirling engine on a mug of hot water, with a console of instruments below it. Drag the flywheel to turn it over and let go: flicked fast enough it catches, flicked slowly it dies, and it settles at its own speed. Drag the knob on the console up and down to set the burner, drag the strap over the flywheel to put the brake on, and drag the mug sideways to slide it off the hot plate. The dial reads the crank speed and the thermometer reads the mug."
           >
             <Canvas style={{ width: ST_W * scale, height: ST_H * scale, borderRadius: 18 * scale }}>
               {picture ? <Picture picture={picture} /> : <Group />}
