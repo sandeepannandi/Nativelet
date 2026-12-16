@@ -4,7 +4,7 @@ export const ST_W = 320;
 export const ST_H = 440;
 
 /** The mug the engine stands on. */
-export const ST_MUG = { x: 30, y: 330, w: 260, h: 108, r: 22 };
+export const ST_MUG = { x: 26, y: 332, w: 232, h: 136, r: 20 };
 /** Water level, measured down from the mug's rim. */
 export const ST_WATER = 16;
 /** The glass displacer cylinder. */
@@ -329,10 +329,26 @@ function stMug(s: StSim): StMark[] {
   const rimY = y + 10;
   const heat = Math.max(0, Math.min(1, s.water));
 
-  // handle, behind the body
-  m.push({ k: "path", d: `M${x + w - 12},${rimY + 18} C${x + w + 42},${rimY + 16} ${x + w + 42},${rimY + 74} ${x + w - 14},${rimY + 78}`, stroke: "#d3c7ad", sw: 15, cap: "round" });
-  m.push({ k: "path", d: `M${x + w - 12},${rimY + 18} C${x + w + 36},${rimY + 18} ${x + w + 36},${rimY + 72} ${x + w - 14},${rimY + 76}`, stroke: "#f4eee0", sw: 9, cap: "round" });
-  m.push({ k: "path", d: `M${x + w - 12},${rimY + 22} C${x + w + 28},${rimY + 24} ${x + w + 28},${rimY + 68} ${x + w - 14},${rimY + 71}`, stroke: "#fffdf6", sw: 2.6, cap: "round", alpha: 0.8 });
+  // handle: a loop that stands clear of the body, so the mug reads as a mug
+  const hx = x + w - 4;
+  const hy = rimY + 22;
+  const hOut = `M${hx},${hy} C${hx + 44},${hy - 4} ${hx + 52},${hy + 56} ${hx - 2},${hy + 62}`;
+  const hIn = `M${hx - 2},${hy + 18} C${hx + 32},${hy + 14} ${hx + 36},${hy + 46} ${hx - 2},${hy + 44}`;
+  m.push({ k: "path", d: hOut, stroke: "#b9ab8e", sw: 17, cap: "round" });
+  m.push({ k: "path", d: hOut, stroke: "#f6f0e0", sw: 13, cap: "round" });
+  m.push({ k: "path", d: hIn, stroke: "rgba(70,54,28,0.30)", sw: 5, cap: "round" });
+  m.push({ k: "path", d: hOut, stroke: "rgba(255,255,255,0.75)", sw: 2.4, cap: "round", alpha: 0.9 });
+  m.push({ k: "path", d: `M${hx + 6},${hy + 8} C${hx + 30},${hy + 8} ${hx + 34},${hy + 34} ${hx + 6},${hy + 38}`, stroke: "rgba(255,255,255,0.6)", sw: 2, cap: "round" });
+  // the body darkens the inside of the loop: a shadow that follows the bore of
+  // the handle, strongest where it leaves the wall
+  m.push({ k: "path", d: hIn, stroke: "rgba(48,34,14,0.34)", sw: 9, cap: "round" });
+  m.push({ k: "path", d: hIn, stroke: "rgba(52,36,14,0.18)", sw: 7, cap: "round" });
+  // and the joint where it grows out of the body, so it is ceramic all the way
+  // through rather than a wire stuck on
+  m.push({ k: "rect", x: hx - 12, y: hy - 6, w: 20, h: 15, r: 7, fill: lin(hx - 12, hy - 6, hx + 8, hy + 9, [[0, "#fffdf6"], [0.5, "#f0e8d6"], [1, "#cfc2a4"]]) });
+  m.push({ k: "rect", x: hx - 12, y: hy - 6, w: 20, h: 3, r: 1.5, fill: "rgba(255,255,255,0.85)" });
+  m.push({ k: "rect", x: hx - 12, y: hy + 20, w: 20, h: 15, r: 7, fill: lin(hx - 12, hy + 20, hx + 8, hy + 35, [[0, "#f7f0e0"], [0.5, "#e2d8c2"], [1, "#bfb193"]]) });
+  m.push({ k: "rect", x: hx - 12, y: hy + 20, w: 20, h: 3, r: 1.5, fill: "rgba(255,255,255,0.7)" });
 
   // body: a cylinder with a slight taper, lit from the upper left
   m.push({
@@ -344,10 +360,15 @@ function stMug(s: StSim): StMark[] {
   m.push(gleam(x + 42, rimY + 46, 16, 52, 0.75));
   m.push(gleam(x + 62, rimY + 30, 5, 30, 0.5));
 
+  // the lip, seen as a wall: the front of the rim drops a few points below the
+  // ellipse, which is what gives a vessel a thickness instead of a knife edge
+  m.push({ k: "path", d: `M${x},${rimY} A${rx},${13} 0 0 0 ${x + w},${rimY} L${x + w},${rimY + 7} A${rx},${13} 0 0 1 ${x},${rimY + 7} Z`, fill: lin(x, rimY, x + w, rimY + 20, [[0, "#fffdf6"], [0.45, "#efe6d2"], [1, "#cbbd9e"]]) });
+  m.push({ k: "path", d: `M${x + 2},${rimY + 5.6} A${rx - 2},${12} 0 0 0 ${x + w - 2},${rimY + 5.6}`, stroke: "rgba(255,255,255,0.75)", sw: 1.6 });
   // the rim, an ellipse in perspective, and the water inside it
   m.push({ k: "path", d: `M${x},${rimY} A${rx},${13} 0 1 1 ${x + w},${rimY} A${rx},${13} 0 1 1 ${x},${rimY} Z`, fill: lin(x, rimY - 13, x + w, rimY + 13, [[0, "#fffef9"], [0.45, "#f6efe0"], [1, "#d9ccb2"]]) });
-  m.push({ k: "path", d: `M${x + 6},${rimY} A${rx - 6},${10} 0 1 1 ${x + w - 6},${rimY} A${rx - 6},${10} 0 1 1 ${x + 6},${rimY} Z`, fill: lin(x + 6, rimY - 10, x + w - 6, rimY + 10, [[0, "#6b5636"], [0.5, "#8d7450"], [1, "#4e3d22"]]) });
-  m.push({ k: "path", d: `M${x + 12},${rimY + 1} A${rx - 12},${8} 0 1 1 ${x + w - 12},${rimY + 1} A${rx - 12},${8} 0 1 1 ${x + 12},${rimY + 1} Z`, fill: lin(x + 12, rimY - 8, x + w - 12, rimY + 8, [[0, "rgba(96,74,42,0.92)"], [0.45, "rgba(132,102,58,0.92)"], [1, "rgba(74,54,26,0.94)"]]) });
+  m.push({ k: "path", d: `M${x + 7},${rimY} A${rx - 7},${10} 0 1 1 ${x + w - 7},${rimY} A${rx - 7},${10} 0 1 1 ${x + 7},${rimY} Z`, fill: lin(x + 7, rimY - 10, x + w - 7, rimY + 10, [[0, "#fffdf7"], [0.4, "#f4ecdb"], [1, "#ddd0b4"]]) });
+  // the plate rests on the rim, so the mouth under it is only a soft shadow
+  m.push({ k: "path", d: `M${x + 7},${rimY} A${rx - 7},${10} 0 1 1 ${x + w - 7},${rimY} A${rx - 7},${10} 0 1 1 ${x + 7},${rimY} Z`, fill: rad(cx, rimY, rx, [[0, "rgba(52,36,14,0.34)"], [0.7, "rgba(52,36,14,0.2)"], [1, "rgba(52,36,14,0.02)"]]) });
   m.push({ k: "path", d: `M${x + 26},${rimY - 2} A${rx - 30},${5} 0 0 1 ${x + w * 0.62},${rimY - 6}`, stroke: "rgba(255,246,222,0.5)", sw: 1.6, cap: "round" });
   if (heat > 0.02) {
     m.push({ k: "path", d: `M${x + 14},${rimY - 2} A${rx - 14},${7} 0 0 1 ${x + w * 0.5},${rimY - 8}`, stroke: `rgba(255,248,226,${0.6 * heat})`, sw: 2, cap: "round" });
@@ -487,11 +508,19 @@ function stGlass(s: StSim): StMark[] {
   m.push({ k: "path", d: `M${x + w - 0.6},${y + 8} L${x + w - 0.6},${y + h - 8}`, stroke: "rgba(64,84,94,0.6)", sw: 1.6 });
   // the front sheet of glass, faint but present
   m.push({ k: "rect", x: x + wall, y: y + 4, w: w - wall * 2, h: h - 8, r: 3, fill: lin(x + wall, y, x + w - wall, y + h, [[0, "rgba(255,255,255,0.42)"], [0.38, "rgba(240,248,248,0.14)"], [1, "rgba(172,194,202,0.24)"]]) });
-  // speculars down the glass
-  m.push({ k: "rect", x: x + 1.2, y: y + 18, w: 2.6, h: h - 48, r: 1.3, fill: "rgba(255,255,255,0.98)" });
-  m.push({ k: "rect", x: x + 5.2, y: y + 36, w: 1.2, h: h - 100, r: 0.6, fill: "rgba(255,255,255,0.65)" });
-  m.push({ k: "rect", x: x + w - 6.4, y: y + 26, w: 1.8, h: h - 74, r: 0.9, fill: "rgba(255,255,255,0.4)" });
-  m.push({ k: "rect", x: x + wall + 2, y: y + 10, w: 3, h: h - 22, r: 1.5, fill: "rgba(255,255,255,0.45)" });
+  // a meniscus of light where the glass meets its base, and a dark line under
+  // it: the two cues that say glass rather than a painted box
+  m.push({ k: "rect", x: x + wall, y: y + h - 12, w: w - wall * 2, h: 6, r: 3, fill: "rgba(46,64,72,0.42)" });
+  m.push({ k: "rect", x: x + wall, y: y + h - 13.6, w: w - wall * 2, h: 2.2, r: 1.1, fill: "rgba(255,255,255,0.8)" });
+  // the far wall, seen through the bore: a faint reflection down the inside
+  m.push({ k: "path", d: `M${x + wall + 6},${y + 12} L${x + wall + 22},${y + 12} L${x + wall + 10},${y + h - 16} L${x + wall + 2},${y + h - 16} Z`, fill: lin(x, y, x + w, y + h, [[0, "rgba(255,255,255,0.55)"], [1, "rgba(255,255,255,0)"]]) });
+  // speculars down the glass: a hard one on the lit vertical, a soft one inside
+  m.push({ k: "rect", x: x + 0.8, y: y + 10, w: 3.4, h: h - 26, r: 1.7, fill: "rgba(255,255,255,1)" });
+  m.push({ k: "rect", x: x + 1.4, y: y + 14, w: 1.2, h: h - 40, r: 0.6, fill: "rgba(255,255,255,0.9)" });
+  m.push({ k: "rect", x: x + 5.6, y: y + 30, w: 1.4, h: h - 90, r: 0.7, fill: "rgba(255,255,255,0.7)" });
+  m.push({ k: "rect", x: x + w - 4.6, y: y + 12, w: 2.6, h: h - 34, r: 1.3, fill: "rgba(255,255,255,0.85)" });
+  m.push({ k: "rect", x: x + w - 9, y: y + 24, w: 1.2, h: h - 70, r: 0.6, fill: "rgba(255,255,255,0.35)" });
+  m.push({ k: "rect", x: x + wall + 2, y: y + 10, w: 3, h: h - 26, r: 1.5, fill: "rgba(226,240,244,0.5)" });
 
   // the collar it stands in
   m.push({ k: "rect", x: x - 7, y: y + h - 10, w: w + 14, h: 13, r: 5, fill: lin(x - 7, y + h - 10, x + w + 7, y + h + 3, [[0, "#f4d79a"], [0.45, "#c9a04a"], [1, "#7a5a1e"]]) });
@@ -574,9 +603,18 @@ export function stScene(s: StSim): StScene {
   for (const m of stStage()) marks.push(m);
   for (const m of stMug(s)) marks.push(m);
   // the engine stands on the mug's rim: a brass deck
-  marks.push(shade(160, ST_MUG.y + 18, 110, 8, 0.16));
-  marks.push({ k: "rect", x: 52, y: ST_MUG.y + 5, w: 216, h: 9, r: 4.5, fill: lin(52, ST_MUG.y + 5, 268, ST_MUG.y + 14, [[0, "#f6dca2"], [0.4, "#c9a04a"], [1, "#75561d"]]) });
-  marks.push({ k: "rect", x: 56, y: ST_MUG.y + 6, w: 208, h: 2.4, r: 1.2, fill: "rgba(255,250,226,0.9)" });
+  const px0 = ST_MUG.x + 6;
+  const px1 = ST_MUG.x + ST_MUG.w - 6;
+  const py = ST_MUG.y + 4;
+  // the plate stands a little proud of the rim, with a lip that catches light
+  marks.push(shade(150, py + 16, 92, 7, 0.2));
+  marks.push(shade((px0 + px1) / 2 + 4, py + 12, (px1 - px0) / 2 - 6, 9, 0.22));
+  marks.push({ k: "rect", x: px0, y: py, w: px1 - px0, h: 12, r: 6, fill: lin(px0, py, px1, py + 12, [[0, "#fbe8b8"], [0.35, "#d8b160"], [0.7, "#a5813a"], [1, "#6d4f1a"]]) });
+  marks.push({ k: "rect", x: px0 + 2, y: py + 0.8, w: px1 - px0 - 4, h: 2.6, r: 1.3, fill: "rgba(255,252,232,0.95)" });
+  marks.push({ k: "rect", x: px0 + 2, y: py + 9, w: px1 - px0 - 4, h: 2.2, r: 1.1, fill: "rgba(64,44,12,0.35)" });
+  // what the cylinders weigh on the plate: a shadow each, tight and dark
+  marks.push(shade(ST_POWER.x + ST_POWER.w / 2 + 3, py + 2, ST_POWER.w / 2 + 6, 6, 0.4));
+  marks.push(shade(ST_GLASS.x + ST_GLASS.w / 2 + 3, py + 2, ST_GLASS.w / 2 + 10, 6.5, 0.4));
   for (const m of stLink(s)) marks.push(m);
   for (const m of stWheel(s)) marks.push(m);
   for (const m of stGlass(s)) marks.push(m);
