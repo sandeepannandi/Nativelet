@@ -8,11 +8,16 @@ import {
   ST_WHEEL,
   stCreate,
   stDrag,
+  stDragControl,
   stFlick,
   stGrab,
+  stGrabControl,
   stRelease,
+  stReleaseControl,
   stScene,
+  stSetLoad,
   stSetMug,
+  stSetTemp,
   stStep,
   type StMark,
 } from '../../packages/ui/src/components/stirling-engine/stirlingMath';
@@ -85,11 +90,13 @@ export function StirlingEnginePreview() {
     el.height = ST_H * dpr;
     // Open with the engine already running, so it reads as a machine that
     // works before anyone touches it.
+    stSetTemp(sim.current, 0.85);
     stFlick(sim.current, 11);
     let raf = 0;
     let last = 0;
     let alive = true;
     let grabbed = false;
+    let ctl = '';
     let frameDt = 1 / 60;
     const frame = (now: number) => {
       if (!alive) return;
@@ -123,19 +130,23 @@ export function StirlingEnginePreview() {
       fromX = x;
       fromY = y;
       moved = 0;
-      grabbed = stGrab(sim.current, x, y);
+      // a control first: the knob, the brake, or the mug
+      ctl = stGrabControl(sim.current, x, y);
+      grabbed = ctl ? false : stGrab(sim.current, x, y);
     };
     const move = (e: PointerEvent) => {
       if (e.pointerId !== pointer) return;
       const [x, y] = pos(e);
       moved = Math.max(moved, Math.hypot(x - fromX, y - fromY));
-      if (grabbed) stDrag(sim.current, x, y, frameDt);
+      if (ctl) stDragControl(sim.current, x, y);
+      else if (grabbed) stDrag(sim.current, x, y, frameDt);
     };
     const up = (e: PointerEvent) => {
       if (e.pointerId !== pointer) return;
       pointer = -1;
       const [x, y] = pos(e);
-      if (grabbed) stRelease(sim.current);
+      if (ctl) stReleaseControl(sim.current);
+      else if (grabbed) stRelease(sim.current);
       // A press that never moved is a tap: on the wheel it gives it a spin, on
       // the mug it puts a fresh hot mug under the engine.
       else if (moved < 8) {
@@ -143,6 +154,7 @@ export function StirlingEnginePreview() {
         else if (Math.hypot(x - ST_WHEEL.x, y - ST_WHEEL.y) < ST_WHEEL.r + 20) stFlick(sim.current, 9);
       }
       grabbed = false;
+      ctl = '';
       moved = 0;
     };
     el.addEventListener('pointerdown', down);
@@ -166,7 +178,7 @@ export function StirlingEnginePreview() {
         ref={canvas}
         className={styles.canvas}
         role="img"
-        aria-label="A Stirling engine standing on a mug of hot water: a glass displacer cylinder, a steel power cylinder, a brass flywheel and a connecting rod. Drag the flywheel to turn it over and let go. Flicked fast enough it catches and runs; flicked too slowly it dies, and it settles at its own running speed rather than the one you gave it. Press space or enter to spin the flywheel, and press M for a fresh hot mug."
+        aria-label="A Stirling engine on a mug of hot water, with its instruments on the front of the mug. Drag the flywheel to turn it over and let go: flicked fast enough it catches, flicked slowly it dies, and it settles at its own speed. Drag the knob on the left of the panel up and down to set the burner, drag the strap over the top of the flywheel down to put the brake on and up to release it, and drag the mug sideways to slide it off the hot plate. The dial reads the crank speed and the thermometer reads the mug. Keys: space or enter spins the flywheel, arrow up and down set the burner, B toggles the brake, M slides the mug."
         tabIndex={0}
         onKeyDown={(e) => {
           if (e.key === ' ' || e.key === 'Enter') {
@@ -174,7 +186,17 @@ export function StirlingEnginePreview() {
             stFlick(sim.current, 9);
           } else if (e.key === 'm' || e.key === 'M') {
             e.preventDefault();
-            stSetMug(sim.current, true);
+            stSetMug(sim.current, sim.current.mugSlide > 0.5);
+            sim.current.mugSlide = sim.current.mugSlide > 0.5 ? 0 : 1;
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            stSetTemp(sim.current, sim.current.temp + 0.1);
+          } else if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            stSetTemp(sim.current, sim.current.temp - 0.1);
+          } else if (e.key === 'b' || e.key === 'B') {
+            e.preventDefault();
+            stSetLoad(sim.current, sim.current.load > 0.5 ? 0 : 1);
           }
         }}
       />
