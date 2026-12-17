@@ -214,7 +214,7 @@ export function Seismograph({ size, paused = false, paperSpeed = 1, reducedMotio
           <View
             accessible
             accessibilityRole="image"
-            accessibilityLabel="A dark cast-iron drum seismograph on a black steel base. Drag the plinth to shake the ground: the heavy mass hangs back while the frame moves under it, and a needle on the mass scratches the motion as a fine pale line through the soot on a smoked-paper drum that turns at a fixed paper speed. Shake it slowly and the pen barely moves, shake it at its own 0.7 Hz and the trace climbs until it pins at the paper edge, shake it quickly and the pen copies your hand. The brass knob on the plinth sets the paper speed, the lever starts a fresh sheet, and a tap on the paper does the same."
+            accessibilityLabel="A brass seismograph on a walnut plinth. Drag the plinth to shake the ground: the heavy mass hangs back while the frame moves under it, and a stylus on the mass inks the motion onto a paper drum that turns at a fixed paper speed. Shake it slowly and the pen barely moves, shake it at its own 0.7 Hz and the trace climbs until it pins at the paper edge, shake it quickly and the pen copies your hand. The brass knob on the plinth sets the paper speed, the lever starts a fresh sheet, and a tap on the paper does the same."
           >
             <Canvas style={{ width: SS_W * scale, height: SS_H * scale, borderRadius: 18 * scale }}>
               {picture ? <Picture picture={picture} /> : null}

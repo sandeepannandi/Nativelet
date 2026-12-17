@@ -280,27 +280,25 @@ export function ssTracePoint(s: SsSim, sample: SsPoint) {
 }
 
 /* ---- drawing ------------------------------------------------------------
- * A drum seismograph of the kind that stood in observatories: a dark cast-iron
- * base, square-section steel posts bolted together, a heavy mass on a helical
- * spring, a vane dipping into a pan of oil for damping, and a smoked-paper
- * drum that a needle scratches a fine pale line through. One light, from the
- * upper left: top faces catch it, right and lower faces fall away, and every
- * shadow falls to the lower right. No gloss, no bevels, no gold.
+ * Everything below turns the state into marks. The same marks are painted by
+ * Skia on a device and by Canvas2D in the web preview, so both draw the same
+ * instrument. Colours are the library's light-paper stage: walnut, brass,
+ * steel, glass and cream paper.
  */
 
-const INK_LIGHT = "#ece2c8";
+const INK = "#2b2118";
 
 const lin = (x0: number, y0: number, x1: number, y1: number, stops: [number, string][]): SsGrad => ({ x0, y0, x1, y1, stops });
 const rad = (x0: number, y0: number, radius: number, stops: [number, string][]): SsGrad => ({ x0, y0, radial: true, radius, stops });
 
-const iron = (x0: number, y0: number, x1: number, y1: number): SsGrad =>
-  lin(x0, y0, x1, y1, [[0, "#3c4045"], [0.26, "#2b2e32"], [0.62, "#1e2023"], [1, "#141619"]]);
-const section = (x0: number, y0: number, x1: number, y1: number): SsGrad =>
-  lin(x0, y0, x1, y1, [[0, "#767c83"], [0.16, "#585e65"], [0.52, "#3f444a"], [1, "#282b2f"]]);
-const smoked = (x0: number, y0: number, x1: number, y1: number): SsGrad =>
-  lin(x0, y0, x1, y1, [[0, "#3a3c41"], [0.32, "#2d2f34"], [0.7, "#232529"], [1, "#1a1c1f"]]);
-const oil = (x0: number, y0: number, x1: number, y1: number): SsGrad =>
-  lin(x0, y0, x1, y1, [[0, "#2b251b"], [0.4, "#1b1712"], [1, "#100e0a"]]);
+const brass = (x0: number, y0: number, x1: number, y1: number): SsGrad =>
+  lin(x0, y0, x1, y1, [[0, "#fdf3d8"], [0.28, "#e5c684"], [0.62, "#c39a4b"], [0.85, "#8a6a33"], [1, "#634715"]]);
+const steel = (x0: number, y0: number, x1: number, y1: number): SsGrad =>
+  lin(x0, y0, x1, y1, [[0, "#f4f6f8"], [0.3, "#cfd5da"], [0.62, "#9aa1a8"], [0.86, "#6f767d"], [1, "#596066"]]);
+const walnut = (x0: number, y0: number, x1: number, y1: number): SsGrad =>
+  lin(x0, y0, x1, y1, [[0, "#7a5636"], [0.35, "#5d3f26"], [0.75, "#3f2a19"], [1, "#2b1c11"]]);
+const paperGrad = (x0: number, y0: number, x1: number, y1: number): SsGrad =>
+  lin(x0, y0, x1, y1, [[0, "#fffdf7"], [0.35, "#f7f0e0"], [0.72, "#e9dfc9"], [1, "#d8cbaf"]]);
 
 function rect(x: number, y: number, w: number, h: number, r: number, fill: string | SsGrad, xf?: SsXform, alpha?: number): SsMark {
   return { k: "rect", x, y, w, h, r, fill, xf, alpha };
@@ -311,32 +309,30 @@ function line(d: string, stroke: string, sw: number, xf?: SsXform, alpha?: numbe
 function circ(x: number, y: number, r: number, fill: string | SsGrad, xf?: SsXform, alpha?: number): SsMark {
   return { k: "circ", x, y, r, fill, xf, alpha };
 }
-function poly(pts: number[], stroke: string, sw: number, xf?: SsXform, alpha?: number): SsMark {
-  return { k: "poly", pts, stroke, sw, xf, alpha, cap: "round" };
-}
 
-function bolt(marks: SsMark[], x: number, y: number, r: number, xf: SsXform) {
-  marks.push(circ(x, y, r, "#2a2c30", xf));
-  marks.push(circ(x, y, r * 0.62, "#1b1d20", xf));
-  marks.push({ k: "path", d: `M${(x - r * 0.5).toFixed(2)},${(y - r * 0.45).toFixed(2)} A${(r * 0.9).toFixed(2)},${(r * 0.9).toFixed(2)} 0 0 1 ${(x + r * 0.2).toFixed(2)},${(y - r * 0.85).toFixed(2)}`, stroke: "rgba(210,216,222,0.55)", sw: 0.9, xf });
-}
-
-function helix(x0: number, y0: number, x1: number, y1: number, turns: number, radius: number) {
-  const front: number[] = [];
-  const back: number[] = [];
-  const total = Math.PI * 2 * turns;
-  const cx = (x0 + x1) / 2;
-  const step = 0.24;
-  for (let a = 0; a <= total; a += step) {
-    const t = a / total;
-    const y = y0 + (y1 - y0) * t;
-    const x = cx + radius * Math.sin(a);
-    if (Math.cos(a) >= 0) front.push(x, y);
-    else back.push(x, y);
+/** A coil spring between two points, drawn as a zigzag with round turns. */
+function springPath(x0: number, y0: number, x1: number, y1: number, turns: number, width: number) {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len;
+  const uy = dy / len;
+  const nx = -uy;
+  const ny = ux;
+  const steps = turns * 2;
+  let d = `M${x0.toFixed(2)},${y0.toFixed(2)}`;
+  for (let i = 1; i <= steps; i++) {
+    const t = i / (steps + 1);
+    const side = i % 2 === 0 ? 1 : -1;
+    const px = x0 + ux * len * t + nx * width * side;
+    const py = y0 + uy * len * t + ny * width * side;
+    d += ` L${px.toFixed(2)},${py.toFixed(2)}`;
   }
-  return { front, back };
+  d += ` L${x1.toFixed(2)},${y1.toFixed(2)}`;
+  return d;
 }
 
+/** The inked line on the drum, as points in drum space. */
 function tracePoints(s: SsSim) {
   const pts: number[] = [];
   const window = Math.PI * SS_DRUM.r;
@@ -352,101 +348,76 @@ function tracePoints(s: SsSim) {
 
 export type SsScene = { marks: SsMark[]; penY: number; traceLength: number };
 
+/** The whole instrument as draw marks. */
 export function ssScene(s: SsSim): SsScene {
   const marks: SsMark[] = [];
   const ground: SsXform = { ox: s.gx, oy: s.gy };
   const travel = ssPenTravel(s);
+
+  // Studio light behind the instrument, and its shadow on the table.
+  marks.push(circ(160, 192, 200, rad(160, 192, 200, [[0, "rgba(255,247,228,0.85)"], [0.55, "rgba(255,247,228,0.35)"], [1, "rgba(255,247,228,0)"]])));
+  marks.push({ k: "rect", x: 28 + s.gx * 0.6, y: SS_PLINTH.y + SS_PLINTH.h - 2, w: 264, h: 14, r: 7, fill: "rgba(90,68,38,0.20)" });
+
+  // The plinth: walnut with a brass lip.
+  marks.push(rect(SS_PLINTH.x, SS_PLINTH.y, SS_PLINTH.w, SS_PLINTH.h, SS_PLINTH.r, walnut(SS_PLINTH.x, SS_PLINTH.y, SS_PLINTH.x, SS_PLINTH.y + SS_PLINTH.h), ground));
+  marks.push(rect(SS_PLINTH.x + 3, SS_PLINTH.y + 2, SS_PLINTH.w - 6, 3, 1.5, "rgba(255,236,196,0.35)", ground));
+  marks.push(rect(SS_PLINTH.x, SS_PLINTH.y + SS_PLINTH.h - 6, SS_PLINTH.w, 6, 3, brass(SS_PLINTH.x, SS_PLINTH.y + SS_PLINTH.h - 6, SS_PLINTH.x, SS_PLINTH.y + SS_PLINTH.h), ground));
+
+  // The frame: two uprights and the cross beam.
+  for (const post of [SS_LEFT, SS_RIGHT]) {
+    marks.push(rect(post.x, post.y, post.w, post.h, 3, steel(post.x, post.y, post.x + post.w, post.y), ground));
+    marks.push(rect(post.x + 1, post.y + 1, 2, post.h - 2, 1, "rgba(255,255,255,0.55)", ground));
+    marks.push(rect(post.x - 2, post.y + post.h - 14, post.w + 4, 14, 3, brass(post.x - 2, post.y + post.h - 14, post.x - 2, post.y + post.h), ground));
+    marks.push(rect(post.x - 2, post.y - 2, post.w + 4, 12, 3, brass(post.x - 2, post.y - 2, post.x - 2, post.y + 10), ground));
+  }
+  marks.push(rect(SS_BEAM.x, SS_BEAM.y, SS_BEAM.w, SS_BEAM.h, SS_BEAM.r, brass(SS_BEAM.x, SS_BEAM.y, SS_BEAM.x, SS_BEAM.y + SS_BEAM.h), ground));
+  marks.push(rect(SS_BEAM.x + 4, SS_BEAM.y + 2, SS_BEAM.w - 8, 2.5, 1.2, "rgba(255,248,224,0.7)", ground));
+  for (const bx of [70, 196, 262]) {
+    marks.push(circ(bx, SS_BEAM.y + SS_BEAM.h / 2, 3.2, brass(bx - 3, SS_BEAM.y, bx + 3, SS_BEAM.y + SS_BEAM.h), ground));
+    marks.push(circ(bx, SS_BEAM.y + SS_BEAM.h / 2, 1.4, "#6b5227", ground));
+  }
+
+  // The rail the mass rides on, with its brass mounts.
+  marks.push(rect(58, SS_RAIL_Y - 3, 196, 6, 3, steel(58, SS_RAIL_Y - 3, 58, SS_RAIL_Y + 3), ground));
+  marks.push(rect(59, SS_RAIL_Y - 2.4, 194, 1.6, 0.8, "rgba(255,255,255,0.6)", ground));
+  for (const mx2 of [66, 246]) marks.push(rect(mx2 - 4, SS_RAIL_Y - 6, 8, 12, 2, brass(mx2 - 4, SS_RAIL_Y - 6, mx2 - 4, SS_RAIL_Y + 6), ground));
+
+  // The dashpot: a glass cylinder of oil with the piston rod into it.
+  marks.push(rect(SS_POT.x, SS_POT.y, SS_POT.w, SS_POT.h, SS_POT.r, lin(SS_POT.x, SS_POT.y, SS_POT.x, SS_POT.y + SS_POT.h, [[0, "rgba(255,255,255,0.75)"], [0.4, "rgba(232,238,240,0.55)"], [1, "rgba(176,188,192,0.5)"]]), ground));
+  marks.push(rect(SS_POT.x + 4, SS_POT.y + 7, SS_POT.w - 8, SS_POT.h - 14, 6, "rgba(197,150,66,0.55)", ground));
+  marks.push(rect(SS_POT.x + 4, SS_POT.y + 7, SS_POT.w - 8, 3, 1.5, "rgba(255,236,190,0.6)", ground));
+  marks.push(rect(SS_POT.x + 1.5, SS_POT.y + 3, 2.5, SS_POT.h - 6, 1.2, "rgba(255,255,255,0.85)", ground));
+  marks.push(rect(SS_POT.x + SS_POT.w - 4, SS_POT.y + 3, 2, SS_POT.h - 6, 1, "rgba(255,255,255,0.45)", ground));
+
+  // The carriage, the piston rod and the link up to the mass.
+  const carX = SS_MASS.x + s.x;
+  marks.push(rect(carX - 11, SS_RAIL_Y - 9, 22, 18, 3, brass(carX - 11, SS_RAIL_Y - 9, carX - 11, SS_RAIL_Y + 9), ground));
+  marks.push(rect(carX - 9, SS_RAIL_Y - 7, 18, 2, 1, "rgba(255,248,226,0.6)", ground));
+  marks.push(rect(carX + 6, SS_POT.y + SS_POT.h / 2 - 2.2, SS_POT.x + 30 - (carX + 6), 4.4, 2, steel(0, SS_POT.y, 0, SS_POT.y + SS_POT.h), ground));
+  marks.push(rect(SS_POT.x + 28, SS_POT.y + 6, 5, SS_POT.h - 12, 2, "#9aa1a8", ground));
+  marks.push(rect(carX - 2, SS_RAIL_Y - 26, 4, 18, 2, steel(carX - 2, SS_RAIL_Y - 26, carX + 2, SS_RAIL_Y - 8), ground));
+
+  // The mass: a heavy steel block with a brass band, on its spring.
+  const mx = SS_MASS.x + s.x;
+  const my = SS_MASS.y + s.y;
+  marks.push(line(springPath(SS_MASS.x, SS_SPRING_TOP, mx, my - SS_MASS.h / 2 - 2, 7, 9), "#8d949b", 2.6, ground));
+  marks.push(line(springPath(SS_MASS.x - 1, SS_SPRING_TOP, mx - 1, my - SS_MASS.h / 2 - 2, 7, 9), "rgba(255,255,255,0.7)", 1, ground));
+  marks.push(circ(mx, my - SS_MASS.h / 2 - 4, 4, brass(mx - 4, my - SS_MASS.h / 2 - 8, mx + 4, my - SS_MASS.h / 2), ground));
+  marks.push(rect(mx - SS_MASS.w / 2 + 3, my + SS_MASS.h / 2 - 1, SS_MASS.w - 6, 8, 4, "rgba(70,54,30,0.22)", ground));
+  marks.push(rect(mx - SS_MASS.w / 2, my - SS_MASS.h / 2, SS_MASS.w, SS_MASS.h, SS_MASS.r, lin(mx - SS_MASS.w / 2, my - SS_MASS.h / 2, mx + SS_MASS.w / 2, my + SS_MASS.h / 2, [[0, "#e7eaec"], [0.22, "#aeb5bb"], [0.52, "#7f868d"], [0.78, "#5d646b"], [1, "#474d53"]]), ground));
+  marks.push(rect(mx - SS_MASS.w / 2 + 4, my - SS_MASS.h / 2 + 3, SS_MASS.w - 8, 5, 2.5, "rgba(255,255,255,0.55)", ground));
+  marks.push(rect(mx - SS_MASS.w / 2 - 2, my - 6, SS_MASS.w + 4, 12, 3, brass(mx - SS_MASS.w / 2, my - 6, mx + SS_MASS.w / 2, my + 6), ground));
+  marks.push(rect(mx - SS_MASS.w / 2 + 4, my - SS_MASS.h / 2 + 12, SS_MASS.w - 8, 3, 1.5, "rgba(40,44,48,0.18)", ground));
+
+  // The paper drum, turning about a vertical axis.
   const d = SS_DRUM;
   const left = d.x - d.r;
   const right = d.x + d.r;
-  const baseTop = SS_PLINTH.y;
+  marks.push(rect(left - 3, d.top - 6, d.r * 2 + 6, d.h + 12, 6, brass(left - 3, d.top - 6, left - 3, d.top + d.h + 6), ground));
+  marks.push(rect(left, d.top, d.r * 2, d.h, 4, lin(left, d.top, right, d.top, [[0, "#7d6533"], [0.18, "#d9bd82"], [0.5, "#f6ead0"], [0.82, "#d9bd82"], [1, "#7d6533"]]), ground));
+  marks.push(rect(left + 2, SS_PAPER_TOP, d.r * 2 - 4, SS_PAPER_BOTTOM - SS_PAPER_TOP, 2, paperGrad(left, SS_PAPER_TOP, right, SS_PAPER_BOTTOM), ground));
 
-  marks.push(circ(150, 200, 205, rad(150, 200, 205, [[0, "rgba(255,250,236,0.75)"], [0.6, "rgba(255,250,236,0.22)"], [1, "rgba(255,250,236,0)"]])));
-  marks.push({ k: "rect", x: SS_PLINTH.x + 6, y: baseTop + SS_PLINTH.h - 3, w: SS_PLINTH.w - 4, h: 16, r: 7, fill: "rgba(46,38,24,0.26)" });
-  marks.push({ k: "rect", x: SS_PLINTH.x + 2, y: baseTop + SS_PLINTH.h - 1, w: SS_PLINTH.w - 2, h: 8, r: 4, fill: "rgba(46,38,24,0.14)" });
-
-  marks.push(rect(SS_PLINTH.x, SS_PLINTH.y, SS_PLINTH.w, SS_PLINTH.h, 2, iron(SS_PLINTH.x, SS_PLINTH.y, SS_PLINTH.x, SS_PLINTH.y + SS_PLINTH.h), ground));
-  marks.push(rect(SS_PLINTH.x + 1, SS_PLINTH.y + 1, SS_PLINTH.w - 2, 2, 1, "rgba(190,198,206,0.30)", ground));
-  marks.push(rect(SS_PLINTH.x + 1, SS_PLINTH.y + SS_PLINTH.h - 4, SS_PLINTH.w - 2, 3, 1, "rgba(8,9,10,0.55)", ground));
-  for (const bx of [SS_PLINTH.x + 10, SS_PLINTH.x + 30, SS_PLINTH.x + SS_PLINTH.w - 30, SS_PLINTH.x + SS_PLINTH.w - 10]) {
-    bolt(marks, bx, SS_PLINTH.y + 9, 3.4, ground);
-  }
-
-  for (const post of [SS_LEFT, SS_RIGHT]) {
-    marks.push(rect(post.x - 6, post.y + post.h - 10, post.w + 12, 10, 1, iron(post.x - 6, post.y + post.h - 10, post.x - 6, post.y + post.h), ground));
-    bolt(marks, post.x - 2, post.y + post.h - 5, 2.4, ground);
-    bolt(marks, post.x + post.w + 2, post.y + post.h - 5, 2.4, ground);
-    marks.push(rect(post.x, post.y, post.w, post.h, 0, section(post.x, post.y, post.x + post.w, post.y), ground));
-    marks.push(rect(post.x, post.y, 1.6, post.h, 0, "rgba(214,220,226,0.28)", ground));
-    marks.push(rect(post.x + post.w - 1.6, post.y, 1.6, post.h, 0, "rgba(6,7,8,0.5)", ground));
-    marks.push(rect(post.x - 5, post.y + 4, post.w + 10, 8, 1, iron(post.x - 5, post.y + 4, post.x - 5, post.y + 12), ground));
-    bolt(marks, post.x + post.w / 2, post.y + 8, 2.2, ground);
-  }
-
-  marks.push(rect(SS_BEAM.x + 2, SS_BEAM.y + SS_BEAM.h, SS_BEAM.w - 4, 5, 2, "rgba(8,9,11,0.35)", ground));
-  marks.push(rect(SS_BEAM.x, SS_BEAM.y, SS_BEAM.w, SS_BEAM.h, 1, section(SS_BEAM.x, SS_BEAM.y, SS_BEAM.x, SS_BEAM.y + SS_BEAM.h), ground));
-  marks.push(rect(SS_BEAM.x + 1, SS_BEAM.y + 1, SS_BEAM.w - 2, 2, 0.5, "rgba(214,220,226,0.34)", ground));
-  marks.push(rect(SS_BEAM.x + 1, SS_BEAM.y + SS_BEAM.h - 2, SS_BEAM.w - 2, 2, 0.5, "rgba(6,7,8,0.5)", ground));
-  for (const gx of [SS_BEAM.x + 14, SS_BEAM.x + SS_BEAM.w - 14, SS_MASS.x]) bolt(marks, gx, SS_BEAM.y + SS_BEAM.h / 2, 2.8, ground);
-
-  marks.push(rect(56, SS_RAIL_Y - 2, 196, 5, 0.5, section(56, SS_RAIL_Y - 2, 56, SS_RAIL_Y + 3), ground));
-  marks.push(rect(57, SS_RAIL_Y - 1.6, 194, 1.2, 0.5, "rgba(214,220,226,0.30)", ground));
-  for (const cx2 of [62, 246]) {
-    marks.push(rect(cx2 - 5, SS_RAIL_Y - 6, 10, 13, 1, iron(cx2 - 5, SS_RAIL_Y - 6, cx2 - 5, SS_RAIL_Y + 7), ground));
-    bolt(marks, cx2, SS_RAIL_Y, 1.9, ground);
-  }
-
-  const panX = 150;
-  const panY = 294;
-  const panW = 100;
-  const panH = 26;
-  marks.push(rect(panX - 2, panY + panH - 4, panW + 4, 8, 2, "rgba(40,32,20,0.20)", ground));
-  marks.push(rect(panX, panY, panW, panH, 2, iron(panX, panY, panX, panY + panH), ground));
-  marks.push(rect(panX + 1, panY + 1, panW - 2, 1.6, 0.8, "rgba(206,213,220,0.34)", ground));
-  marks.push(rect(panX + 3, panY + 4, panW - 6, panH - 8, 3, oil(panX, panY + 4, panX, panY + panH - 4), ground));
-  marks.push({ k: "path", d: `M${panX + 6},${panY + 6} Q${panX + panW / 2},${panY + 2} ${panX + panW - 6},${panY + 6}`, stroke: "rgba(180,150,96,0.35)", sw: 1.2, xf: ground });
-
-  const carX = SS_MASS.x + s.x;
-  marks.push(rect(carX - 12, SS_RAIL_Y - 8, 24, 16, 1.5, iron(carX - 12, SS_RAIL_Y - 8, carX - 12, SS_RAIL_Y + 8), ground));
-  marks.push(rect(carX - 11, SS_RAIL_Y - 7, 22, 1.6, 0.8, "rgba(206,213,220,0.30)", ground));
-  bolt(marks, carX, SS_RAIL_Y, 2.2, ground);
-  marks.push(rect(carX - 2.2, SS_RAIL_Y - 28, 4.4, 20, 0.5, section(carX - 2.2, SS_RAIL_Y - 28, carX + 2.2, SS_RAIL_Y - 8), ground));
-  marks.push(rect(carX - 5.5, SS_RAIL_Y + 6, 11, 34, 0.5, lin(carX - 5.5, 0, carX + 5.5, 0, [[0, "#6d737a"], [0.4, "#4a4f55"], [1, "#2a2d31"]]), ground));
-  marks.push(rect(carX - 5.5, SS_RAIL_Y + 6, 1.3, 34, 0.5, "rgba(214,220,226,0.45)", ground));
-  marks.push(rect(carX - 5.5, SS_RAIL_Y + 34, 11, 6, 0.5, "#202327", ground));
-
-  const mx = SS_MASS.x + s.x;
-  const my = SS_MASS.y + s.y;
-  const mw = SS_MASS.w;
-  const mh = SS_MASS.h;
-  marks.push(rect(mx - mw / 2 + 4, my + mh / 2 - 2, mw - 6, 8, 3, "rgba(40,34,22,0.28)", ground));
-  marks.push(rect(mx - mw / 2, my - mh / 2, mw, mh, 2, lin(mx - mw / 2, my - mh / 2, mx + mw / 2, my + mh / 2, [[0, "#4a4f55"], [0.22, "#33373c"], [0.6, "#22252a"], [1, "#131518"]]), ground));
-  marks.push(rect(mx - mw / 2 + 1, my - mh / 2 + 1, mw - 2, 3.2, 0.6, "rgba(224,230,236,0.55)", ground));
-  marks.push({ k: "path", d: `M${(mx - mw / 2 + 1).toFixed(2)},${(my + mh / 2 - 1).toFixed(2)} L${(mx - mw / 2 + 1).toFixed(2)},${(my - mh / 2 + 1).toFixed(2)} L${(mx + mw / 2 - 1).toFixed(2)},${(my - mh / 2 + 1).toFixed(2)}`, stroke: "rgba(226,232,238,0.5)", sw: 1.1, xf: ground });
-  marks.push({ k: "path", d: `M${(mx + mw / 2 - 1).toFixed(2)},${(my - mh / 2 + 1).toFixed(2)} L${(mx + mw / 2 - 1).toFixed(2)},${(my + mh / 2 - 1).toFixed(2)} L${(mx - mw / 2 + 1).toFixed(2)},${(my + mh / 2 - 1).toFixed(2)}`, stroke: "rgba(6,7,8,0.65)", sw: 1.2, xf: ground });
-  marks.push(rect(mx - mw / 2 + 1, my - mh / 2 + 10, mw - 2, 1.6, 0.5, "rgba(8,9,10,0.45)", ground));
-  marks.push(rect(mx - mw / 2 + 1, my + mh / 2 - 3, mw - 2, 2, 0.6, "rgba(6,7,8,0.55)", ground));
-  marks.push(rect(mx - 8, my - mh / 2 - 5, 16, 7, 1.5, section(mx - 8, my - mh / 2 - 5, mx - 8, my - mh / 2 + 2), ground));
-  bolt(marks, mx, my - mh / 2 - 1.5, 1.8, ground);
-
-  const helixTop = SS_SPRING_TOP + 2;
-  const helixBottom = my - mh / 2 - 6;
-  const coil = helix(SS_MASS.x, helixTop, mx, helixBottom, 11, 9);
-  if (coil.back.length >= 4) marks.push(poly(coil.back, "#2b2e31", 1.7, ground));
-  if (coil.front.length >= 4) marks.push(poly(coil.front, "#8b9198", 1.7, ground));
-  marks.push(rect(mx - 7, helixBottom - 1, 14, 4, 1, "#43474c", ground));
-
-  marks.push(rect(left - 2, d.top + d.h - 2, d.r * 2 + 4, 8, 2, "rgba(40,34,22,0.22)", ground));
-  marks.push(rect(left, d.top, d.r * 2, d.h, 2, lin(left, d.top, right, d.top, [[0, "#0a0b0d"], [0.16, "#2a2d32"], [0.42, "#191b1f"], [0.72, "#101216"], [1, "#07080a"]]), ground));
-  marks.push(rect(left + 2, SS_PAPER_TOP, d.r * 2 - 4, SS_PAPER_BOTTOM - SS_PAPER_TOP, 0, smoked(left, SS_PAPER_TOP, right, SS_PAPER_BOTTOM), ground));
-  marks.push(rect(left + 2, SS_PAPER_TOP, d.r * 2 - 4, SS_PAPER_BOTTOM - SS_PAPER_TOP, 0, lin(left, 0, right, 0, [[0, "rgba(0,0,0,0.55)"], [0.14, "rgba(255,255,255,0.05)"], [0.34, "rgba(255,255,255,0.13)"], [0.6, "rgba(0,0,0,0.05)"], [0.88, "rgba(0,0,0,0.30)"], [1, "rgba(0,0,0,0.60)"]]), ground));
-
-  for (const rimY of [d.top + 1, d.top + d.h - 1]) {
-    const isTop = rimY === d.top + 1;
-    marks.push({ k: "path", d: `M${left - 1},${rimY} A${d.r + 1},${7} 0 0 1 ${right + 1},${rimY}`, stroke: "#1b1d20", sw: 5, xf: ground });
-    marks.push({ k: "path", d: `M${left + 2},${rimY - 1} A${d.r - 2},${6} 0 0 1 ${right - 2},${rimY - 1}`, stroke: isTop ? "rgba(196,203,210,0.45)" : "rgba(120,126,132,0.22)", sw: 1.2, xf: ground });
-  }
-
+  // Time marks printed on the paper every SS_TIME_MARK seconds, turning with it.
   const speed = ssPaperSpeed(s);
   const spacing = SS_TIME_MARK * speed;
   const window = Math.PI * d.r;
@@ -458,53 +429,62 @@ export function ssScene(s: SsSim): SsScene {
     if (age < 0 || age > window) continue;
     const th = age / d.r;
     const x = d.x + d.r * Math.sin(th);
-    const alpha = 0.30 * Math.max(0, Math.cos(th));
+    const alpha = 0.62 * Math.max(0, Math.cos(th));
     const major = Math.round(sMark / spacing) % 6 === 0;
-    marks.push({ k: "path", d: `M${x.toFixed(2)},${SS_PAPER_TOP + 2} L${x.toFixed(2)},${SS_PAPER_BOTTOM - 2}`, stroke: "rgba(226,220,200,0.9)", sw: major ? 0.9 : 0.6, alpha, xf: ground });
+    marks.push({ k: "path", d: `M${x.toFixed(2)},${SS_PAPER_TOP + 3} L${x.toFixed(2)},${SS_PAPER_BOTTOM - 3}`, stroke: "#9c8557", sw: major ? 1.4 : 0.9, alpha, xf: ground });
   }
-  marks.push({ k: "path", d: `M${left + 2},${SS_PEN_Y} L${right - 2},${SS_PEN_Y}`, stroke: "rgba(226,220,200,0.7)", sw: 0.6, alpha: 0.3, xf: ground });
+  marks.push({ k: "path", d: `M${left + 2},${SS_PEN_Y} L${right - 2},${SS_PEN_Y}`, stroke: "#b09468", sw: 0.8, alpha: 0.6, xf: ground });
 
+  // The trace itself.
   const pts = tracePoints(s);
-  if (pts.length >= 4) {
-    marks.push(poly(pts, "rgba(12,12,14,0.55)", 2.6, ground, 0.5));
-    marks.push(poly(pts, INK_LIGHT, 0.9, ground, 0.95));
+  if (pts.length >= 4) marks.push({ k: "poly", pts, stroke: INK, sw: 1.5, alpha: 0.92, xf: ground });
+
+  // The drum's edge shading, over the paper and the ink, so the trace sinks
+  // into the curve as it goes round.
+  marks.push(rect(left + 2, SS_PAPER_TOP, d.r * 2 - 4, SS_PAPER_BOTTOM - SS_PAPER_TOP, 0, lin(left, 0, right, 0, [[0, "rgba(64,50,26,0.60)"], [0.10, "rgba(74,58,30,0.14)"], [0.28, "rgba(255,252,240,0.42)"], [0.44, "rgba(255,255,255,0.06)"], [0.70, "rgba(74,58,30,0.12)"], [0.90, "rgba(64,50,26,0.30)"], [1, "rgba(50,38,20,0.62)"]]), ground));
+  marks.push(rect(left + 2, SS_PAPER_TOP, 10, SS_PAPER_BOTTOM - SS_PAPER_TOP, 0, lin(left + 2, 0, left + 12, 0, [[0, "rgba(90,72,40,0.30)"], [1, "rgba(90,72,40,0)"]]), ground));
+  marks.push(rect(right - 12, SS_PAPER_TOP, 10, SS_PAPER_BOTTOM - SS_PAPER_TOP, 0, lin(right - 12, 0, right - 2, 0, [[0, "rgba(90,72,40,0)"], [1, "rgba(90,72,40,0.30)"]]), ground));
+  marks.push(rect(left + 2, SS_PAPER_TOP, d.r * 2 - 4, 5, 1, "rgba(70,56,32,0.18)", ground));
+  marks.push(rect(left + 2, SS_PAPER_BOTTOM - 5, d.r * 2 - 4, 5, 1, "rgba(70,56,32,0.18)", ground));
+
+  // Rims top and bottom: two ellipses each, so the drum reads as a cylinder.
+  const rimRy = 7;
+  for (const rimY of [d.top + 2, d.top + d.h - 2]) {
+    const top = rimY === d.top + 2;
+    marks.push({ k: "path", d: `M${left - 1},${rimY} A${d.r + 1},${rimRy} 0 0 1 ${right + 1},${rimY}`, stroke: top ? "#8a6a33" : "#5b4420", sw: 5, xf: ground, alpha: 0.9 });
+    marks.push({ k: "path", d: `M${left + 4},${rimY} A${d.r - 3},${rimRy - 2} 0 0 1 ${right - 4},${rimY}`, stroke: top ? "#f6e6bd" : "#d8b364", sw: 2, xf: ground, alpha: 0.8 });
   }
 
-  marks.push(rect(d.x - 4.5, d.top + d.h - 3, 9, baseTop - (d.top + d.h) + 3, 1, section(d.x - 4.5, 0, d.x + 4.5, 0), ground));
-  marks.push(rect(d.x - 4.5, d.top + d.h - 3, 1.4, baseTop - (d.top + d.h) + 3, 0.4, "rgba(200,207,214,0.26)", ground));
-  marks.push(rect(d.x - 11, d.top + d.h - 4, 22, 8, 1.5, iron(d.x - 11, d.top + d.h - 4, d.x - 11, d.top + d.h + 4), ground));
-  marks.push(rect(d.x - 11, baseTop - 9, 22, 9, 1.5, iron(d.x - 11, baseTop - 9, d.x - 11, baseTop), ground));
-  bolt(marks, d.x, baseTop - 4.5, 2, ground);
+  // The drum's stand and collar.
+  marks.push(rect(d.x - 5, d.top + d.h - 2, 10, SS_PLINTH.y - (d.top + d.h) + 2, 3, steel(d.x - 5, 0, d.x + 5, 0), ground));
+  marks.push(rect(d.x - 12, d.top + d.h - 2, 24, 9, 3, brass(d.x - 12, d.top + d.h - 2, d.x - 12, d.top + d.h + 7), ground));
 
+  // The stylus, from the mass to the paper.
   const tipX = d.x;
   const tipY = SS_PEN_Y + travel;
-  const armFromX = mx + mw / 2 - 2;
+  const armFromX = mx + SS_MASS.w / 2 - 2;
   const armFromY = my;
-  const midX = (armFromX + tipX) / 2;
-  const midY = (armFromY + tipY) / 2 + 2;
-  marks.push(line(`M${armFromX.toFixed(2)},${armFromY.toFixed(2)} L${midX.toFixed(2)},${midY.toFixed(2)}`, "#4a4e53", 1.8, ground));
-  marks.push(line(`M${midX.toFixed(2)},${midY.toFixed(2)} L${tipX.toFixed(2)},${tipY.toFixed(2)}`, "#5c6167", 1.1, ground));
-  marks.push(line(`M${armFromX.toFixed(2)},${(armFromY - 0.8).toFixed(2)} L${tipX.toFixed(2)},${(tipY - 0.7).toFixed(2)}`, "rgba(206,213,220,0.55)", 0.5, ground));
-  marks.push(circ(armFromX, armFromY, 2.6, "#3a3d41", ground));
-  marks.push(circ(tipX, tipY, 0.9, "rgba(236,226,200,0.95)", ground));
+  marks.push(line(`M${armFromX.toFixed(2)},${armFromY.toFixed(2)} L${(tipX - 4).toFixed(2)},${(tipY + 2).toFixed(2)}`, "#8a6a33", 3.4, ground));
+  marks.push(line(`M${armFromX.toFixed(2)},${(armFromY - 1.2).toFixed(2)} L${(tipX - 4).toFixed(2)},${(tipY + 0.8).toFixed(2)}`, "rgba(255,242,206,0.8)", 1.2, ground));
+  marks.push(circ(armFromX, armFromY, 3.4, brass(armFromX - 3, armFromY - 3, armFromX + 3, armFromY + 3), ground));
+  marks.push(line(`M${(tipX - 4).toFixed(2)},${(tipY + 2).toFixed(2)} L${tipX.toFixed(2)},${tipY.toFixed(2)}`, "#4a3a20", 2, ground));
+  marks.push(circ(tipX, tipY, 1.4, INK, ground));
 
+  // Controls on the plinth: a paper-speed knob and a fresh-sheet lever.
   const knobX = 274;
   const knobY = 338;
   const kn = s.paperIdx;
-  marks.push(circ(knobX + 1.5, knobY + 2, 11, "rgba(40,34,22,0.22)", ground));
-  marks.push(circ(knobX, knobY, 10, iron(knobX - 10, knobY - 10, knobX + 10, knobY + 10), ground));
-  marks.push(circ(knobX, knobY, 7, lin(knobX - 7, knobY - 7, knobX + 7, knobY + 7, [[0, "#8b9299"], [0.45, "#616870"], [1, "#34383d"]]), ground));
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2;
-    marks.push(line(`M${(knobX + Math.cos(a) * 8.4).toFixed(2)},${(knobY + Math.sin(a) * 8.4).toFixed(2)} L${(knobX + Math.cos(a) * 9.6).toFixed(2)},${(knobY + Math.sin(a) * 9.6).toFixed(2)}`, "rgba(10,11,12,0.6)", 0.7, ground));
-  }
+  marks.push(circ(knobX, knobY, 11, brass(knobX - 11, knobY - 11, knobX + 11, knobY + 11), ground));
+  marks.push(circ(knobX, knobY, 7.5, lin(knobX - 8, knobY - 8, knobX + 8, knobY + 8, [[0, "#fff8e6"], [0.5, "#e2c184"], [1, "#a2813c"]]), ground));
   const ka = -Math.PI / 2 + (kn - 1) * (Math.PI / 3);
-  marks.push(line(`M${knobX.toFixed(2)},${knobY.toFixed(2)} L${(knobX + Math.cos(ka) * 6).toFixed(2)},${(knobY + Math.sin(ka) * 6).toFixed(2)}`, "rgba(226,220,200,0.85)", 1.2, ground));
+  marks.push(line(`M${knobX.toFixed(2)},${knobY.toFixed(2)} L${(knobX + Math.cos(ka) * 6.4).toFixed(2)},${(knobY + Math.sin(ka) * 6.4).toFixed(2)}`, "#3b2d15", 1.6, ground));
+  for (let i = 0; i < 3; i++) {
+    const a = -Math.PI / 2 + (i - 1) * (Math.PI / 3);
+    marks.push(circ(knobX + Math.cos(a) * 13.5, knobY + Math.sin(a) * 13.5, 1.1, "#7c6132", ground));
+  }
   const levX = 44;
-  marks.push(rect(levX - 9, knobY - 3, 18, 6, 1, lin(levX - 9, knobY - 3, levX - 9, knobY + 3, [[0, "#8b9299"], [0.5, "#5d646b"], [1, "#31353a"]]), ground));
-  marks.push(rect(levX - 8, knobY - 3, 16, 1.2, 0.6, "rgba(206,213,220,0.30)", ground));
-  marks.push(circ(levX, knobY, 4.4, iron(levX - 4.4, knobY - 4.4, levX + 4.4, knobY + 4.4), ground));
-  marks.push(rect(levX - 6, knobY - 8, 12, 4, 1, "#3d4145", ground));
+  marks.push(rect(levX - 9, knobY - 8, 18, 16, 3, brass(levX - 9, knobY - 8, levX - 9, knobY + 8), ground));
+  marks.push(rect(levX - 6, knobY - 5, 12, 4, 2, "rgba(255,248,226,0.7)", ground));
 
   return { marks, penY: tipY, traceLength: pts.length / 2 };
 }
