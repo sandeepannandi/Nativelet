@@ -19,6 +19,7 @@ const components = {
   cardwallet: { dir: "packages/ui/src/components/card-wallet", files: ["CardWallet.tsx", "walletMath.ts", "Example.tsx"] },
   tapemeasure: { dir: "packages/ui/src/components/tape-measure", files: ["TapeMeasure.tsx", "tapeMath.ts", "Example.tsx"] },
   stirling: { dir: "packages/ui/src/components/stirling-engine", files: ["StirlingEngine.tsx", "stirlingMath.ts", "Example.tsx"] },
+  seismo: { dir: "packages/ui/src/components/seismograph", files: ["Seismograph.tsx", "seismoMath.ts", "Example.tsx"] },
   mirror: { dir: "packages/ui/src/components/anamorphic-mirror", files: ["AnamorphicMirror.tsx", "mirrorMath.ts", "Example.tsx"] },
   tensegrity: { dir: "packages/ui/src/components/tensegrity-table", files: ["TensegrityTable.tsx", "tensegrityMath.ts", "Example.tsx"] },
   upload: { dir: "packages/ui/src/components/upload-morph", files: ["UploadMorph.tsx", "uploadMath.ts", "Example.tsx"] },
@@ -168,6 +169,7 @@ export default function Home() {
     capsule: read(components.capsule.dir, components.capsule.files),
     tapemeasure: read(components.tapemeasure.dir, components.tapemeasure.files),
     stirling: read(components.stirling.dir, components.stirling.files),
+    seismo: read(components.seismo.dir, components.seismo.files),
   };
   return <NativeletSite sources={sources} />;
   }
