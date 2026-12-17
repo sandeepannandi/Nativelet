@@ -77,8 +77,8 @@ function drawMark(ctx: CanvasRenderingContext2D, m: SsMark) {
   ctx.restore();
 }
 
-const KNOB = { x: 274, y: 372, r: 16 };
-const LEVER = { x: 44, y: 372, r: 15 };
+const KNOB = { x: 274, y: 338, r: 16 };
+const LEVER = { x: 44, y: 338, r: 15 };
 
 export function SeismographPreview() {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -161,7 +161,7 @@ export function SeismographPreview() {
       if (moved < 6) {
         // a tap on the paper lifts the stylus and starts a fresh sheet
         const [x, y] = pos(e);
-        if (y > 148 && y < 252 && x > 182 && x < 294) {
+        if (y > 114 && y < 218 && x > 182 && x < 294) {
           ssNewSheet(sim.current);
           setDrawn(0);
         }

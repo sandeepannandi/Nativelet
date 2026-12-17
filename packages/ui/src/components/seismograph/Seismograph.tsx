@@ -111,8 +111,8 @@ function drawMark(c: Rec, m: SsMark) {
   if (xf) c.restore();
 }
 
-const KNOB = { x: 274, y: 372, r: 16 };
-const LEVER = { x: 44, y: 372, r: 15 };
+const KNOB = { x: 274, y: 338, r: 16 };
+const LEVER = { x: 44, y: 338, r: 15 };
 
 export function Seismograph({ size, paused = false, paperSpeed = 1, reducedMotion, style }: SeismographProps) {
   const windowWidth = useWindowDimensions().width;
@@ -201,7 +201,7 @@ export function Seismograph({ size, paused = false, paperSpeed = 1, reducedMotio
         ssNewSheet(sim.current);
       } else if (holding.current) {
         ssReleaseFinger(sim.current);
-        if (moved < 6 && y > 148 && y < 252 && x > 182 && x < 294) ssNewSheet(sim.current);
+        if (moved < 6 && y > 114 && y < 218 && x > 182 && x < 294) ssNewSheet(sim.current);
       }
       holding.current = false;
       control.current = '';
