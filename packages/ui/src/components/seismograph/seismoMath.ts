@@ -20,7 +20,7 @@
  */
 
 export const SS_W = 320;
-export const SS_H = 440;
+export const SS_H = 406;
 
 /** Natural frequency of the suspension, radians per second (0.7 Hz). It sits
  * below anything a hand shakes at, which is how a real seismometer is built:
@@ -55,27 +55,27 @@ export const SS_PAPER_SPEEDS = [3, 6, 12] as const;
 export const SS_PAPER_DEFAULT = 1;
 
 /** The paper drum. A cylinder turning about a vertical axis, seen from the front. */
-export const SS_DRUM = { x: 238, y: 200, r: 56, top: 148, h: 104 };
+export const SS_DRUM = { x: 238, y: 166, r: 56, top: 114, h: 104 };
 /** Where the stylus meets the paper, measured down from the drum's top. */
-export const SS_PEN_Y = 200;
+export const SS_PEN_Y = 166;
 /** The paper band on the drum, top and bottom. Beyond it the pen has nothing to write on. */
-export const SS_PAPER_TOP = 168;
-export const SS_PAPER_BOTTOM = 232;
+export const SS_PAPER_TOP = 134;
+export const SS_PAPER_BOTTOM = 198;
 /** Printed time marks every this many seconds of paper. */
 export const SS_TIME_MARK = 5;
 
 /** The plinth the whole instrument stands on. */
-export const SS_PLINTH = { x: 20, y: 356, w: 280, h: 32, r: 8 };
+export const SS_PLINTH = { x: 20, y: 322, w: 280, h: 32, r: 8 };
 /** Frame uprights and the cross beam the mass hangs from. */
-export const SS_LEFT = { x: 38, y: 116, w: 12, h: 240 };
-export const SS_RIGHT = { x: 270, y: 116, w: 12, h: 240 };
-export const SS_BEAM = { x: 34, y: 116, w: 252, h: 16, r: 4 };
+export const SS_LEFT = { x: 38, y: 82, w: 12, h: 240 };
+export const SS_RIGHT = { x: 270, y: 82, w: 12, h: 240 };
+export const SS_BEAM = { x: 34, y: 82, w: 252, h: 16, r: 4 };
 /** The mass at rest, its spring and its carriage rail. */
-export const SS_MASS = { x: 104, y: 214, w: 58, h: 52, r: 8 };
-export const SS_SPRING_TOP = 132;
-export const SS_RAIL_Y = 306;
+export const SS_MASS = { x: 104, y: 180, w: 62, h: 56, r: 8 };
+export const SS_SPRING_TOP = 98;
+export const SS_RAIL_Y = 272;
 /** The dashpot that damps the mass. */
-export const SS_POT = { x: 150, y: 288, w: 100, h: 28, r: 10 };
+export const SS_POT = { x: 150, y: 254, w: 100, h: 28, r: 10 };
 
 export type SsGrad = { x0: number; y0: number; x1?: number; y1?: number; radial?: boolean; radius?: number; stops: [number, string][] };
 export type SsXform = { rot?: number; sx?: number; sy?: number; px?: number; py?: number; ox: number; oy: number };
@@ -355,7 +355,7 @@ export function ssScene(s: SsSim): SsScene {
   const travel = ssPenTravel(s);
 
   // Studio light behind the instrument, and its shadow on the table.
-  marks.push(circ(160, 226, 200, rad(160, 226, 200, [[0, "rgba(255,247,228,0.85)"], [0.55, "rgba(255,247,228,0.35)"], [1, "rgba(255,247,228,0)"]])));
+  marks.push(circ(160, 192, 200, rad(160, 192, 200, [[0, "rgba(255,247,228,0.85)"], [0.55, "rgba(255,247,228,0.35)"], [1, "rgba(255,247,228,0)"]])));
   marks.push({ k: "rect", x: 28 + s.gx * 0.6, y: SS_PLINTH.y + SS_PLINTH.h - 2, w: 264, h: 14, r: 7, fill: "rgba(90,68,38,0.20)" });
 
   // The plinth: walnut with a brass lip.
@@ -403,10 +403,11 @@ export function ssScene(s: SsSim): SsScene {
   marks.push(line(springPath(SS_MASS.x, SS_SPRING_TOP, mx, my - SS_MASS.h / 2 - 2, 7, 9), "#8d949b", 2.6, ground));
   marks.push(line(springPath(SS_MASS.x - 1, SS_SPRING_TOP, mx - 1, my - SS_MASS.h / 2 - 2, 7, 9), "rgba(255,255,255,0.7)", 1, ground));
   marks.push(circ(mx, my - SS_MASS.h / 2 - 4, 4, brass(mx - 4, my - SS_MASS.h / 2 - 8, mx + 4, my - SS_MASS.h / 2), ground));
-  marks.push(rect(mx - SS_MASS.w / 2, my - SS_MASS.h / 2, SS_MASS.w, SS_MASS.h, SS_MASS.r, steel(mx - SS_MASS.w / 2, my - SS_MASS.h / 2, mx + SS_MASS.w / 2, my + SS_MASS.h / 2), ground));
-  marks.push(rect(mx - SS_MASS.w / 2 + 3, my - SS_MASS.h / 2 + 3, SS_MASS.w - 6, 6, 3, "rgba(255,255,255,0.5)", ground));
-  marks.push(rect(mx - SS_MASS.w / 2 - 1, my - 4, SS_MASS.w + 2, 9, 2, brass(mx - SS_MASS.w / 2, my - 4, mx + SS_MASS.w / 2, my + 5), ground));
-  marks.push(rect(mx - SS_MASS.w / 2 + 2, my + SS_MASS.h / 2 - 5, SS_MASS.w - 4, 4, 2, "rgba(40,44,48,0.25)", ground));
+  marks.push(rect(mx - SS_MASS.w / 2 + 3, my + SS_MASS.h / 2 - 1, SS_MASS.w - 6, 8, 4, "rgba(70,54,30,0.22)", ground));
+  marks.push(rect(mx - SS_MASS.w / 2, my - SS_MASS.h / 2, SS_MASS.w, SS_MASS.h, SS_MASS.r, lin(mx - SS_MASS.w / 2, my - SS_MASS.h / 2, mx + SS_MASS.w / 2, my + SS_MASS.h / 2, [[0, "#e7eaec"], [0.22, "#aeb5bb"], [0.52, "#7f868d"], [0.78, "#5d646b"], [1, "#474d53"]]), ground));
+  marks.push(rect(mx - SS_MASS.w / 2 + 4, my - SS_MASS.h / 2 + 3, SS_MASS.w - 8, 5, 2.5, "rgba(255,255,255,0.55)", ground));
+  marks.push(rect(mx - SS_MASS.w / 2 - 2, my - 6, SS_MASS.w + 4, 12, 3, brass(mx - SS_MASS.w / 2, my - 6, mx + SS_MASS.w / 2, my + 6), ground));
+  marks.push(rect(mx - SS_MASS.w / 2 + 4, my - SS_MASS.h / 2 + 12, SS_MASS.w - 8, 3, 1.5, "rgba(40,44,48,0.18)", ground));
 
   // The paper drum, turning about a vertical axis.
   const d = SS_DRUM;
@@ -428,9 +429,9 @@ export function ssScene(s: SsSim): SsScene {
     if (age < 0 || age > window) continue;
     const th = age / d.r;
     const x = d.x + d.r * Math.sin(th);
-    const alpha = 0.4 * Math.max(0, Math.cos(th));
+    const alpha = 0.62 * Math.max(0, Math.cos(th));
     const major = Math.round(sMark / spacing) % 6 === 0;
-    marks.push({ k: "path", d: `M${x.toFixed(2)},${SS_PAPER_TOP + 3} L${x.toFixed(2)},${SS_PAPER_BOTTOM - 3}`, stroke: "#b9a071", sw: major ? 1.1 : 0.7, alpha, xf: ground });
+    marks.push({ k: "path", d: `M${x.toFixed(2)},${SS_PAPER_TOP + 3} L${x.toFixed(2)},${SS_PAPER_BOTTOM - 3}`, stroke: "#9c8557", sw: major ? 1.4 : 0.9, alpha, xf: ground });
   }
   marks.push({ k: "path", d: `M${left + 2},${SS_PEN_Y} L${right - 2},${SS_PEN_Y}`, stroke: "#b09468", sw: 0.8, alpha: 0.6, xf: ground });
 
@@ -440,7 +441,7 @@ export function ssScene(s: SsSim): SsScene {
 
   // The drum's edge shading, over the paper and the ink, so the trace sinks
   // into the curve as it goes round.
-  marks.push(rect(left + 2, SS_PAPER_TOP, d.r * 2 - 4, SS_PAPER_BOTTOM - SS_PAPER_TOP, 0, lin(left, 0, right, 0, [[0, "rgba(74,58,30,0.45)"], [0.12, "rgba(74,58,30,0.10)"], [0.3, "rgba(255,250,232,0.35)"], [0.46, "rgba(255,255,255,0.10)"], [0.74, "rgba(74,58,30,0.10)"], [1, "rgba(60,46,24,0.50)"]]), ground));
+  marks.push(rect(left + 2, SS_PAPER_TOP, d.r * 2 - 4, SS_PAPER_BOTTOM - SS_PAPER_TOP, 0, lin(left, 0, right, 0, [[0, "rgba(64,50,26,0.60)"], [0.10, "rgba(74,58,30,0.14)"], [0.28, "rgba(255,252,240,0.42)"], [0.44, "rgba(255,255,255,0.06)"], [0.70, "rgba(74,58,30,0.12)"], [0.90, "rgba(64,50,26,0.30)"], [1, "rgba(50,38,20,0.62)"]]), ground));
   marks.push(rect(left + 2, SS_PAPER_TOP, 10, SS_PAPER_BOTTOM - SS_PAPER_TOP, 0, lin(left + 2, 0, left + 12, 0, [[0, "rgba(90,72,40,0.30)"], [1, "rgba(90,72,40,0)"]]), ground));
   marks.push(rect(right - 12, SS_PAPER_TOP, 10, SS_PAPER_BOTTOM - SS_PAPER_TOP, 0, lin(right - 12, 0, right - 2, 0, [[0, "rgba(90,72,40,0)"], [1, "rgba(90,72,40,0.30)"]]), ground));
   marks.push(rect(left + 2, SS_PAPER_TOP, d.r * 2 - 4, 5, 1, "rgba(70,56,32,0.18)", ground));
@@ -471,7 +472,7 @@ export function ssScene(s: SsSim): SsScene {
 
   // Controls on the plinth: a paper-speed knob and a fresh-sheet lever.
   const knobX = 274;
-  const knobY = 372;
+  const knobY = 338;
   const kn = s.paperIdx;
   marks.push(circ(knobX, knobY, 11, brass(knobX - 11, knobY - 11, knobX + 11, knobY + 11), ground));
   marks.push(circ(knobX, knobY, 7.5, lin(knobX - 8, knobY - 8, knobX + 8, knobY + 8, [[0, "#fff8e6"], [0.5, "#e2c184"], [1, "#a2813c"]]), ground));
