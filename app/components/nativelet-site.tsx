@@ -1080,11 +1080,11 @@ export default function NativeletSite({
     },
     {
       id: "seismo",
-      description: "Shake the base · a real seismometer that rings at its own frequency",
+      description: "Shake the plinth · a real seismometer that rings at its own frequency",
       node: (
       <button className={gallery.tile} onClick={(event) => openComponent(event, "seismo")} aria-haspopup="dialog" aria-label="Open Seismograph web preview">
         <div className={gallery.study} aria-hidden="true"><div className={gallery.miniSeismo}><i /><b /><em /></div></div>
-        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 78</span><strong>Seismograph</strong><small>Shake the base · a real seismometer that rings at its own frequency</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 78</span><strong>Seismograph</strong><small>Shake the plinth · a real seismometer that rings at its own frequency</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
       </button>
       ),
     },
