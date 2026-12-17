@@ -209,7 +209,7 @@ export function SeismographPreview() {
         className={styles.canvas}
         tabIndex={0}
         role="img"
-        aria-label={`A brass seismograph on a walnut plinth. Drag the plinth to shake the ground: the heavy mass hangs back while the frame moves under it, and a stylus on the mass inks the motion onto a paper drum that turns at a fixed paper speed of ${ssPaperSpeed({ paperIdx: paper } as never)} units a second. Shake it slowly and the pen barely moves, shake it at its own 0.7 Hz and the trace climbs until it pins at the paper edge, shake it quickly and the pen copies your hand. The brass knob on the plinth sets the paper speed and the lever starts a fresh sheet. Keys: left and right arrows shake the plinth, P changes paper speed, N starts a fresh sheet. Peak pen travel so far: ${drawn} of 32 units.`}
+        aria-label={`A dark cast-iron drum seismograph on a black steel base. Drag the plinth to shake the ground: the heavy mass hangs back while the frame moves under it, and a needle on the mass scratches the motion as a fine pale line through the soot on a smoked-paper drum that turns at a fixed paper speed of ${ssPaperSpeed({ paperIdx: paper } as never)} units a second. Shake it slowly and the pen barely moves, shake it at its own 0.7 Hz and the trace climbs until it pins at the paper edge, shake it quickly and the pen copies your hand. The brass knob on the plinth sets the paper speed and the lever starts a fresh sheet. Keys: left and right arrows shake the plinth, P changes paper speed, N starts a fresh sheet. Peak pen travel so far: ${drawn} of 32 units.`}
       />
     </div>
   );
