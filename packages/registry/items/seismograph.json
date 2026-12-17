@@ -1,0 +1,18 @@
+{
+  "slug": "seismograph",
+  "files": [
+    "Seismograph.tsx",
+    "seismoMath.ts",
+    "Example.tsx",
+    "README.md",
+    "LICENSE"
+  ],
+  "title": "Seismograph",
+  "category": "interaction",
+  "dependencies": [
+    "react",
+    "react-native",
+    "@shopify/react-native-skia",
+    "react-native-gesture-handler"
+  ]
+}
