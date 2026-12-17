@@ -408,10 +408,10 @@
 .miniStirling i{position:absolute;left:10px;bottom:46px;width:36px;height:36px;border-radius:50%;background:radial-gradient(circle at 34% 28%,#fbe7b6,#c9a04a 58%,#7a5a1e);box-shadow:inset 0 0 0 5px #f7e0a9aa,0 2px 4px #6d5b4033}
 
 .miniSeismo{position:relative;width:104px;height:150px}
-.miniSeismo em{position:absolute;left:0;bottom:0;width:104px;height:14px;border-radius:4px;background:linear-gradient(180deg,#7a5636,#3f2a19);box-shadow:inset 0 1px 0 #ffecb855,0 3px 6px #6d5b4022}
-.miniSeismo b{position:absolute;left:14px;bottom:52px;width:34px;height:30px;border-radius:5px;background:linear-gradient(160deg,#f4f6f8,#b6bcc2 55%,#6f767d);box-shadow:inset 0 0 0 1px #ffffffaa,0 2px 4px #6d5b4033}
-.miniSeismo b::before{content:"";position:absolute;left:8px;top:-28px;width:18px;height:28px;background:repeating-linear-gradient(180deg,transparent 0 3px,#9aa1a8 3px 5px)}
-.miniSeismo b::after{content:"";position:absolute;left:2px;right:2px;top:11px;height:6px;border-radius:2px;background:linear-gradient(180deg,#fdf3d8,#c39a4b)}
-.miniSeismo i{position:absolute;right:2px;bottom:34px;width:54px;height:66px;border-radius:6px;background:linear-gradient(90deg,#7d6533,#e5c684 28%,#f6ead0 50%,#c39a4b 80%,#7d6533);box-shadow:0 2px 5px #6d5b4033}
-.miniSeismo i::before{content:"";position:absolute;left:4px;right:4px;top:12px;bottom:12px;background:linear-gradient(180deg,#fffdf7,#e9dfc9);box-shadow:inset 0 0 6px #a08b6255}
-.miniSeismo i::after{content:"";position:absolute;left:6px;right:6px;top:36px;height:16px;background:#2b2118;opacity:.85;clip-path:polygon(0 50%,7% 8%,14% 92%,21% 18%,28% 100%,35% 0,42% 88%,49% 12%,56% 96%,63% 20%,70% 84%,77% 6%,84% 100%,91% 24%,100% 58%,100% 74%,91% 44%,84% 100%,77% 26%,70% 100%,63% 40%,56% 100%,49% 32%,42% 100%,35% 20%,28% 100%,21% 38%,14% 100%,7% 28%,0 70%)}
+.miniSeismo em{position:absolute;left:0;bottom:0;width:104px;height:14px;border-radius:2px;background:linear-gradient(180deg,#3c4045,#141619);box-shadow:inset 0 1px 0 #d6dce255,0 3px 6px #6d5b4022}
+.miniSeismo b{position:absolute;left:14px;bottom:52px;width:34px;height:30px;border-radius:2px;background:linear-gradient(160deg,#4a4f55,#22252a 60%,#131518);box-shadow:inset 0 1px 0 #e0e6ec88,0 2px 4px #6d5b4033}
+.miniSeismo b::before{content:"";position:absolute;left:8px;top:-28px;width:18px;height:28px;background:repeating-linear-gradient(180deg,transparent 0 3px,#8b9198 3px 5px)}
+.miniSeismo b::after{content:"";position:absolute;left:2px;right:2px;top:11px;height:4px;border-radius:1px;background:linear-gradient(180deg,#5d646b,#2a2d31)}
+.miniSeismo i{position:absolute;right:2px;bottom:34px;width:54px;height:66px;border-radius:3px;background:linear-gradient(90deg,#0a0b0d,#2a2d32 24%,#191b1f 52%,#101216 78%,#07080a);box-shadow:0 2px 5px #6d5b4033}
+.miniSeismo i::before{content:"";position:absolute;left:4px;right:4px;top:12px;bottom:12px;background:linear-gradient(180deg,#3a3c41,#1a1c1f);box-shadow:inset 0 0 6px #00000066}
+.miniSeismo i::after{content:"";position:absolute;left:6px;right:6px;top:36px;height:16px;background:#ece2c8;opacity:.9;clip-path:polygon(0 50%,7% 8%,14% 92%,21% 18%,28% 100%,35% 0,42% 88%,49% 12%,56% 96%,63% 20%,70% 84%,77% 6%,84% 100%,91% 24%,100% 58%,100% 74%,91% 44%,84% 100%,77% 26%,70% 100%,63% 40%,56% 100%,49% 32%,42% 100%,35% 20%,28% 100%,21% 38%,14% 100%,7% 28%,0 70%)}
