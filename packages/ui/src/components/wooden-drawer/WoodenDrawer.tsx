@@ -197,7 +197,7 @@ export function WoodenDrawer({ size, paused = false, open, reducedMotion, style 
           <View
             accessible
             accessibilityRole="image"
-            accessibilityLabel="A wooden drawer in an oak cabinet, with a settings panel inside it. Drag the drawer down to pull it out: it has weight, the runners stop it with a knock at the end of its travel, and pushing it back lets the catch seat it. The panel on the drawer floor is real: press the toggle, the three-way choice or the slider."
+            accessibilityLabel="An oak cabinet with a single drawer, standing on a floor. Drag the drawer down and it comes out: it has weight, the runners stop it with a knock at the end of its travel, and pushing it back lets the catch seat it. Inside, on the drawer floor, are its fittings: a turned knob with three notches, a brass latch and a lever on a brass runner."
           >
             <Canvas style={{ width: DW_W * scale, height: DW_H * scale, borderRadius: 18 * scale }}>
               {picture ? <Picture picture={picture} /> : null}

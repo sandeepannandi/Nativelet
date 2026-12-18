@@ -1081,11 +1081,11 @@ export default function NativeletSite({
     },
     {
       id: "drawer",
-      description: "Pull it out · a drawer with weight, a knock at the stop and a panel inside",
+      description: "A cabinet drawer · a turned knob, a brass latch and a lever on its runner",
       node: (
       <button className={gallery.tile} onClick={(event) => openComponent(event, "drawer")} aria-haspopup="dialog" aria-label="Open Wooden Drawer web preview">
         <div className={gallery.study} aria-hidden="true"><div className={gallery.miniDrawer}><i /><b /><em /></div></div>
-        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 79</span><strong>Wooden Drawer</strong><small>Pull it out · a drawer with weight, a knock at the stop and a panel inside</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 79</span><strong>Wooden Drawer</strong><small>A cabinet drawer · a turned knob, a brass latch and a lever on its runner</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
       </button>
       ),
     },

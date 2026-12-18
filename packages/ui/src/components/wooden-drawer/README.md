@@ -1,6 +1,6 @@
 # Wooden Drawer
 
-An oak cabinet with a drawer that works as a surface: the panel on the drawer floor is a real settings panel you can press.
+An oak cabinet with a single drawer, standing on a floor. Inside it, on the drawer floor, are the fittings a real piece would have: a turned knob with three notches, a brass latch, a lever on a brass runner, and a brass maker plate let into the wood. All of them work.
 
 Drag the drawer down and it comes out. It has weight, it slows on its own, and it stays where you let go, because the slide is a mass on a spring with friction rather than a value set by your finger:
 
@@ -14,7 +14,7 @@ a = -catch(x) - mu sign(x')      after you let go
 - **The end of travel is a hard stop.** The runners hit it, the drawer rebounds with a restitution of 0.26, and the front panel rings at 21 Hz for about a fifth of a second while the cabinet rocks on its feet: that is the knock.
 - **Pushed back, it seats.** The last few millimetres are taken by the catch, which pulls the drawer in and lets it settle instead of stopping proud.
 
-The panel inside is not a picture of a settings panel. Three rows sit on the drawer floor in the drawer's own plane: a toggle, a three-way choice and a slider. A press is mapped from the scene back onto the floor, so the control you touch is the control that changes. The drawer has to be out far enough to reach them, and the panel is drawn with the same perspective as the floor it lies on.
+The fittings are not a picture of a panel. They sit on the drawer floor in the drawer's own plane, and a press is mapped from the scene back onto that plane, so the fitting you touch is the fitting that moves: the knob turns to its next notch, the latch clicks over, the lever slides along its runner. The drawer has to be out far enough to reach them.
 
 The wood is drawn, not photographed: grain is a deterministic set of paths in each board's own coordinates, so it moves with the board instead of crawling, and the drawer front carries a routed groove and a finger pull rather than a sheet of texture on a rectangle.
 
@@ -29,8 +29,10 @@ The geometry, the slide dynamics and the draw marks live in `drawerMath.ts`, a p
 Controls, all of which change the object rather than the picture:
 
 - **The drawer.** Drag it down to pull it out, up to push it back. Keyboard: the up and down arrows.
-- **The panel.** Press the toggle, the three-way choice or the slider on the drawer floor. Keyboard: `T` flips the toggle, `S` changes the choice.
+- **The fittings.** Turn the knob, click the latch over, slide the lever along its runner. Keyboard: `T` clicks the latch, `S` turns the knob.
 
-Honest limits: the drawer has one degree of freedom, so it cannot be pulled out crooked and does not rack in its runners; the front panel is a rigid board, so there is no wood flex at the stop, only the knock; the interior is drawn in a fixed oblique projection rather than a real perspective, so a very deep drawer would read wrong; the grain is procedural and the same seed every time, so every install of the component shows the same boards; the panel is three fixed controls rather than arbitrary children; and the React Native render is unverified on a physical device.
+The room is part of the drawing rather than a backdrop image: a wall with the light coming in from the left, a skirting board, a floor with boards running across it, and the cabinet's own shadow thrown down and to the right, so it sits on a floor instead of floating on a stage.
+
+Honest limits: the drawer has one degree of freedom, so it cannot be pulled out crooked and does not rack in its runners; the front panel is a rigid board, so there is no wood flex at the stop, only the knock; the interior is drawn in a fixed oblique projection rather than a real perspective, so a very deep drawer would read wrong; the grain is procedural and the same seed every time, so every install of the component shows the same boards; the fittings are three fixed objects rather than a surface that can hold app content, and there is no type on them, only a brass plate with stamped marks; and the React Native render is unverified on a physical device.
 
 Unit tests check that a pull stops at the end of travel and knocks, that the knock rings down, that a released drawer stays where it was left, that the catch seats it only at the end, that a hard fling stays inside its travel, that the floor never inverts, that a press hits the control it lands on, that the same input gives the same drawer, and that the grain is stable.
