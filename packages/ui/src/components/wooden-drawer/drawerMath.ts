@@ -271,13 +271,19 @@ export function dwScene(s: DwSim): { marks: DwMark[] } {
   const bl = i.bl, br = i.br, fl = i.fl, fr = i.fr;
   const depth = Math.max(0, i.top - bl[1]);
 
-  // the paper stage
+  // the room: a wall, a floor, and the light coming in from the left
+  const FLOOR_Y = 296;
   marks.push({ k: 'rect', x: 0, y: 0, w: DW_W, h: DW_H, r: 18, fill: STAGE });
-  marks.push({ k: 'circ', x: 78, y: 40, r: 132, fill: { x0: 78, y0: 40, radial: true, radius: 132, stops: [[0, '#ffffff'], [1, '#ffffff00']] }, alpha: 0.5 });
-
-  // the cabinet's shadow on the wall
-  marks.push({ k: 'rect', x: DW_CAB.x0 + 4, y: DW_CAB.y1 + 4, w: DW_CAB.x1 - DW_CAB.x0, h: 30, r: 18, fill: '#6d5b40', alpha: 0.09 });
-  marks.push({ k: 'rect', x: DW_CAB.x0 + 12, y: DW_CAB.y1, w: DW_CAB.x1 - DW_CAB.x0 - 24, h: 20, r: 12, fill: '#6d5b40', alpha: 0.12 });
+  marks.push({ k: 'circ', x: 62, y: 24, r: 150, fill: { x0: 62, y0: 24, radial: true, radius: 150, stops: [[0, '#fffdf6'], [1, '#fffdf600']] }, alpha: 0.75 });
+  marks.push({ k: 'rect', x: 0, y: FLOOR_Y, w: DW_W, h: DW_H - FLOOR_Y, fill: { x0: 0, y0: FLOOR_Y, x1: 0, y1: DW_H, stops: [[0, '#d9c9ab'], [0.25, '#cfbd9d'], [1, '#bda98a']] } });
+  for (let k = 0; k < 7; k++) {
+    const fy = FLOOR_Y + 8 + k * 14;
+    marks.push({ k: 'rect', x: 0, y: fy, w: DW_W, h: 0.8, fill: '#8f7a58', alpha: 0.10 });
+  }
+  marks.push({ k: 'rect', x: 0, y: FLOOR_Y - 9, w: DW_W, h: 9, fill: { x0: 0, y0: FLOOR_Y - 9, x1: 0, y1: FLOOR_Y, stops: [[0, '#efe6d2'], [1, '#cdbb9b']] } });
+  marks.push({ k: 'rect', x: 0, y: FLOOR_Y - 1, w: DW_W, h: 2, fill: '#8f7a58', alpha: 0.25 });
+  marks.push({ k: 'rect', x: DW_CAB.x0 - 6, y: DW_CAB.y1 - 6, w: DW_CAB.x1 - DW_CAB.x0 + 26, h: 34, r: 17, fill: '#6b5330', alpha: 0.16 });
+  marks.push({ k: 'rect', x: DW_CAB.x0 + 6, y: DW_CAB.y1 - 10, w: DW_CAB.x1 - DW_CAB.x0 - 6, h: 22, r: 11, fill: '#5a4526', alpha: 0.20 });
 
   // carcass, a shade darker than the drawer front so the front reads as its own board
   marks.push({ k: 'rect', x: cab(DW_CAB.x0), y: DW_CAB.y0, w: DW_CAB.x1 - DW_CAB.x0, h: DW_CAB.y1 - DW_CAB.y0, r: DW_CAB.r, fill: CARCASS });
@@ -365,58 +371,73 @@ function dwBoard(marks: DwMark[], x: number, y: number, w: number, h: number, se
  * drawn in the drawer's own plane so they sit on the floor rather than on top
  * of the picture. */
 function dwControls(marks: DwMark[], s: DwSim, i: DwInterior, cab: (n: number) => number) {
-  const rowH = 0.24;
-  const quad = (u0: number, u1: number, row: number, half = rowH / 2): number[] => {
-    const p = dwQuad(i, u0, DW_ROW_V[row] - half, u1, DW_ROW_V[row] + half);
+  const quad = (u0: number, u1: number, v0: number, v1: number): number[] => {
+    const p = dwQuad(i, u0, v0, u1, v1);
     return [cab(p[0]), p[1], cab(p[2]), p[3], cab(p[4]), p[5], cab(p[6]), p[7]];
   };
-  const bar = (u0: number, u1: number, row: number, half: number, fill: string, alpha: number) => {
-    marks.push({ k: 'poly', pts: quad(u0, u1, row, half), fill, alpha });
+  // an ellipse lying on the drawer floor, for anything turned
+  const oval = (u: number, v: number, ru: number, rv: number): string => {
+    const c = dwPoint(i, u, v);
+    const a = dwPoint(i, u + ru, v);
+    const b = dwPoint(i, u, v + rv);
+    const rx = Math.abs(a[0] - c[0]);
+    const ry = Math.abs(b[1] - c[1]);
+    const cx = cab(c[0]);
+    return `M ${(cx - rx).toFixed(2)} ${c[1].toFixed(2)} a ${rx.toFixed(2)} ${ry.toFixed(2)} 0 1 0 ${(2 * rx).toFixed(2)} 0 a ${rx.toFixed(2)} ${ry.toFixed(2)} 0 1 0 ${(-2 * rx).toFixed(2)} 0 Z`;
   };
-  const lift = (u0: number, u1: number, row: number, half: number) => {
-    const p = dwQuad(i, u0, DW_ROW_V[row] - half + 0.012, u1, DW_ROW_V[row] + half + 0.012);
-    marks.push({ k: 'poly', pts: [cab(p[0]), p[1], cab(p[2]), p[3], cab(p[4]), p[5], cab(p[6]), p[7]], fill: '#2a1a08', alpha: 0.18 });
-  };
-  // the lines between rows, so it reads as a panel rather than a diagram
-  for (const v of [0.355, 0.645]) {
-    const a = dwPoint(i, 0.04, v);
-    const b = dwPoint(i, 0.96, v);
-    marks.push({ k: 'path', d: `M ${cab(a[0]).toFixed(1)} ${a[1].toFixed(1)} L ${cab(b[0]).toFixed(1)} ${b[1].toFixed(1)}`, stroke: '#3c2610', sw: 0.8, alpha: 0.22 });
+
+  // the maker's plate: a brass strip let into the floor, with the burn marks of
+  // a stamping iron rather than a row of text
+  const plate = dwQuad(i, 0.06, 0.46, 0.44, 0.56);
+  marks.push({ k: 'poly', pts: [cab(plate[0]), plate[1], cab(plate[2]), plate[3], cab(plate[4]), plate[5], cab(plate[6]), plate[7]], fill: '#b08a44' });
+  marks.push({ k: 'poly', pts: [cab(plate[0]), plate[1], cab(plate[2]), plate[3], cab(plate[4]), plate[5], cab(plate[6]), plate[7]], fill: '#f0d9a4', alpha: 0.18 });
+  for (let k = 0; k < 4; k++) {
+    const u0 = 0.1 + 0.08 * k;
+    const burn = dwQuad(i, u0, 0.485, u0 + 0.045, 0.535);
+    marks.push({ k: 'poly', pts: [cab(burn[0]), burn[1], cab(burn[2]), burn[3], cab(burn[4]), burn[5], cab(burn[6]), burn[7]], fill: '#3a2610', alpha: 0.5 });
   }
 
-  // row 0: a toggle
-  bar(0.05, 0.4, 0, 0.05, '#4a3320', 0.32);
-  bar(0.05, 0.24, 0, 0.018, '#4a3320', 0.16);
-  lift(0.72, 0.96, 0, 0.11);
-  const pill = s.toggle ? '#7d9b66' : '#6b4a28';
-  marks.push({ k: 'path', d: dwRoundQuad(i, 0.72, DW_ROW_V[0] - 0.11, 0.96, DW_ROW_V[0] + 0.11, 9), fill: pill, alpha: 0.92 });
-  const kx = s.toggle ? 0.925 : 0.755;
-  marks.push({ k: 'poly', pts: quad(kx - 0.045, kx + 0.045, 0, 0.075), fill: '#f4e8ce' });
-  marks.push({ k: 'poly', pts: quad(kx - 0.045, kx + 0.045, 0, 0.075), fill: '#3c2610', alpha: 0.1 });
-
-  // row 1: a three-way choice
-  bar(0.05, 0.36, 1, 0.05, '#4a3320', 0.32);
-  bar(0.05, 0.2, 1, 0.018, '#4a3320', 0.16);
+  // a turned knob on the right: three notches, turned by the hand
+  const knobU = 0.8;
+  const knobV = 0.3;
+  const kc = dwPoint(i, knobU, knobV);
+  marks.push({ k: 'path', d: oval(knobU, knobV, 0.085, 0.2), fill: '#2a1a08', alpha: 0.28 });
+  marks.push({ k: 'path', d: oval(knobU, knobV, 0.078, 0.185), fill: { x0: kc[0] - 12, y0: 0, x1: kc[0] + 12, y1: 0, stops: [[0, '#e0b983'], [0.45, '#c1915a'], [1, '#8d6231']] } });
+  marks.push({ k: 'path', d: oval(knobU, knobV, 0.055, 0.13), fill: '#a97c46', alpha: 0.85 });
+  marks.push({ k: 'path', d: oval(knobU, knobV, 0.03, 0.07), fill: '#7d5730' });
+  const notch = -0.9 + s.segment * 0.9;
+  const kp = dwPoint(i, knobU + Math.cos(notch) * 0.055, knobV + Math.sin(notch) * 0.13);
+  marks.push({ k: 'path', d: `M ${cab(kc[0]).toFixed(1)} ${kc[1].toFixed(1)} L ${cab(kp[0]).toFixed(1)} ${kp[1].toFixed(1)}`, stroke: '#3a2610', sw: 1.6, alpha: 0.55 });
   for (let k = 0; k < 3; k++) {
-    const u0 = 0.44 + 0.175 * k;
-    const u1 = u0 + 0.165;
-    const on = s.segment === k;
-    lift(u0, u1, 1, 0.11);
-    marks.push({ k: 'path', d: dwRoundQuad(i, u0, DW_ROW_V[1] - 0.11, u1, DW_ROW_V[1] + 0.11, 5), fill: on ? '#f4e8ce' : '#4a3320', alpha: on ? 0.95 : 0.34 });
-    if (on) marks.push({ k: 'path', d: dwRoundQuad(i, u0 + 0.03, DW_ROW_V[1] - 0.03, u1 - 0.03, DW_ROW_V[1] + 0.03, 3), fill: '#8a6a45', alpha: 0.55 });
+    const a = -0.9 + k * 0.9;
+    const dp = dwPoint(i, knobU + Math.cos(a) * 0.098, knobV + Math.sin(a) * 0.23);
+    marks.push({ k: 'path', d: oval(knobU + Math.cos(a) * 0.098, knobV + Math.sin(a) * 0.23, 0.012, 0.028), fill: k === s.segment ? '#efe0c2' : '#4a3320', alpha: k === s.segment ? 0.9 : 0.45 });
+    void dp;
   }
 
-  // row 2: a slider
-  bar(0.05, 0.3, 2, 0.05, '#4a3320', 0.32);
-  bar(0.05, 0.17, 2, 0.018, '#4a3320', 0.16);
-  lift(0.34, 0.96, 2, 0.032);
-  const rail = dwQuad(i, 0.34, DW_ROW_V[2] - 0.032, 0.96, DW_ROW_V[2] + 0.032);
-  marks.push({ k: 'poly', pts: [cab(rail[0]), rail[1], cab(rail[2]), rail[3], cab(rail[4]), rail[5], cab(rail[6]), rail[7]], fill: '#4a3320', alpha: 0.42 });
-  const fillTo = 0.34 + 0.62 * s.slider;
-  const fillq = dwQuad(i, 0.34, DW_ROW_V[2] - 0.032, fillTo, DW_ROW_V[2] + 0.032);
-  marks.push({ k: 'poly', pts: [cab(fillq[0]), fillq[1], cab(fillq[2]), fillq[3], cab(fillq[4]), fillq[5], cab(fillq[6]), fillq[7]], fill: '#7d9b66', alpha: 0.92 });
-  marks.push({ k: 'poly', pts: quad(fillTo - 0.05, fillTo + 0.05, 2, 0.085), fill: '#f4e8ce' });
-  marks.push({ k: 'poly', pts: quad(fillTo - 0.05, fillTo + 0.05, 2, 0.085), fill: '#3c2610', alpha: 0.08 });
+  // a brass latch on the left: two positions, and it clicks between them
+  const latchU = 0.18;
+  const latchV = 0.3;
+  const lq = dwQuad(i, latchU - 0.09, latchV - 0.12, latchU + 0.09, latchV + 0.12);
+  marks.push({ k: 'poly', pts: [cab(lq[0]), lq[1], cab(lq[2]), lq[3], cab(lq[4]), lq[5], cab(lq[6]), lq[7]], fill: '#3a2610', alpha: 0.35 });
+  const off = s.toggle ? 0.045 : -0.045;
+  const bq = dwQuad(i, latchU - 0.075 + off, latchV - 0.085, latchU + 0.075 + off, latchV + 0.085);
+  marks.push({ k: 'poly', pts: [cab(bq[0]), bq[1], cab(bq[2]), bq[3], cab(bq[4]), bq[5], cab(bq[6]), bq[7]], fill: '#c8a154' });
+  marks.push({ k: 'poly', pts: [cab(bq[0]), bq[1], cab(bq[2]), bq[3], cab(bq[4]), bq[5], cab(bq[6]), bq[7]], fill: '#f6e3b4', alpha: 0.25 });
+  const grip = dwQuad(i, latchU - 0.075 + off, latchV - 0.02, latchU + 0.075 + off, latchV + 0.02);
+  marks.push({ k: 'poly', pts: [cab(grip[0]), grip[1], cab(grip[2]), grip[3], cab(grip[4]), grip[5], cab(grip[6]), grip[7]], fill: '#3a2610', alpha: 0.4 });
+
+  // a lever on a brass runner at the front: the only thing with a track
+  const railV = 0.76;
+  const rail = dwQuad(i, 0.3, railV - 0.035, 0.94, railV + 0.035);
+  marks.push({ k: 'poly', pts: [cab(rail[0]), rail[1], cab(rail[2]), rail[3], cab(rail[4]), rail[5], cab(rail[6]), rail[7]], fill: '#8a6a33', alpha: 0.55 });
+  const track = dwQuad(i, 0.3, railV - 0.012, 0.94, railV + 0.012);
+  marks.push({ k: 'poly', pts: [cab(track[0]), track[1], cab(track[2]), track[3], cab(track[4]), track[5], cab(track[6]), track[7]], fill: '#2a1a08', alpha: 0.45 });
+  const lu = 0.3 + 0.64 * s.slider;
+  const lc = dwPoint(i, lu, railV);
+  marks.push({ k: 'path', d: oval(lu, railV, 0.06, 0.14), fill: '#2a1a08', alpha: 0.3 });
+  marks.push({ k: 'path', d: oval(lu, railV, 0.052, 0.12), fill: { x0: lc[0] - 8, y0: 0, x1: lc[0] + 8, y1: 0, stops: [[0, '#dcb27a'], [1, '#a97c46']] } });
+  marks.push({ k: 'path', d: oval(lu, railV, 0.02, 0.05), fill: '#7d5730' });
 }
 
 /* ------------------------------------------------------------------ the panel */
@@ -432,23 +453,20 @@ export function dwPressAt(s: DwSim, x: number, y: number): string {
   const rx = i.br[0] + (i.fr[0] - i.br[0]) * v;
   const u = (x - lx) / Math.max(1e-6, rx - lx);
   if (u < 0 || u > 1) return '';
-  const row = DW_ROW_V.findIndex((rv) => Math.abs(rv - v) < 0.1);
-  if (row < 0) return '';
-  if (row === 0 && u > 0.72) {
+  if (Math.abs(u - 0.8) < 0.13 && Math.abs(v - 0.3) < 0.22) {
+    s.segment = (s.segment + 1) % 3;
+    s.touched = `knob at the ${['first', 'second', 'third'][s.segment]} notch`;
+    return 'knob';
+  }
+  if (Math.abs(u - 0.18) < 0.13 && Math.abs(v - 0.3) < 0.2) {
     s.toggle = !s.toggle;
-    s.touched = `toggle ${s.toggle ? 'on' : 'off'}`;
-    return 'toggle';
+    s.touched = `latch ${s.toggle ? 'over' : 'home'}`;
+    return 'latch';
   }
-  if (row === 1 && u > 0.44) {
-    const k = Math.max(0, Math.min(2, Math.floor((u - 0.46) / 0.16)));
-    s.segment = k;
-    s.touched = `segment ${k + 1}`;
-    return 'segment';
-  }
-  if (row === 2 && u > 0.32) {
-    s.slider = Math.max(0, Math.min(1, (u - 0.34) / 0.61));
-    s.touched = `slider ${Math.round(s.slider * 100)}%`;
-    return 'slider';
+  if (Math.abs(v - 0.76) < 0.14 && u > 0.26 && u < 0.96) {
+    s.slider = Math.max(0, Math.min(1, (u - 0.3) / 0.64));
+    s.touched = `lever ${Math.round(s.slider * 100)}% along its runner`;
+    return 'lever';
   }
   return '';
 }
@@ -457,5 +475,6 @@ export function dwPressAt(s: DwSim, x: number, y: number): string {
 export function dwDescribe(s: DwSim): string {
   const pct = Math.round(dwOpen(s) * 100);
   const row = s.touched ? ` Last touched: ${s.touched}.` : '';
-  return `Drawer ${pct}% open. Toggle ${s.toggle ? 'on' : 'off'}, choice ${s.segment + 1} of 3, slider ${Math.round(s.slider * 100)}%.${row}`;
+  const notch = ['first', 'second', 'third'][s.segment];
+  return `Drawer ${pct}% open. Knob at the ${notch} notch, latch ${s.toggle ? 'over' : 'home'}, lever ${Math.round(s.slider * 100)}% along its runner.${row}`;
 }
