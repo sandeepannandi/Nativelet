@@ -192,7 +192,7 @@ export function WoodenDrawerPreview() {
         className={styles.canvas}
         tabIndex={0}
         role="img"
-        aria-label={`A wooden drawer in an oak cabinet, with a settings panel inside it. Drag the drawer down to pull it out: it has weight, the runners stop it with a knock at the end of its travel, and pushing it back lets the catch seat it. The panel on the drawer floor is real: press the toggle, the three-way choice or the slider. Keys: up and down arrows move the drawer, T flips the toggle, S changes the choice. ${said}`}
+        aria-label={`An oak cabinet with a single drawer, standing on a floor. Drag the drawer down and it comes out: it has weight, the runners stop it with a knock at the end of its travel, and pushing it back lets the catch seat it. Inside, on the drawer floor, are its fittings: a turned knob with three notches, a brass latch and a lever on a brass runner, with a brass maker plate let into the wood. Keys: up and down arrows move the drawer, T clicks the latch over, S turns the knob. ${said}`}
       />
     </div>
   );

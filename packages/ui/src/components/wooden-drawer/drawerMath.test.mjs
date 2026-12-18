@@ -126,25 +126,28 @@ test('the drawer floor never inverts, and opens up as the drawer comes out', () 
   assert.ok(lastDepth > 60, `the floor is well open at full travel (${lastDepth})`);
 });
 
-test('pressing the panel flips the toggle, sets the choice and drags the slider', () => {
+test('the fittings answer a press: the latch clicks, the knob turns, the lever slides', () => {
   const s = dwCreate();
   pullTo(s, DW_TRAVEL);
   const i = dwInterior(s);
-  const before = s.toggle;
   const tap = (u, v) => {
     const p = dwPoint(i, u, v);
     return dwPressAt(s, p[0], p[1]);
   };
-  assert.equal(tap(0.85, 0.2), 'toggle');
-  assert.equal(s.toggle, !before);
-  assert.equal(tap(0.85, 0.2), 'toggle');
-  assert.equal(s.toggle, before);
-  assert.equal(tap(0.7, 0.49), 'segment');
+  const latch = s.toggle;
+  assert.equal(tap(0.18, 0.3), 'latch');
+  assert.equal(s.toggle, !latch);
+  assert.equal(tap(0.18, 0.3), 'latch');
+  assert.equal(s.toggle, latch);
+  assert.equal(tap(0.8, 0.3), 'knob');
   assert.equal(s.segment, 1);
-  assert.equal(tap(0.8, 0.78), 'slider');
-  assert.ok(s.slider > 0.6 && s.slider < 0.85, `slider follows the press: ${s.slider}`);
+  assert.equal(tap(0.8, 0.3), 'knob');
+  assert.equal(s.segment, 2);
+  assert.equal(tap(0.8, 0.76), 'lever');
+  assert.ok(s.slider > 0.6 && s.slider < 0.85, `the lever follows the press: ${s.slider}`);
   assert.equal(dwPressAt(s, 0, 0), '', 'a press outside the floor does nothing');
   assert.match(dwDescribe(s), /Drawer 100% open/);
+  assert.match(dwDescribe(s), /Knob at the/);
 });
 
 test('the same input gives the same drawer', () => {
