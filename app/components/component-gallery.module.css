@@ -427,8 +427,12 @@
 .miniDrawer b::before{content:"";position:absolute;left:7px;right:7px;top:7px;bottom:7px;border-radius:3px;box-shadow:inset 0 0 0 1px #3c261033,inset 0 1px 0 #fff3d866}
 .miniDrawer b::after{content:"";position:absolute;left:50%;top:20px;width:48px;height:9px;margin-left:-24px;border-radius:5px;background:linear-gradient(180deg,#2f1d0b,#6b4a28);box-shadow:0 1px 0 #e8c79a88}
 
-.miniCompass{position:relative;width:108px;height:108px;border-radius:50%;background:radial-gradient(circle at 32% 28%,#4a4e54,#1b1d20 60%,#0d0f11);box-shadow:inset 0 0 0 2px #2c3034,inset 0 0 0 9px #15171a,0 8px 18px #6d5b4033}
-.miniCompass i{position:absolute;inset:13px;border-radius:50%;background:radial-gradient(circle at 40% 34%,#2b3035,#0d0f12 70%);box-shadow:inset 0 0 0 1.5px #8a6a38}
-.miniCompass b,.miniCompass i::after{position:absolute;left:50%;top:50%;width:0;height:0;margin:-27px 0 0 -5px;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:27px solid #f1eee4;transform-origin:50% 100%}
-.miniCompass b{transform:rotate(34deg)}
-.miniCompass i::after{content:"";border-bottom-color:#828b93;transform:rotate(214deg)}
+.miniCompass{position:relative;width:108px;height:108px;border-radius:50%;background:radial-gradient(circle at 32% 28%,#4a4e54,#202326 58%,#0c0e10);box-shadow:inset 0 0 0 1.5px #b9c0c8,inset 0 0 0 3px #0a0c0e,inset 0 0 0 9px #14171a,0 8px 18px #6d5b4033}
+.miniCompass::before{content:"";position:absolute;inset:0;border-radius:50%;background:repeating-conic-gradient(from 0deg,#78808a 0deg 0.6deg,#0b0d10 0.6deg 3.75deg);-webkit-mask:radial-gradient(closest-side,transparent 0 72%,#000 73%);mask:radial-gradient(closest-side,transparent 0 72%,#000 73%);opacity:.6}
+.miniCompass::after{content:"";position:absolute;inset:15px;border-radius:50%;box-shadow:inset 0 0 0 1.5px #c9a163,inset 0 0 0 3px #0b0e11}
+.miniCompass i{position:absolute;inset:17px;border-radius:50%;background:radial-gradient(circle at 40% 34%,#2c3035,#14171a 62%,#0c0e11);box-shadow:inset 0 0 0 1px #5c646b,0 1px 2px #00000080}
+.miniCompass i::before{content:"";position:absolute;inset:0;border-radius:50%;background:repeating-conic-gradient(from 0deg,rgba(241,238,228,.8) 0deg 0.45deg,transparent 0.45deg 6deg);-webkit-mask:radial-gradient(closest-side,transparent 0 82%,#000 83%);mask:radial-gradient(closest-side,transparent 0 82%,#000 83%);opacity:.45}
+.miniCompass b,.miniCompass i::after{position:absolute;left:50%;top:50%;width:0;height:0;margin:-24px 0 0 -4px;border-left:4px solid transparent;border-right:4px solid transparent;border-bottom:24px solid #f6e3b6;transform-origin:50% 100%}
+.miniCompass b{transform:rotate(28deg)}
+.miniCompass i::after{content:"";border-bottom-color:#a5a297;transform:rotate(208deg)}
+.miniCompass em{position:absolute;left:50%;top:4px;width:0;height:0;margin-left:-4px;border-left:4px solid transparent;border-right:4px solid transparent;border-top:7px solid #d9b273}
