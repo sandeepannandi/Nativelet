@@ -38,7 +38,8 @@ export default function ShowcaseHome() {
     <Link href="/pottery-wheel" style={styles.note}>New: Pottery Wheel →</Link>
     <Link href="/zipper-reveal" style={styles.note}>New: Zipper Reveal →</Link>
     <Link href="/glass" style={styles.note}>New: Liquid Tabs →</Link>
-    <Link href="/wooden-drawer" style={styles.note}>New: Wooden Drawer →</Link>
+    <Link href="/wooden-drawer" style={styles.note}>Wooden Drawer →</Link>
+    <Link href="/compass" style={styles.note}>New: Liquid Compass →</Link>
     <Link href="/seismograph" style={styles.note}>Seismograph →</Link>
     <Link href="/stirling-engine" style={styles.note}>New: Stirling Engine →</Link>
     <Link href="/tape-measure" style={styles.note}>New: Tape Measure →</Link>

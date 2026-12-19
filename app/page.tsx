@@ -20,6 +20,7 @@ const components = {
   tapemeasure: { dir: "packages/ui/src/components/tape-measure", files: ["TapeMeasure.tsx", "tapeMath.ts", "Example.tsx"] },
   stirling: { dir: "packages/ui/src/components/stirling-engine", files: ["StirlingEngine.tsx", "stirlingMath.ts", "Example.tsx"] },
   drawer: { dir: "packages/ui/src/components/wooden-drawer", files: ["WoodenDrawer.tsx", "drawerMath.ts", "Example.tsx"] },
+  compass: { dir: "packages/ui/src/components/compass", files: ["Compass.tsx", "compassMath.ts", "Example.tsx"] },
   seismo: { dir: "packages/ui/src/components/seismograph", files: ["Seismograph.tsx", "seismoMath.ts", "Example.tsx"] },
   mirror: { dir: "packages/ui/src/components/anamorphic-mirror", files: ["AnamorphicMirror.tsx", "mirrorMath.ts", "Example.tsx"] },
   tensegrity: { dir: "packages/ui/src/components/tensegrity-table", files: ["TensegrityTable.tsx", "tensegrityMath.ts", "Example.tsx"] },
@@ -171,6 +172,7 @@ export default function Home() {
     tapemeasure: read(components.tapemeasure.dir, components.tapemeasure.files),
     stirling: read(components.stirling.dir, components.stirling.files),
     drawer: read(components.drawer.dir, components.drawer.files),
+    compass: read(components.compass.dir, components.compass.files),
     seismo: read(components.seismo.dir, components.seismo.files),
   };
   return <NativeletSite sources={sources} />;
