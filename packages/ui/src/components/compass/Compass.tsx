@@ -82,6 +82,13 @@ function makeShader(g: CsGrad) {
 }
 
 function drawMark(c: Rec, m: CsMark) {
+  if (m.k === 'group') {
+    c.save();
+    c.concat(Skia.Matrix([m.m[0], m.m[2], m.m[4], m.m[1], m.m[3], m.m[5], 0, 0, 1]));
+    for (const child of m.marks) drawMark(c, child);
+    c.restore();
+    return;
+  }
   const paint = Skia.Paint();
   paint.setAntiAlias(true);
   if (typeof m.fill === 'object') paint.setShader(makeShader(m.fill));
