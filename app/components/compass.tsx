@@ -24,6 +24,13 @@ import styles from './compass.module.css';
 const paths = new Map<string, Path2D>();
 
 function drawMark(ctx: CanvasRenderingContext2D, m: CsMark) {
+  if (m.k === 'group') {
+    ctx.save();
+    ctx.transform(m.m[0], m.m[1], m.m[2], m.m[3], m.m[4], m.m[5]);
+    for (const child of m.marks) drawMark(ctx, child);
+    ctx.restore();
+    return;
+  }
   ctx.save();
   ctx.globalAlpha = m.alpha ?? 1;
   const xf = m.xf;

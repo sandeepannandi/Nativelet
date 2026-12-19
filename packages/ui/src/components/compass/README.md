@@ -1,6 +1,6 @@
 # Liquid Compass
 
-A hand-bearing compass: a black lacquered brass body with a knurled bezel, a graduated verge ring, and under the glass a printed card floating in fluid. Turn the bezel and it clicks round in two-degree steps; turn the case and the card stays on north and settles; heel it and the bubble runs to the high side while the card reads off by the dip error.
+A hand-bearing compass: a black lacquered brass body with a machined knurled bezel, a graduated verge ring, and under a domed glass a printed card floating in fluid. Turn the bezel and it clicks round in two-degree steps; turn the case and the card stays on north and settles; heel it and the bubble runs to the high side while the card reads off by the dip error.
 
 The card is a physical card, not an animation. It hangs on a pivot in liquid, so it is a damped oscillator with a real period and a real damping ratio:
 
@@ -21,7 +21,15 @@ a = -w^2 sin(theta - north) - 2 zeta w v      w = 2 pi 0.5,  zeta = 0.45
 - **The bubble is overdamped.** It runs to the high side of the bowl and lags your hand instead of following it. Level, there is no high side, so it sits at the top of the bowl the way a bubble trap does.
 - **The bezel has detents.** Two degrees each, with a click and a shiver of the knurled ring, and the ring springs into its detent rather than sitting between two.
 
-The instrument is drawn, not photographed: the knurling, the verge graduations, the card's rose, letters and numerals are all generated geometry, so they turn with the parts they belong to instead of crawling. The numerals are a small stroke font drawn as paths, so the Skia adapter and the web preview render the same shapes without a font file.
+The instrument is drawn, not photographed, and it is drawn as an object rather than a diagram:
+
+- **The card is printed.** Ticks every two degrees, longer ones every ten and thirty, numerals every thirty, cardinal letters, an index line at north, and a faint grain over the print so the ink is not vector-clean. It floats: it casts its own shadow on the bowl floor just outside its edge, and its rim catches the light.
+- **The fluid shows itself.** A meniscus climbs the rim, the card's edge is doubled by refraction, and the fluid is dragged round with the case: turn it and a faint swirl lags behind and catches up.
+- **The glass is a dome with thickness.** There is a shadow where it meets the bowl, a bright edge catch on the lit side, the bezel reflected across it as a pale band, and a specular that slides as the instrument is heeled, because the light does not move.
+- **The body is machined.** Each knurl is a raised ridge with a lit edge and a shadowed one, the outer edge has a chamfer, the lacquer carries a deterministic patina, and the bezel overhangs the bowl and drops a shadow onto it.
+- **The tilt is three-dimensional.** The whole instrument is one group rotated about the two screen axes and projected, so a heel is the object turning rather than the drawing shearing, and the contact shadow stays on the surface and slides away from the light.
+
+The geometry is generated, so it turns with the parts it belongs to instead of crawling. The numerals are a small stroke font drawn as paths, so the Skia adapter and the web preview render the same shapes without a font file.
 
 ```tsx
 <Compass />
@@ -50,4 +58,4 @@ Controls, all of which change the instrument rather than the picture:
 - **Tap the glass.** The card takes a kick and rings down.
 - Keyboard: left and right arrows turn the case, `[` and `]` click the bezel, space taps the glass.
 
-Honest limits: the tilt is a single vector, so there is no separate roll and pitch and no card pivot friction; the dip error is applied as a bias on the card's equilibrium rather than solved from the full field, so it does not wobble; the fluid is only damping and a bubble, there is no surface motion; the web preview has no magnetometer, so the heading there comes from dragging the case rather than from the earth's field; the verge graduations are every five degrees rather than the two a real ring carries, because two is unreadable at this size; and the React Native render is unverified on a physical device.
+Honest limits: the tilt is a single vector, so there is no separate roll and pitch and no card pivot friction; it is an orthographic projection of a rotation rather than a rendered three-dimensional scene, so there is no real perspective or parallax inside the bowl; the dip error is applied as a bias on the card's equilibrium rather than solved from the full field, so it does not wobble; the fluid is damping, a bubble, a meniscus and a rendered swirl, not a simulated surface; the web preview has no magnetometer, so the heading there comes from dragging the case rather than from the earth's field; and the React Native render is unverified on a physical device.

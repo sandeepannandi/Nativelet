@@ -61,6 +61,7 @@ export type CsGrad = { x0: number; y0: number; x1?: number; y1?: number; radial?
 export type CsXform = { rot?: number; sx?: number; sy?: number; px?: number; py?: number; ox: number; oy: number };
 
 export type CsMark =
+  | { k: 'group'; m: [number, number, number, number, number, number]; marks: CsMark[] }
   | { k: 'rect'; x: number; y: number; w: number; h: number; r?: number; fill?: string | CsGrad; stroke?: string; sw?: number; alpha?: number; xf?: CsXform }
   | { k: 'circ'; x: number; y: number; r: number; fill?: string | CsGrad; stroke?: string; sw?: number; alpha?: number; xf?: CsXform }
   | { k: 'path'; d: string; fill?: string | CsGrad; stroke?: string; sw?: number; alpha?: number; cap?: string; xf?: CsXform }
@@ -93,6 +94,8 @@ export type CsSim = {
   bubVY: number;
   /** Decay of the ring a tap leaves on the glass. */
   tap: number;
+  /** Where the fluid has been dragged to, radians: it lags the case and catches up. */
+  swirl: number;
   /** What the pointer is holding, if anything. */
   held: 'card' | 'bezel' | null;
   /** Last thing the user did, for the spoken description. */
@@ -119,6 +122,7 @@ export function csCreate(): CsSim {
     bubVX: 0,
     bubVY: 0,
     tap: 0,
+    swirl: 0,
     held: null,
     touched: '',
   };
@@ -246,6 +250,8 @@ function csSubstep(s: CsSim, h: number) {
   const bacc = BEZEL_K * be - BEZEL_C * s.bezelV;
   s.bezelV += bacc * h;
   s.bezel += s.bezelV * h;
+  // The fluid is dragged round by the case and catches up slowly.
+  s.swirl += wrapPi(s.heading - s.swirl) * Math.min(1, h * 2.2);
   s.click = Math.max(0, s.click - h * 6);
   s.tap = Math.max(0, s.tap - h * 2.2);
 
@@ -265,7 +271,7 @@ const BLACK = '#17191c';
 const LACQUER: CsGrad = { x0: 96, y0: 74, radius: 210, radial: true, stops: [[0, '#4a4e54'], [0.45, '#2a2d31'], [1, '#121417']] };
 const GRIP: CsGrad = { x0: 96, y0: 74, radius: 200, radial: true, stops: [[0, '#3c4045'], [0.6, '#232629'], [1, '#101214']] };
 const RING: CsGrad = { x0: 96, y0: 74, radius: 190, radial: true, stops: [[0, '#1a1d20'], [1, '#0b0d0f']] };
-const CARD_FILL: CsGrad = { x0: 120, y0: 100, radius: 150, radial: true, stops: [[0, '#24272b'], [0.7, '#14161a'], [1, '#0c0e11']] };
+const CARD_FILL: CsGrad = { x0: 120, y0: 100, radius: 150, radial: true, stops: [[0, '#2c3035'], [0.7, '#1a1d21'], [1, '#111316']] };
 const BRASS: CsGrad = { x0: 100, y0: 70, x1: 220, y1: 260, stops: [[0, '#f0d49b'], [0.45, '#c39a5c'], [1, '#8a6634']] };
 const BUBBLE: CsGrad = { x0: 150, y0: 60, radius: 9, radial: true, stops: [[0, '#ffffff'], [0.55, '#eef5f4'], [1, '#c3d4d4']] };
 
@@ -323,159 +329,257 @@ function csText(str: string, x: number, y: number, h: number, rot: number, color
 const pt = (a: number, r: number): [number, number] => [CS_C.x + Math.sin(a) * r, CS_C.y - Math.cos(a) * r];
 
 export function csScene(s: CsSim): { marks: CsMark[] } {
-  const marks: CsMark[] = [];
   const cx = CS_C.x;
   const cy = CS_C.y;
-  const tilt = csTiltMag(s);
+  const marks: CsMark[] = [];
+  const tilt = Math.min(CS_TILT_MAX, csTiltMag(s));
   const tdir = tilt > 1e-6 ? Math.atan2(s.tiltX, -s.tiltY) : 0;
+  const lit = -0.9; // the light comes from the upper left, at about -50 degrees
 
-  // The shadow sits on the paper and does not turn with the instrument. It
-  // leans away from the light as the instrument is heeled.
-  const sx = cx + 7 - Math.sin(tdir) * tilt * 30;
-  const sy = cy + CS_R_OUT + 10;
-  for (let i = 0; i < 7; i++) {
-    marks.push({ k: 'circ', x: sx, y: sy, r: 124 - i * 7, fill: '#3f3324', alpha: 0.035 });
+  // A small deterministic hash, so the patina and the paper are the same every
+  // frame and every run: the surface is fixed, only the instrument moves.
+  const hash = (i: number, k: number) => {
+    const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453;
+    return v - Math.floor(v);
+  };
+
+  // The contact shadow stays on the surface while the instrument tilts: the
+  // light does not move, so the shadow widens and slides away from the light.
+  const lift = 1 + tilt * 0.4;
+  const shx = cx + 10 - Math.sin(tdir) * tilt * 30;
+  const shy = cy + CS_R_OUT + 13 - Math.cos(tdir) * tilt * 7;
+  for (let i = 0; i < 9; i++) {
+    marks.push({ k: 'circ', x: shx, y: shy, r: (128 - i * 5.5) * lift, fill: '#3a2f21', alpha: 0.038 });
+  }
+  marks.push({ k: 'circ', x: shx, y: shy - 2, r: 92 * lift, fill: '#241d13', alpha: 0.05 });
+
+  // The instrument itself is one group, rotated about the two screen axes and
+  // projected, so a heel is the object turning in three dimensions rather than
+  // the drawing being sheared.
+  const sx = Math.cos(s.tiltX) * (1 + tilt * 0.05);
+  const sy = Math.cos(s.tiltY) * (1 + tilt * 0.05);
+  const sk = Math.sin(s.tiltY) * Math.sin(s.tiltX);
+  const m: [number, number, number, number, number, number] = [sx, sk, 0, sy, cx - sx * cx, cy - sy * cy];
+
+  const body: CsMark[] = [];
+  const pt = (a: number, r: number): [number, number] => [cx + Math.sin(a) * r, cy - Math.cos(a) * r];
+  const line = (a0: number, r0: number, a1: number, r1: number, stroke: string, sw: number, alpha = 1) => {
+    const p0 = pt(a0, r0);
+    const p1 = pt(a1, r1);
+    body.push({ k: 'path', d: `M${p0[0].toFixed(2)} ${p0[1].toFixed(2)} L${p1[0].toFixed(2)} ${p1[1].toFixed(2)}`, stroke, sw, alpha });
+  };
+
+  // --- the case: lacquered brass with a chamfer, patina and a machined edge
+  body.push({ k: 'circ', x: cx, y: cy, r: CS_R_OUT, fill: LACQUER });
+  body.push({ k: 'circ', x: cx, y: cy, r: CS_R_OUT - 1.1, stroke: '#c3cad2', sw: 1.3, alpha: 0.4 });
+  body.push({ k: 'circ', x: cx, y: cy, r: CS_R_OUT - 2.6, stroke: '#0a0c0f', sw: 1.6, alpha: 0.55 });
+  body.push({ k: 'circ', x: cx, y: cy, r: CS_R_OUT - 4.4, stroke: '#8d949c', sw: 1.1, alpha: 0.28 });
+  for (let i = 0; i < 30; i++) {
+    const a = hash(i, 1) * TAU;
+    const r = CS_R_OUT - 8 - hash(i, 2) * 6;
+    const p = pt(a, r);
+    body.push({ k: 'circ', x: p[0], y: p[1], r: 2 + hash(i, 3) * 5, fill: '#6b5a3c', alpha: 0.05 });
   }
 
-  // Body and grip.
-  marks.push({ k: 'circ', x: cx, y: cy, r: CS_R_OUT, fill: LACQUER });
-  marks.push({ k: 'circ', x: cx, y: cy, r: CS_R_OUT - 0.8, stroke: '#8b9099', sw: 1.1, alpha: 0.5 });
-  marks.push({ k: 'circ', x: cx, y: cy, r: CS_R_OUT - 4, stroke: '#05070a', sw: 2.4, alpha: 0.5 });
-  marks.push({ k: 'circ', x: cx, y: cy, r: CS_R_GRIP_IN, fill: GRIP });
-
-  // The knurled bezel turns with the marker: that is how you see it move.
-  for (let i = 0; i < 90; i++) {
-    const a = (i / 90) * TAU + s.bezel;
-    const p0 = pt(a, CS_R_GRIP_IN + 1.5);
-    const p1 = pt(a, CS_R_OUT - 3);
-    marks.push({ k: 'path', d: `M${p0[0].toFixed(2)} ${p0[1].toFixed(2)} L${p1[0].toFixed(2)} ${p1[1].toFixed(2)}`, stroke: i % 2 ? '#9aa2ab' : '#4b5057', sw: 1.7, alpha: 0.6 });
+  // --- the knurled bezel: each rib is a raised ridge with a lit edge and a
+  // shadowed one, which is what makes knurling read as relief
+  body.push({ k: 'circ', x: cx, y: cy, r: CS_R_GRIP_IN, fill: GRIP });
+  const RIBS = 96;
+  for (let i = 0; i < RIBS; i++) {
+    const a = (i / RIBS) * TAU + s.bezel;
+    const step = TAU / RIBS;
+    line(a - step * 0.18, CS_R_GRIP_IN + 2, a - step * 0.18, CS_R_OUT - 3.5, '#b6bec6', 1.5, 0.62);
+    line(a + step * 0.16, CS_R_GRIP_IN + 2, a + step * 0.16, CS_R_OUT - 3.5, '#04060a', 1.7, 0.62);
+    if (i % 4 === 0) line(a, CS_R_GRIP_IN + 2, a, CS_R_OUT - 3.5, '#3c4147', 0.8, 0.35);
   }
-  // A rim of light down the top left of the grip, and shadow round the bottom.
-  marks.push({ k: 'circ', x: cx, y: cy, r: CS_R_OUT - 6.5, stroke: '#c9d0d8', sw: 2.2, alpha: 0.16 });
-  marks.push({ k: 'circ', x: cx, y: cy, r: CS_R_OUT - 2, stroke: '#000000', sw: 1.6, alpha: 0.35 });
-  // The click makes the bezel shiver for a moment.
-  const shiver = s.click * 0.6;
-  marks.push({ k: 'circ', x: cx + shiver * Math.sin(s.bezel), y: cy - shiver * Math.cos(s.bezel), r: CS_R_GRIP_IN + 0.5, stroke: '#0a0c0e', sw: 1.6, alpha: 0.9 });
+  // The click shivers the ring for a moment.
+  const shiver = s.click * 0.5;
+  body.push({ k: 'circ', x: cx + shiver * Math.sin(s.bezel), y: cy - shiver * Math.cos(s.bezel), r: CS_R_GRIP_IN + 0.5, stroke: '#05070a', sw: 1.8, alpha: 0.9 });
 
-  // Bezel marker: a brass index that points in at the bearing it is set to.
+  // --- the bezel marker: brass, set into the ring, with its own shadow
   {
     const a = s.bezel;
-    const p0 = pt(a, CS_R_GRIP_IN - 1);
-    const p1 = pt(a - 0.075, CS_R_GRIP_IN + 11);
-    const p2 = pt(a + 0.075, CS_R_GRIP_IN + 11);
-    marks.push({ k: 'poly', pts: [p0[0], p0[1], p1[0], p1[1], p2[0], p2[1]], fill: BRASS });
-    marks.push({ k: 'poly', pts: [p0[0], p0[1], p1[0], p1[1], p2[0], p2[1]], stroke: '#6d4f27', sw: 0.6, alpha: 0.7 });
+    const p0 = pt(a, CS_R_GRIP_IN - 1.5);
+    const p1 = pt(a - 0.08, CS_R_GRIP_IN + 12);
+    const p2 = pt(a + 0.08, CS_R_GRIP_IN + 12);
+    const pts = [p0[0], p0[1], p1[0], p1[1], p2[0], p2[1]];
+    body.push({ k: 'poly', pts: pts.map((v, i) => v + (i % 2 ? 0.9 : 0.6)), fill: '#1a1409', alpha: 0.5 });
+    body.push({ k: 'poly', pts, fill: BRASS });
+    body.push({ k: 'poly', pts, stroke: '#6d4f27', sw: 0.7, alpha: 0.8 });
   }
 
-  // Fixed verge ring: graduations and degrees, every five and every thirty.
-  marks.push({ k: 'circ', x: cx, y: cy, r: CS_R_GRIP_IN - 1, fill: RING });
-  for (let i = 0; i < 72; i++) {
-    const a = (i / 72) * TAU;
-    const major = i % 6 === 0;
+  // --- the bezel overhangs the bowl and drops a shadow onto it
+  body.push({ k: 'circ', x: cx, y: cy, r: CS_R_GRIP_IN - 1, fill: RING });
+  body.push({ k: 'circ', x: cx, y: cy, r: CS_R_GRIP_IN - 1, stroke: '#000000', sw: 5, alpha: 0.35 });
+
+  // --- the fixed verge ring: two degree hairlines, tens, and degrees every thirty
+  for (let i = 0; i < 180; i++) {
+    const a = (i / 180) * TAU;
+    const major = i % 15 === 0;
+    const mid = i % 5 === 0;
     const p0 = pt(a, CS_R_GRAD_IN + 1.5);
-    const p1 = pt(a, CS_R_GRAD_IN + (major ? 11 : 5.5));
-    marks.push({ k: 'path', d: `M${p0[0].toFixed(2)} ${p0[1].toFixed(2)} L${p1[0].toFixed(2)} ${p1[1].toFixed(2)}`, stroke: major ? '#eef1f1' : '#9aa1a6', sw: major ? 1.5 : 0.8, alpha: major ? 0.95 : 0.6 });
+    const p1 = pt(a, CS_R_GRAD_IN + (major ? 12 : mid ? 7 : 3.6));
+    body.push({ k: 'path', d: `M${p0[0].toFixed(2)} ${p0[1].toFixed(2)} L${p1[0].toFixed(2)} ${p1[1].toFixed(2)}`, stroke: major ? '#f2f5f4' : '#b6bdc2', sw: major ? 1.3 : 0.5, alpha: major ? 0.95 : 0.34 });
   }
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * TAU;
     const n = i * 3;
-    const label = `${n < 10 ? '0' : ''}${n}`;
-    const p = pt(a, CS_R_GRAD_IN + 22);
-    marks.push(...csText(label, p[0], p[1], 6.4, a, '#dfe3e2', 0.17));
+    const p = pt(a, CS_R_GRAD_IN + 23);
+    body.push(...csText(`${n < 10 ? '0' : ''}${n}`, p[0], p[1], 6.2, a, '#e2e6e5', 0.17));
   }
 
-  // Glass rim in brass, then the bowl.
-  marks.push({ k: 'circ', x: cx, y: cy, r: CS_R_GLASS, stroke: '#8a6a38', sw: 3.2 });
-  marks.push({ k: 'circ', x: cx, y: cy, r: CS_R_GLASS - 1.6, stroke: '#e3c78e', sw: 0.9, alpha: 0.65 });
-  marks.push({ k: 'circ', x: cx, y: cy, r: CS_R_GLASS - 3.2, fill: { x0: cx - 40, y0: cy - 50, radius: 130, radial: true, stops: [[0, '#26303a'], [0.65, '#121a20'], [1, '#0a0f13']] } });
-  marks.push({ k: 'circ', x: cx, y: cy, r: CS_R_GLASS - 3.2, fill: '#9dc0c6', alpha: 0.09 });
+  // --- brass glass rim
+  body.push({ k: 'circ', x: cx, y: cy, r: CS_R_GLASS, stroke: '#8a6a38', sw: 3.4 });
+  body.push({ k: 'circ', x: cx, y: cy, r: CS_R_GLASS - 1.7, stroke: '#e8cd96', sw: 1, alpha: 0.7 });
+  body.push({ k: 'circ', x: cx, y: cy, r: CS_R_GLASS - 3.4, fill: { x0: cx - 40, y0: cy - 50, radius: 130, radial: true, stops: [[0, '#28323c'], [0.65, '#131b21'], [1, '#0a0f13']] } });
+  body.push({ k: 'circ', x: cx, y: cy, r: CS_R_GLASS - 3.4, fill: '#a8c9cf', alpha: 0.1 });
 
-  // The card, drawn in its own frame so it turns as one piece. Marks are in
-  // card-local coordinates and the transform places them on the instrument.
+  // --- the fluid: a meniscus where it climbs the rim, and a slow swirl that
+  // lags the case when you turn it
+  body.push({ k: 'circ', x: cx, y: cy, r: CS_R_GLASS - 5.2, stroke: '#dff0f2', sw: 2.2, alpha: 0.1 });
+  body.push({ k: 'circ', x: cx, y: cy, r: CS_R_GLASS - 6.4, stroke: '#0a1015', sw: 1.2, alpha: 0.35 });
+  {
+    const lag = wrapPi(s.swirl - s.heading);
+    for (let i = 0; i < 5; i++) {
+      const r = CS_R_CARD + 2 + i * 2.2;
+      const a0 = s.swirl + i * 0.9;
+      const a1 = a0 + 0.9 + lag * 2.2;
+      const p0 = pt(a0, r);
+      const p1 = pt(a1, r);
+      body.push({ k: 'path', d: `M${p0[0].toFixed(1)} ${p0[1].toFixed(1)} A${r.toFixed(1)} ${r.toFixed(1)} 0 0 1 ${p1[0].toFixed(1)} ${p1[1].toFixed(1)}`, stroke: '#cfe6ea', sw: 1.1, alpha: 0.05 + Math.min(0.1, Math.abs(lag) * 0.15) });
+    }
+  }
+
+  // --- the card: printed, floating just above the bowl floor
   const cardRot = s.card - s.heading;
   const cp = (a: number, r: number): [number, number] => [Math.sin(a) * r, -Math.cos(a) * r];
   const card: CsMark[] = [];
+  // the shadow the card throws on the bowl floor, just outside its own edge
+  card.push({ k: 'circ', x: 0.8, y: 1.6, r: CS_R_CARD + 1.6, fill: '#04070a', alpha: 0.5 });
   card.push({ k: 'circ', x: 0, y: 0, r: CS_R_CARD, fill: CARD_FILL });
-  card.push({ k: 'circ', x: 0, y: 0, r: CS_R_CARD - 0.6, stroke: '#3a4046', sw: 0.8, alpha: 0.8 });
-  for (let i = 0; i < 72; i++) {
-    const a = (i / 72) * TAU;
-    const major = i % 6 === 0;
-    const p0 = cp(a, CS_R_CARD - 3);
-    const p1 = cp(a, CS_R_CARD - (major ? 12 : 6.5));
-    card.push({ k: 'path', d: `M${p0[0].toFixed(2)} ${p0[1].toFixed(2)} L${p1[0].toFixed(2)} ${p1[1].toFixed(2)}`, stroke: WHITE, sw: major ? 1.5 : 0.7, alpha: major ? 0.95 : 0.6 });
+  // printed ticks: two degrees, with tens and thirties longer, and the slight
+  // unevenness of ink on a printed card
+  for (let i = 0; i < 180; i++) {
+    const a = (i / 180) * TAU;
+    const major = i % 15 === 0;
+    const mid = i % 5 === 0;
+    const jitter = 0.82 + hash(i, 7) * 0.18;
+    const p0 = cp(a, CS_R_CARD - 2.5);
+    const p1 = cp(a, CS_R_CARD - (major ? 13 : mid ? 8 : 4.5));
+    card.push({ k: 'path', d: `M${p0[0].toFixed(2)} ${p0[1].toFixed(2)} L${p1[0].toFixed(2)} ${p1[1].toFixed(2)}`, stroke: WHITE, sw: major ? 1.4 : mid ? 0.9 : 0.55, alpha: (major ? 0.95 : mid ? 0.8 : 0.62) * jitter });
   }
-  // The rose: four long points and four short ones, each split light and dark.
-  const point = (a: number, len: number, half: number, lit: boolean) => {
+  // the index line at north, printed from the letter out towards the rim
+  {
+    const p0 = cp(0, 34);
+    const p1 = cp(0, CS_R_CARD - 14);
+    card.push({ k: 'path', d: `M${p0[0].toFixed(2)} ${p0[1].toFixed(2)} L${p1[0].toFixed(2)} ${p1[1].toFixed(2)}`, stroke: '#f6e3b6', sw: 1.1, alpha: 0.9 });
+  }
+  // the rose: printed in two tones, the way a card is, rather than drawn as
+  // lines, so it reads as ink on a dark card
+  const point = (a: number, len: number, half: number, tone: string, other: string) => {
     const tip = cp(a, len);
     const l = cp(a - half / len, len * 0.3);
     const r = cp(a + half / len, len * 0.3);
-    const back = cp(a, 6);
-    card.push({ k: 'poly', pts: [tip[0], tip[1], l[0], l[1], back[0], back[1]], fill: lit ? WHITE : '#0b0d10' });
-    card.push({ k: 'poly', pts: [tip[0], tip[1], r[0], r[1], back[0], back[1]], fill: lit ? '#0b0d10' : WHITE });
+    const back = cp(a, 7);
+    card.push({ k: 'poly', pts: [tip[0], tip[1], l[0], l[1], back[0], back[1]], fill: tone });
+    card.push({ k: 'poly', pts: [tip[0], tip[1], r[0], r[1], back[0], back[1]], fill: other });
   };
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * TAU;
-    point(a, 50, 8.5, i === 0);
-    point(a + Math.PI / 4, 30, 6, i === 0);
+    point(a, 52, 12, i === 0 ? '#f6e3b6' : WHITE, i === 0 ? '#c9b184' : '#a5a297');
+    point(a + Math.PI / 4, 32, 7.5, WHITE, '#8e8b81');
   }
+  card.push({ k: 'circ', x: 0, y: 0, r: 11, stroke: '#8e8b81', sw: 0.7, alpha: 0.6 });
   const letters: Array<[number, string, number]> = [
     [0, 'N', 11],
-    [Math.PI / 2, 'E', 10],
-    [Math.PI, 'S', 10],
-    [(3 * Math.PI) / 2, 'W', 10],
+    [Math.PI / 2, 'E', 9.5],
+    [Math.PI, 'S', 9.5],
+    [(3 * Math.PI) / 2, 'W', 9.5],
   ];
   for (const [a, ch, h] of letters) {
-    const p = cp(a, 66);
+    const p = cp(a, 62);
     card.push(...csText(ch, p[0], p[1], h, a, a === 0 ? '#f6e3b6' : WHITE, 0.17));
   }
   for (let i = 0; i < 12; i++) {
     if (i % 3 === 0) continue;
     const a = (i / 12) * TAU;
     const n = i * 3;
-    const p = cp(a, 66);
-    card.push(...csText(`${n < 10 ? '0' : ''}${n}`, p[0], p[1], 7.4, a, WHITE, 0.17));
+    const p = cp(a, 62);
+    card.push(...csText(`${n < 10 ? '0' : ''}${n}`, p[0], p[1], 7.2, a, WHITE, 0.17));
   }
-  card.push({ k: 'circ', x: 0, y: 0, r: 5.2, fill: BRASS });
-  card.push({ k: 'circ', x: 0, y: 0, r: 2, fill: '#2a2118' });
-  for (const m of card) marks.push({ ...m, xf: { rot: cardRot, ox: cx, oy: cy } } as CsMark);
+  // paper and ink: a faint grain over the print
+  for (let i = 0; i < 110; i++) {
+    const a = hash(i, 11) * TAU;
+    const r = Math.sqrt(hash(i, 12)) * (CS_R_CARD - 4);
+    const p = cp(a, r);
+    card.push({ k: 'circ', x: p[0], y: p[1], r: 0.4 + hash(i, 13) * 0.9, fill: hash(i, 14) > 0.5 ? '#ffffff' : '#000000', alpha: 0.035 });
+  }
+  card.push({ k: 'circ', x: 0, y: 0, r: 5.4, fill: BRASS });
+  card.push({ k: 'circ', x: 0, y: 0, r: 2.1, fill: '#2a2118' });
+  // the card's own edge catches the light
+  card.push({ k: 'circ', x: 0, y: 0, r: CS_R_CARD - 0.4, stroke: '#5c646b', sw: 0.9, alpha: 0.7 });
+  for (const mk of card) body.push({ ...mk, xf: { rot: cardRot, ox: cx, oy: cy } } as CsMark);
 
-  // The bubble sits in the fluid round the card, at the high side of the bowl.
+  // --- refraction: the card's edge seen through the fluid, offset from it
+  {
+    const off = 1.4 + tilt * 6;
+    const p = pt(tdir, CS_R_CARD + off);
+    body.push({ k: 'circ', x: p[0], y: p[1], r: CS_R_CARD + off, stroke: '#cfe6ea', sw: 1.2, alpha: 0.12 });
+  }
+
+  // --- the bubble
   const bubR = 5.2;
   const bub = bubbleTarget(s);
-  marks.push({ k: 'circ', x: cx + bub[0], y: cy + bub[1], r: bubR + 1.6, fill: '#0a0f12', alpha: 0.55 });
-  marks.push({ k: 'circ', x: cx + bub[0], y: cy + bub[1], r: bubR, fill: BUBBLE });
-  marks.push({ k: 'circ', x: cx + bub[0], y: cy + bub[1], r: bubR, stroke: '#ffffff', sw: 0.9, alpha: 0.75 });
-  marks.push({ k: 'circ', x: cx + bub[0] - 1.5, y: cy + bub[1] - 1.6, r: 1.5, fill: '#ffffff', alpha: 0.95 });
+  body.push({ k: 'circ', x: cx + bub[0], y: cy + bub[1], r: bubR + 1.7, fill: '#05090c', alpha: 0.5 });
+  body.push({ k: 'circ', x: cx + bub[0], y: cy + bub[1], r: bubR, fill: BUBBLE });
+  body.push({ k: 'circ', x: cx + bub[0], y: cy + bub[1], r: bubR, stroke: '#ffffff', sw: 0.9, alpha: 0.75 });
+  body.push({ k: 'circ', x: cx + bub[0] - 1.5, y: cy + bub[1] - 1.6, r: 1.5, fill: '#ffffff', alpha: 0.95 });
 
-  // Lubber line on the glass, at the top, with its brass index.
+  // --- the lubber line on the glass, with its brass index
   {
     const p0 = pt(0, CS_R_CARD + 2);
     const p1 = pt(0, CS_R_GLASS - 3);
-    marks.push({ k: 'path', d: `M${p0[0].toFixed(2)} ${p0[1].toFixed(2)} L${p1[0].toFixed(2)} ${p1[1].toFixed(2)}`, stroke: '#f3e6c4', sw: 1.5, alpha: 0.95 });
+    body.push({ k: 'path', d: `M${p0[0].toFixed(2)} ${p0[1].toFixed(2)} L${p1[0].toFixed(2)} ${p1[1].toFixed(2)}`, stroke: '#f6e9c8', sw: 1.4, alpha: 0.95 });
     const t0 = pt(0, CS_R_GLASS - 5);
     const t1 = pt(-0.045, CS_R_GLASS - 12);
     const t2 = pt(0.045, CS_R_GLASS - 12);
-    marks.push({ k: 'poly', pts: [t0[0], t0[1], t1[0], t1[1], t2[0], t2[1]], fill: '#d9bd85', alpha: 0.95 });
+    body.push({ k: 'poly', pts: [t0[0], t0[1], t1[0], t1[1], t2[0], t2[1]], fill: '#dcc08a', alpha: 0.95 });
   }
 
-  // Dome highlights. They slide as the instrument is heeled, because the
-  // light does not move.
-  // The dome sits inside the rim: a shadow where the glass meets the bowl, and
-  // one reflection that slides as the instrument is heeled.
-  marks.push({ k: 'circ', x: cx, y: cy, r: CS_R_GLASS - 4.6, stroke: '#05080b', sw: 4.5, alpha: 0.35 });
-  const hx = cx - 34 - s.tiltX * 46;
-  const hy = cy - 44 - s.tiltY * 46;
-  // A soft sheen across the dome, and a tighter one along the rim. Both slide
-  // as the instrument is heeled, because the light does not move.
-  marks.push({ k: 'path', d: `M${(hx - 40).toFixed(1)} ${(hy + 34).toFixed(1)} A70 70 0 0 1 ${(hx + 26).toFixed(1)} ${(hy - 30).toFixed(1)}`, stroke: '#eaf3f7', sw: 22, alpha: 0.03, cap: 'round' });
-  marks.push({ k: 'path', d: `M${(hx - 36).toFixed(1)} ${(hy + 30).toFixed(1)} A66 66 0 0 1 ${(hx + 22).toFixed(1)} ${(hy - 26).toFixed(1)}`, stroke: '#ffffff', sw: 5, alpha: 0.05, cap: 'round' });
-  marks.push({ k: 'path', d: `M${(hx - 24).toFixed(1)} ${(hy + 26).toFixed(1)} A92 92 0 0 1 ${(hx + 18).toFixed(1)} ${(hy - 22).toFixed(1)}`, stroke: '#ffffff', sw: 3.5, alpha: 0.11, cap: 'round' });
+  // --- the glass dome: thickness at the edge, the bezel reflected across it,
+  // an edge catch, and a specular that slides as the instrument is heeled
+  body.push({ k: 'circ', x: cx, y: cy, r: CS_R_GLASS - 4.8, stroke: '#05080b', sw: 4.6, alpha: 0.4 });
+  {
+    const ra = lit + Math.PI + s.tiltX * 1.6;
+    const r0 = CS_R_GLASS - 22;
+    const r1 = CS_R_GLASS - 7;
+    const p0 = pt(ra - 0.7, r1);
+    const p1 = pt(ra + 0.7, r1);
+    const p2 = pt(ra + 0.7, r0);
+    const p3 = pt(ra - 0.7, r0);
+    body.push({ k: 'poly', pts: [p0[0], p0[1], p1[0], p1[1], p2[0], p2[1], p3[0], p3[1]], fill: '#cfe0e6', alpha: 0.07 });
+  }
+  {
+    const a0 = lit - 0.75 + s.tiltX * 1.4;
+    const p0 = pt(a0, CS_R_GLASS - 6);
+    const p1 = pt(a0 + 1.5, CS_R_GLASS - 6);
+    body.push({ k: 'path', d: `M${p0[0].toFixed(1)} ${p0[1].toFixed(1)} A${CS_R_GLASS - 6} ${CS_R_GLASS - 6} 0 0 1 ${p1[0].toFixed(1)} ${p1[1].toFixed(1)}`, stroke: '#ffffff', sw: 2.6, alpha: 0.3 });
+  }
+  {
+    const hx = cx - 30 - s.tiltX * 58;
+    const hy = cy - 40 - s.tiltY * 58;
+    body.push({ k: 'path', d: `M${(hx - 44).toFixed(1)} ${(hy + 38).toFixed(1)} A74 58 -34 0 1 ${(hx + 30).toFixed(1)} ${(hy - 26).toFixed(1)}`, stroke: '#f2fafc', sw: 20, alpha: 0.035, cap: 'round' });
+    body.push({ k: 'path', d: `M${(hx - 38).toFixed(1)} ${(hy + 32).toFixed(1)} A66 52 -34 0 1 ${(hx + 24).toFixed(1)} ${(hy - 22).toFixed(1)}`, stroke: '#ffffff', sw: 5, alpha: 0.1, cap: 'round' });
+    body.push({ k: 'path', d: `M${(hx - 26).toFixed(1)} ${(hy + 24).toFixed(1)} A58 44 -34 0 1 ${(hx + 8).toFixed(1)} ${(hy - 20).toFixed(1)}`, stroke: '#ffffff', sw: 1.8, alpha: 0.22, cap: 'round' });
+    body.push({ k: 'circ', x: hx + 16, y: hy - 26, r: 2.2, fill: '#ffffff', alpha: 0.5 });
+  }
 
   // A tap leaves a ring running out across the glass.
   if (s.tap > 0.01) {
-    marks.push({ k: 'circ', x: cx, y: cy, r: 30 + (1 - s.tap) * 66, stroke: '#ffffff', sw: 1.4, alpha: s.tap * 0.28 });
+    body.push({ k: 'circ', x: cx, y: cy, r: 30 + (1 - s.tap) * 66, stroke: '#ffffff', sw: 1.4, alpha: s.tap * 0.28 });
   }
 
+  marks.push({ k: 'group', m, marks: body });
   return { marks };
 }
 
