@@ -1085,7 +1085,7 @@ export default function NativeletSite({
       description: "A liquid compass · turn the bezel, heel it, watch the card settle",
       node: (
       <button className={gallery.tile} onClick={(event) => openComponent(event, "compass")} aria-haspopup="dialog" aria-label="Open Liquid Compass web preview">
-        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniCompass}><i /><b /></div></div>
+        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniCompass}><i /><b /><em /></div></div>
         <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 80</span><strong>Liquid Compass</strong><small>A liquid compass · turn the bezel, heel it, watch the card settle</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
       </button>
       ),
