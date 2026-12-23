@@ -1086,7 +1086,7 @@ export default function NativeletSite({
       description: "A vernier caliper · open the jaws, read the scale to 0.02 mm",
       node: (
       <button className={gallery.tile} onClick={(event) => openComponent(event, "caliper")} aria-haspopup="dialog" aria-label="Open Vernier Caliper web preview">
-        <div className={gallery.study} aria-hidden="true"><div className={gallery.miniCaliper}><i /><b /><em /></div></div>
+        <div className={gallery.study} aria-hidden="true"><img src="/caliper-cover.png" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
         <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 81</span><strong>Vernier Caliper</strong><small>A vernier caliper · open the jaws, read the scale to 0.02 mm</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
       </button>
       ),
