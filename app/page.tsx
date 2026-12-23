@@ -21,6 +21,7 @@ const components = {
   stirling: { dir: "packages/ui/src/components/stirling-engine", files: ["StirlingEngine.tsx", "stirlingMath.ts", "Example.tsx"] },
   drawer: { dir: "packages/ui/src/components/wooden-drawer", files: ["WoodenDrawer.tsx", "drawerMath.ts", "Example.tsx"] },
   compass: { dir: "packages/ui/src/components/compass", files: ["Compass.tsx", "compassMath.ts", "Example.tsx"] },
+  caliper: { dir: "packages/ui/src/components/caliper", files: ["Caliper.tsx", "caliperMath.ts", "Example.tsx"] },
   seismo: { dir: "packages/ui/src/components/seismograph", files: ["Seismograph.tsx", "seismoMath.ts", "Example.tsx"] },
   mirror: { dir: "packages/ui/src/components/anamorphic-mirror", files: ["AnamorphicMirror.tsx", "mirrorMath.ts", "Example.tsx"] },
   tensegrity: { dir: "packages/ui/src/components/tensegrity-table", files: ["TensegrityTable.tsx", "tensegrityMath.ts", "Example.tsx"] },
@@ -173,6 +174,7 @@ export default function Home() {
     stirling: read(components.stirling.dir, components.stirling.files),
     drawer: read(components.drawer.dir, components.drawer.files),
     compass: read(components.compass.dir, components.compass.files),
+    caliper: read(components.caliper.dir, components.caliper.files),
     seismo: read(components.seismo.dir, components.seismo.files),
   };
   return <NativeletSite sources={sources} />;
