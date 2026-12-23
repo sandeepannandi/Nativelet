@@ -401,10 +401,13 @@ function shade(mat: Mat, n: V3): string {
   const k = mat.metal * (0.42 + 0.58 * fres);
   const diff = 0.18 + 0.82 * ndl;
   const spec = Math.pow(ndh, 26 + 90 * mat.rough) * (0.45 + 0.75 * fres);
+  // a face seen edge-on reflects the horizon in a real instrument, but a flat
+  // panel of it reads as glass, so the grazing reflection is damped
+  const graze = 0.52 + 0.48 * ndv;
   return rgbHex(
-    base[0] * (1 - k) * diff + env[0] * k * (0.6 + 0.4 * diff) + 255 * spec * 0.8,
-    base[1] * (1 - k) * diff + env[1] * k * (0.6 + 0.4 * diff) + 255 * spec * 0.8,
-    base[2] * (1 - k) * diff + env[2] * k * (0.6 + 0.4 * diff) + 255 * spec * 0.8,
+    (base[0] * (1 - k) * diff + env[0] * k * (0.6 + 0.4 * diff)) * graze + 255 * spec * 0.8,
+    (base[1] * (1 - k) * diff + env[1] * k * (0.6 + 0.4 * diff)) * graze + 255 * spec * 0.8,
+    (base[2] * (1 - k) * diff + env[2] * k * (0.6 + 0.4 * diff)) * graze + 255 * spec * 0.8,
   );
 }
 
@@ -514,7 +517,11 @@ function faceMark(out: CpMark[], pts: V3[], fill: string, alpha = 1) {
  *  neighbour instead of melting into it. */
 function face(out: CpMark[], pts: V3[], n: V3, mat: Mat, edge = 0.35) {
   if (!facing(n)) return;
-  const c = shade(mat, n);
+  // a side face is seen almost edge-on and catches the horizon in a thin bright
+  // strip, which reads as glass; steel sides are darker than that
+  const side = Math.abs(n[0]) > 0.9 ? 0.78 : 1;
+  const c0 = shade(mat, n);
+  const c = side === 1 ? c0 : mixHex(c0, '#2a3138', 0.32);
   faceMark(out, pts, c);
   const flat: number[] = [];
   for (const p of pts) {
@@ -708,40 +715,38 @@ export function cpScene(s: CpSim): { marks: CpMark[] } {
 
   /* --- the shadow, thrown to the right and away from the light ------------ */
   {
-    const parts: Array<[number, number, number, number]> = [
-      [BEAM_X0, BEAM_X1, BEAM_Y0, BEAM_Y1],
-      [BEAM_X0, 0, TIP_Y, BEAM_Y0],
-      [open, open + 26, TIP_Y, PLATE_Y0],
-      [open, open + PLATE_LEN, PLATE_Y0, PLATE_Y1],
-      [open + COUNTER_X0, open + COUNTER_X1, COUNTER_Y0, COUNTER_Y1],
-    ];
-    const shadow: number[][] = [];
-    for (const [x0, x1, y0, y1] of parts) {
-      const q = [onBench([x0, y1, -BEAM_Z]), onBench([x1, y1, -BEAM_Z]), onBench([x1, y0, -BEAM_Z]), onBench([x0, y0, -BEAM_Z])];
-      const pts: number[] = [];
-      for (const p of q) {
-        const [x, y] = cpProject(p);
-        pts.push(x, y);
+    // one footprint on the bench, offset away from the light and softened by
+    // a handful of slightly larger passes: a shadow, not a diagram of one
+    const quad = (dx: number, dz: number): number[] => {
+      const corners: V3[] = [
+        [BEAM_X0 + 6 + dx, 0, -5 + dz],
+        [BEAM_X1 + 10 + dx, 0, -5 + dz],
+        [BEAM_X1 + 20 + dx, 0, -22 + dz],
+        [BEAM_X0 + 14 + dx, 0, -22 + dz],
+      ];
+      const out: number[] = [];
+      for (const c of corners) {
+        const [x, y] = cpProject(c);
+        out.push(x, y);
       }
-      shadow.push(pts);
-    }
-    for (let k = 3; k >= 0; k--) {
-      for (const pts of shadow) {
-        const cx = pts.reduce((a, v, i) => (i % 2 === 0 ? a + v : a), 0) / (pts.length / 2);
-        const cy = pts.reduce((a, v, i) => (i % 2 === 1 ? a + v : a), 0) / (pts.length / 2);
-        const grow = 1 + k * 0.02;
-        const out: number[] = [];
-        for (let i = 0; i < pts.length; i += 2) out.push(cx + (pts[i] - cx) * grow, cy + (pts[i + 1] - cy) * grow);
-        marks.push({ k: 'poly', pts: out, fill: '#5a5142', alpha: k === 0 ? 0.075 : 0.032 });
-      }
+      return out;
+    };
+    for (let k = 13; k >= 0; k--) {
+      const base = quad(k * 1.4, -k * 0.5);
+      const cx = base.reduce((a, v, i) => (i % 2 === 0 ? a + v : a), 0) / 4;
+      const cy = base.reduce((a, v, i) => (i % 2 === 1 ? a + v : a), 0) / 4;
+      const grow = 1 + k * 0.012;
+      const out: number[] = [];
+      for (let i = 0; i < base.length; i += 2) out.push(cx + (base[i] - cx) * grow, cy + (base[i + 1] - cy) * grow);
+      marks.push({ k: 'poly', pts: out, fill: '#5a5142', alpha: k === 0 ? 0.07 : 0.008 });
     }
     const w = (BEAM_X1 - BEAM_X0) * CP_SCALE * 0.5;
     const bx = cpProject([FOCUS[0], 0, 0])[0];
-    for (let i = 0; i < 10; i++) {
-      marks.push({ k: 'circ', x: bx + 4, y: baseY - 1.5, r: w * (0.5 - i * 0.042), fill: '#463f33', alpha: 0.05 });
+    for (let i = 34; i >= 0; i--) {
+      const t = i / 34;
+      marks.push({ k: 'circ', x: bx + 2, y: baseY - 1, r: w * (0.3 + t * 0.34), fill: '#4a4336', alpha: 0.006 });
     }
-    marks.push({ k: 'rect', x: bx - w * 0.5, y: baseY - 2.6, w: w * 1.0, h: 2.8, r: 1.3, fill: '#3a342a', alpha: 0.22 });
-    marks.push({ k: 'rect', x: bx - w * 0.46, y: baseY - 1.2, w: w * 0.92, h: 1.4, r: 0.7, fill: '#2e2a22', alpha: 0.3 });
+    marks.push({ k: 'rect', x: bx - w * 0.44, y: baseY - 2.2, w: w * 0.88, h: 2.4, r: 1.2, fill: '#39332a', alpha: 0.18 });
   }
 
   /* --- the bench darkens just where the instrument stands ---------------- */
@@ -793,7 +798,19 @@ export function cpScene(s: CpSim): { marks: CpMark[] } {
   /* --- the depth rod ----------------------------------------------------- */
   {
     const len = Math.min(open * 0.62, 13);
-    if (len > 0.4) box(marks, BEAM_X1 - 1, BEAM_X1 + len, 42.4, 46.6, -1.6, 1.6, M_STEEL_DK, 0.4);
+    // the collar the rod runs in, bolted to the beam's end
+    box(marks, BEAM_X1 - 6, BEAM_X1 + 1.5, 37.4, 46.6, -3.4, 3.4, M_STEEL_DK, 0.45);
+    const cf3 = faceFront([0, 37.4, 3.42]);
+    faceLine(marks, cf3, BEAM_X1 - 5.4, 8.6, BEAM_X1 + 1, 8.6, '#ffffff', 0.7, 0.5);
+    faceLine(marks, cf3, BEAM_X1 - 5.4, 0.6, BEAM_X1 + 1, 0.6, '#4e555c', 0.7, 0.45);
+    const [scx, scy] = cpProject([BEAM_X1 - 2.2, 42, 3.44]);
+    marks.push({ k: 'circ', x: scx, y: scy, r: 1.6 * CP_SCALE, fill: '#7d858d' });
+    marks.push({ k: 'circ', x: scx, y: scy, r: 1.6 * CP_SCALE, stroke: '#3f464d', sw: 0.6, alpha: 0.7 });
+    if (len > 0.4) {
+      box(marks, BEAM_X1 + 1, BEAM_X1 + 1.6 + len, 40.2, 43.8, -1.5, 1.5, M_STEEL, 0.4);
+      // the rod's own shadow on the collar face, so it sits in it
+      faceRect(marks, cf3, BEAM_X1 + 0.2, 1.6, BEAM_X1 + 1.4, 7.6, '#3f464d', 0.18);
+    }
   }
 
   /* --- the fixed jaw: one casting with the beam's left end ---------------- */
@@ -809,7 +826,7 @@ export function cpScene(s: CpSim): { marks: CpMark[] } {
     ], -BEAM_Z, BEAM_Z, M_JAW);
     const jf = faceFront([dx, TIP_Y, BEAM_Z + 0.02]);
     faceRect(marks, jf, -0.9, 0, 0, BEAM_Y0 - TIP_Y, '#e9eff4');
-    faceLine(marks, jf, 0, 0, 0, BEAM_Y0 - TIP_Y, '#ffffff', 1.1, 0.9);
+    faceLine(marks, jf, 0, 0, 0, BEAM_Y0 - TIP_Y, '#ffffff', 0.9, 0.6);
     faceLine(marks, jf, -0.9, 0, -0.9, BEAM_Y0 - TIP_Y, '#79828a', 0.7, 0.7);
     faceLine(marks, jf, -8, 1.4, -0.9, 1.4, '#ffffff', 0.7, 0.45);
     faceLine(marks, jf, -10, 3.6, -0.9, 3.6, '#5d666e', 0.6, 0.3);
@@ -818,8 +835,7 @@ export function cpScene(s: CpSim): { marks: CpMark[] } {
     faceLine(marks, jf, -17, 9, -5, 9, '#ffffff', 0.7, 0.4);
     faceLine(marks, jf, -17, 22, -5, 22, '#5d666e', 0.7, 0.45);
     faceLine(marks, jf, -17, 9, -17, 22, '#5d666e', 0.6, 0.35);
-    faceLine(marks, jf, -21, 4, -21, 34, '#ffffff', 0.8, 0.4);
-    faceLine(marks, jf, -20.4, 4, -20.4, 34, '#5d666e', 0.7, 0.4);
+    faceRect(marks, jf, -21.6, 4, -20.2, 34, '#8f979f', 0.35);
     engraveText(marks, jf, 'NATIVE', -11, 27.5, 2.6, 0.8);
     engraveText(marks, jf, '75 mm', -11, 15.5, 2.2, 0.7);
     box(marks, dx - 11, dx, BEAM_Y1 - 2, 64, -BEAM_Z, BEAM_Z, M_JAW);
@@ -874,7 +890,7 @@ export function cpScene(s: CpSim): { marks: CpMark[] } {
     ], -BEAM_Z, BEAM_Z, M_JAW);
     const mf = faceFront([o, TIP_Y, BEAM_Z + 0.02]);
     faceRect(marks, mf, 0, 0, 0.9, PLATE_Y0 - TIP_Y, '#e9eff4');
-    faceLine(marks, mf, 0.9, 0, 0.9, PLATE_Y0 - TIP_Y, '#ffffff', 1.1, 0.9);
+    faceLine(marks, mf, 0.9, 0, 0.9, PLATE_Y0 - TIP_Y, '#ffffff', 0.9, 0.6);
     faceLine(marks, mf, 0, 0, 0, PLATE_Y0 - TIP_Y, '#79828a', 0.7, 0.7);
     faceLine(marks, mf, 1.4, 1.4, 8, 1.4, '#ffffff', 0.7, 0.4);
     brush(marks, mf, 2.5, 22, 5, PLATE_Y0 - TIP_Y - 3, 18, 17, 0.05);
