@@ -5,8 +5,10 @@ import {
   CP_RANGE,
   CP_RES,
   CP_SCALE,
-  CP_X0,
+  CP_H,
+  CP_W,
   cpCoincide,
+  cpHotspots,
   cpCreate,
   cpDescribe,
   cpDragSlider,
@@ -158,9 +160,31 @@ test('the vernier zero sits at the reading and the jaw face at the opening', () 
   cpDragSlider(s, 30);
   const scene = cpScene(s);
   assert.ok(scene.marks.length > 300, 'the scene draws the instrument');
-  const jawX = CP_X0 + s.open * CP_SCALE;
-  const vernX = CP_X0 + cpReading(s) * CP_SCALE;
-  assert.ok(vernX > jawX && vernX - jawX < 0.2, 'the vernier zero is at the jaw face');
+  const clean = cpCreate(0);
+  clean.open = s.open;
+  const drift = cpHotspots(s).vernierZero.x - cpHotspots(clean).vernierZero.x;
+  assert.ok(drift > 0, 'a zero error puts the vernier zero to the right of the jaw face');
+  assert.ok(drift < 4, 'by no more than a few pixels, which is what 0.04 mm is');
+});
+
+test('the instrument is projected inside its frame, at every opening', () => {
+  for (const open of [0, 12.34, CP_RANGE]) {
+    const s = cpCreate(0.04);
+    s.open = open;
+    const h = cpHotspots(s);
+    for (const [name, p] of Object.entries(h)) {
+      assert.ok(Number.isFinite(p.x) && Number.isFinite(p.y), `${name} projects to a number`);
+      assert.ok(p.x > -20 && p.x < CP_W + 20, `${name} stays in the frame across`);
+      assert.ok(p.y > -20 && p.y < CP_H + 20, `${name} stays in the frame down`);
+    }
+  }
+});
+
+test('the slide moves left to right on screen as it opens', () => {
+  const a = cpCreate(0.04);
+  const b = cpCreate(0.04);
+  b.open = 40;
+  assert.ok(cpHotspots(b).jaw.x > cpHotspots(a).jaw.x + 40 * CP_SCALE * 0.8);
 });
 
 test('a violent shake leaves the mechanism finite', () => {

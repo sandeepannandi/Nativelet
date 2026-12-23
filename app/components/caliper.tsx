@@ -11,6 +11,7 @@ import {
   cpGrabSlider,
   cpGrabWheel,
   cpRelease,
+  cpHotspots,
   cpScene,
   cpStep,
   cpToggleLock,
@@ -21,7 +22,7 @@ import styles from './caliper.module.css';
 
 const paths = new Map<string, Path2D>();
 
-function drawMark(ctx: CanvasRenderingContext2D, m: CpMark) {
+export function drawMark(ctx: CanvasRenderingContext2D, m: CpMark) {
   if (m.k === 'group') {
     ctx.save();
     ctx.transform(m.m[0], m.m[1], m.m[2], m.m[3], m.m[4], m.m[5]);
@@ -145,16 +146,16 @@ export function CaliperPreview() {
       }
       const [x, y] = pos(e);
       const s = sim.current;
-      const px = 42 + s.open * CP_SCALE;
+      const hit = cpHotspots(s);
       x0 = x;
       open0 = s.open;
       prevX = x;
       prevT = performance.now();
       vpx = 0;
       moved = 0;
-      if (Math.hypot(x - (px + 36), y - 74) < 13) mode = 'lock';
-      else if (Math.hypot(x - (px + 127), y - 143) < 10) mode = 'zero';
-      else if (Math.hypot(x - (px + 36), y - 158) < 16) {
+      if (Math.hypot(x - hit.lock.x, y - hit.lock.y) < hit.lock.r) mode = 'lock';
+      else if (Math.hypot(x - hit.zero.x, y - hit.zero.y) < hit.zero.r) mode = 'zero';
+      else if (Math.hypot(x - hit.wheel.x, y - hit.wheel.y) < hit.wheel.r) {
         mode = 'wheel';
         cpGrabWheel(s);
       } else {

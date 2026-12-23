@@ -1,6 +1,8 @@
 # Vernier Caliper
 
-A stainless vernier caliper on a bench: a millimetre scale along the beam, a slider carrying a fifty-division vernier, a knurled thumb roller on a screw, a lock screw and a mechanical counter.
+A stainless vernier caliper standing on a bench: a millimetre scale along the beam, a slider carrying a fifty-division vernier, a knurled thumb roller on a screw, a brass lock screw and a mechanical counter.
+
+The instrument is drawn as a solid, not as a diagram. Every part is a box or a prism in millimetres; a camera above and to the left of it projects them with a little perspective, and each face is shaded from its own normal, so the beam is a bar with four faces, the jaws have a thickness, the slider's plate stands proud of the scale and shades it, and the steel reflects the light above it and the bench below it.
 
 Open the jaws and the counter follows. The vernier reads to 0.02 mm, which is what fifty divisions over 49 mm give you: each division is 0.98 mm, so the one that lines up with a main-scale line tells you the hundredth.
 
@@ -44,8 +46,8 @@ Export it with `Caliper.tsx`, `caliperMath.ts` and `LICENSE`. `caliperMath.ts` i
 
 ## Honest limits
 
-- The instrument is drawn, not rendered in 3D: a flat elevation with gradients, chamfers and cast shadows rather than a lit mesh. There is no perspective, and the bench is not reflected in the steel.
-- The scale is 0 to 75 mm on a 400-unit stage, so the fifty vernier divisions sit 2.5 units apart. At phone width they read as a fine comb, which is what a real vernier looks like from a foot away; the counter is there to be read.
+- The instrument is a shaded solid, not a rendered one: boxes and prisms with face-by-face shading, a cast shadow and a contact shadow, but no texture map, no image-based lighting and no ambient-occlusion pass. The steel is lit, not photographed.
+- The scale is 0 to 75 mm on a 620-unit stage, so the fifty vernier divisions sit about 3.4 units apart. At phone width they read as a fine comb, which is what a real vernier looks like from a foot away; the counter is there to be read.
 - The depth rod's travel is capped at the few millimetres that fit past the end of the beam, because a rod that ran the full 75 mm would leave the frame.
 - The slide is one degree of freedom with Coulomb friction and a screw-coupled roller. There is no stiction, no beam flex and no thermal expansion.
 - The counter's wheels roll on the value; a real counter's higher wheels only turn as the lower one passes nine.

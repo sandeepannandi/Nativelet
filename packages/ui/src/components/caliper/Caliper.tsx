@@ -9,6 +9,7 @@ import {
   CP_W,
   cpCreate,
   cpDragSlider,
+  cpHotspots,
   cpDragWheel,
   cpGrabSlider,
   cpGrabWheel,
@@ -139,12 +140,6 @@ function drawMark(c: Rec, m: CpMark) {
   if (xf) c.restore();
 }
 
-/** Where the controls sit, in scene units, for a given opening. */
-const at = (open: number) => {
-  const px = 42 + open * CP_SCALE;
-  return { px, wheel: { x: px + 36, y: 158 }, lock: { x: px + 36, y: 74 }, zero: { x: px + 127, y: 143 } };
-};
-
 export function Caliper({ size, paused = false, value = null, zeroError = 0.04, onChange, onLockChange, reducedMotion, style }: CaliperProps) {
   const windowWidth = useWindowDimensions().width;
   const [available, setAvailable] = useState(windowWidth - 32);
@@ -214,11 +209,11 @@ export function Caliper({ size, paused = false, value = null, zeroError = 0.04, 
       const s = sim.current;
       const x = e.x / scale;
       const y = e.y / scale;
-      const p = at(s.open);
-      const near = (a: { x: number; y: number }, r: number) => Math.hypot(x - a.x, y - a.y) < r;
-      if (near(p.lock, 13)) holding.current = { mode: 'lock', x0: x, open0: s.open, moved: 0, lastX: x, lastT: Date.now(), vpx: 0 };
-      else if (near(p.zero, 10)) holding.current = { mode: 'zero', x0: x, open0: s.open, moved: 0, lastX: x, lastT: Date.now(), vpx: 0 };
-      else if (near(p.wheel, 16)) {
+      const p = cpHotspots(s);
+      const near = (a: { x: number; y: number; r: number }) => Math.hypot(x - a.x, y - a.y) < a.r;
+      if (near(p.lock)) holding.current = { mode: 'lock', x0: x, open0: s.open, moved: 0, lastX: x, lastT: Date.now(), vpx: 0 };
+      else if (near(p.zero)) holding.current = { mode: 'zero', x0: x, open0: s.open, moved: 0, lastX: x, lastT: Date.now(), vpx: 0 };
+      else if (near(p.wheel)) {
         holding.current = { mode: 'wheel', x0: x, open0: s.open, moved: 0, lastX: x, lastT: Date.now(), vpx: 0 };
         cpGrabWheel(s);
       } else {
