@@ -437,11 +437,3 @@
 .miniCompass i::after{content:"";border-bottom-color:#a5a297;transform:rotate(208deg)}
 .miniCompass em{position:absolute;left:50%;top:4px;width:0;height:0;margin-left:-4px;border-left:4px solid transparent;border-right:4px solid transparent;border-top:7px solid #d9b273}
 
-.miniCaliper{position:relative;width:136px;height:100px}
-.miniCaliper i{position:absolute;left:0;right:0;top:36px;height:24px;border-radius:2px;background:linear-gradient(180deg,#f6f9fc,#cfd6dd 30%,#a9b1b9 72%,#8b939b);box-shadow:inset 0 1px 0 #fff,0 5px 12px #6d5b4033}
-.miniCaliper i::before{content:"";position:absolute;left:5px;right:5px;top:3px;height:9px;background:repeating-linear-gradient(90deg,#2b3035 0 1px,transparent 1px 6px);opacity:.65}
-.miniCaliper i::after{content:"";position:absolute;left:0;right:0;bottom:2px;height:4px;background:linear-gradient(180deg,#6a7178,#c8cfd6)}
-.miniCaliper b{position:absolute;left:3px;top:20px;width:15px;height:62px;border-radius:2px 2px 1px 1px;background:linear-gradient(180deg,#eef2f6,#b3bbc3 55%,#8f979f);clip-path:polygon(0 0,100% 0,100% 84%,58% 100%,0 88%)}
-.miniCaliper em{position:absolute;left:52px;top:12px;width:40px;height:32px;border-radius:3px;background:linear-gradient(180deg,#4c535a,#1b2025);box-shadow:0 3px 7px #6d5b4033}
-.miniCaliper em::before{content:"";position:absolute;left:5px;right:5px;top:7px;height:13px;border-radius:1px;background:#12161a;box-shadow:inset 0 0 0 1.5px #d3ab6b}
-.miniCaliper em::after{content:"";position:absolute;left:26px;top:31px;width:8px;height:9px;background:#2b3137}
