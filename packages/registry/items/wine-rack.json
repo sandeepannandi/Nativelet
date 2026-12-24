@@ -1,0 +1,18 @@
+{
+  "slug": "wine-rack",
+  "files": [
+    "WineRack.tsx",
+    "rackMath.ts",
+    "Example.tsx",
+    "README.md",
+    "LICENSE"
+  ],
+  "title": "Wine Rack",
+  "category": "physics",
+  "dependencies": [
+    "react",
+    "react-native",
+    "@shopify/react-native-skia",
+    "react-native-gesture-handler"
+  ]
+}
