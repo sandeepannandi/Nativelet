@@ -47,9 +47,9 @@ export type Mark =
 /** Eye height above the bench, distance in front of it, focal length. */
 const EY = 322;
 const EZ = 700;
-const FOC = 820;
+const FOC = 795;
 const CX = 160;
-const CY = 52;
+const CY = 58;
 
 /** Project a world point to the card. +y is up, +z is toward the viewer. */
 export function wrProject(p: V3): P2 {
@@ -102,6 +102,7 @@ export type BottleSpec = {
   name: string;
   vintage: string;
   appellation: string;
+  producer: string;
   glass: string;
   glassLit: string;
   wine: string;
@@ -113,19 +114,19 @@ export type BottleSpec = {
 export const R = 23;
 /** Body, shoulder and neck, along x. The neck points to +x. */
 export const BODY_X0 = -92;
-export const BODY_X1 = 48;
-export const SHOULDER_X1 = 59;
+export const BODY_X1 = 24.5;
+export const SHOULDER_X1 = 46;
 export const NECK_X1 = 93;
-export const NECK_R = 9.2;
+export const NECK_R = 7.4;
 /** How far the label reaches around the bottle, either side of its centre. */
 export const LABEL_HALF = rad(58);
 /** Where the label's centre sits at rest: round the underside, label down. */
 export const LABEL_REST = rad(166);
 
 export const BOTTLES: BottleSpec[] = [
-  { id: 'cotes', name: 'CÔTES DU RHÔNE', vintage: '2019', appellation: 'RHÔNE VALLEY', glass: '#1d2b22', glassLit: '#84ad90', wine: '#2a0d16', labelPaper: '#efe4c8', labelInk: '#2b2118', band: '#8e2f28' },
-  { id: 'rioja', name: 'RIOJA RESERVA', vintage: '2016', appellation: 'RIOJA ALTA', glass: '#171a1d', glassLit: '#808e96', wine: '#2b0a12', labelPaper: '#f1e9d2', labelInk: '#241d17', band: '#8a6b2f' },
-  { id: 'chablis', name: 'CHABLIS', vintage: '2021', appellation: 'BURGUNDY', glass: '#28361f', glassLit: '#aac084', wine: '#4a4416', labelPaper: '#f2ead6', labelInk: '#221f1a', band: '#4a5f70' },
+  { id: 'cotes', name: 'CÔTES DU RHÔNE', vintage: '2019', appellation: 'RHÔNE VALLEY', producer: 'DOMAINE DE LA JANASSE', glass: '#1d2b22', glassLit: '#84ad90', wine: '#2a0d16', labelPaper: '#efe4c8', labelInk: '#2b2118', band: '#8e2f28' },
+  { id: 'rioja', name: 'RIOJA RESERVA', vintage: '2016', appellation: 'RIOJA ALTA', producer: 'BODEGAS MUGA', glass: '#171a1d', glassLit: '#808e96', wine: '#2b0a12', labelPaper: '#f1e9d2', labelInk: '#241d17', band: '#8a6b2f' },
+  { id: 'chablis', name: 'CHABLIS', vintage: '2021', appellation: 'BURGUNDY', producer: 'DOMAINE WILLIAM FÈVRE', glass: '#28361f', glassLit: '#aac084', wine: '#4a4416', labelPaper: '#f2ead6', labelInk: '#221f1a', band: '#4a5f70' },
 ];
 
 /* ---------------------------------------------------------------- profile */
@@ -902,11 +903,41 @@ function pushBottle(out: Mark[], st: WrState, i: number) {
     ];
     out.push({ k: 'poly', pts: q, fill: '#fffaf0', alpha });
   }
+  // Depth: the glass goes dark where the body turns away at either end, and
+  // the lit rail of the rack shows in it low down.
+  const depthBands: [number, number, number, number][] = [
+    [LABEL_X0 - 10, LABEL_X1 + 8, 0.12, 0],
+  ];
+  for (const [x0, x1, a, dark] of depthBands) {
+    for (let k = 0; k < 40; k += 1) {
+      const t0 = (TAU * k) / 40;
+      const t1 = (TAU * (k + 1)) / 40;
+      const am = (t0 + t1) / 2;
+      const n = cylNormal(am);
+      const at = cyl(0, p.y, p.z, R, am);
+      const facing = dot(n, sub(EYE, at));
+      if (facing <= 0.02) continue;
+      if (dark && facing < 0.3) continue;
+      if (!dark && n.y > -0.35) continue;
+      const fall = dark ? 1 : Math.max(0, -n.y - 0.35) / 0.65;
+      out.push({
+        k: 'poly',
+        pts: [
+          wrProject(cyl(x0, p.y, p.z, R + 0.15, t0)),
+          wrProject(cyl(x1, p.y, p.z, R + 0.15, t0)),
+          wrProject(cyl(x1, p.y, p.z, R + 0.15, t1)),
+          wrProject(cyl(x0, p.y, p.z, R + 0.15, t1)),
+        ],
+        fill: dark ? '#080b09' : '#d8b483',
+        alpha: a * fall * (dark ? 0.35 + 0.65 * facing : 1),
+      });
+    }
+  }
   // The label, wrapped round the glass and turning with it.
   pushLabel(out, spec, p, turn);
 
   // The shoulder, from the body's radius down to the neck.
-  const SN = 24;
+  const SN = 44;
   for (let k = 0; k < SN; k += 1) {
     const a0 = (TAU * k) / SN;
     const a1 = (TAU * (k + 1)) / SN;
@@ -914,30 +945,36 @@ function pushBottle(out: Mark[], st: WrState, i: number) {
     const n = cylNormal(am);
     const at = cyl(0, p.y, p.z, R, am);
     if (dot(n, sub(eye, at)) <= 0.02) continue;
-    const lit = litOf(n);
+    const v = norm(sub(eye, at));
     const sp = specOf(n, at);
-    const c = mix(mix(spec.glass, spec.glassLit, 0.3 * lit + sp), '#ffffff', 0.35 * sp);
+    const rim = (1 - Math.abs(dot(n, v))) ** 3;
+    // The shoulder is glass over wine too: dark through the middle, glowing
+    // only where it turns edge-on to the lamp.
+    let c = mix(spec.wine, spec.glass, 0.34 + 0.3 * Math.max(0, -n.y));
+    c = mix(c, spec.glassLit, 0.7 * rim * rim + 0.05);
+    c = mix(c, '#fff6e2', Math.min(0.85, 0.85 * sp));
     const q = [
       wrProject(cyl(BODY_X1, p.y, p.z, R, a0)),
       wrProject(cyl(SHOULDER_X1, p.y, p.z, NECK_R, a0)),
       wrProject(cyl(SHOULDER_X1, p.y, p.z, NECK_R, a1)),
       wrProject(cyl(BODY_X1, p.y, p.z, R, a1)),
     ];
-    out.push({ k: 'poly', pts: q, fill: shade(c as string, 1) });
+    out.push({ k: 'poly', pts: q, fill: c });
   }
   pushNeck(out, spec, p, turn);
 }
 
 /** Where the label's paper starts and ends along the bottle. */
 export const LABEL_X0 = -58;
-export const LABEL_X1 = 24;
+export const LABEL_X1 = 6;
 
-/** The printed label: paper, a coloured band, the type, and the sheen that
- *  travels over it as the bottle turns. */
+/** The printed label: a laid-paper ground with its own mottle and edge shade,
+ *  printed rules, a crest, and the type a grower's label actually carries -
+ *  producer, appellation, vintage, and the controlled-appellation line. */
 function pushLabel(out: Mark[], spec: BottleSpec, p: ReturnType<typeof wrPose>, turn: number) {
   const a0 = LABEL_REST - turn - LABEL_HALF;
   const a1 = LABEL_REST - turn + LABEL_HALF;
-  const N = 16;
+  const N = 24;
   for (let k = 0; k < N; k += 1) {
     const t0 = a0 + ((a1 - a0) * k) / N;
     const t1 = a0 + ((a1 - a0) * (k + 1)) / N;
@@ -948,7 +985,13 @@ function pushLabel(out: Mark[], spec: BottleSpec, p: ReturnType<typeof wrPose>, 
     if (facing <= 0.02) continue;
     const lit = litOf(n);
     const sp = specOf(n, at);
-    const paper = mix(mix(spec.labelPaper, '#6d6455', 0.55 - 0.45 * lit), '#fffdf2', 0.35 * sp);
+    // Laid paper: the stock itself, a fine mottle in the pulp, and the shade
+    // that gathers where the sheet curls away from the glass at its edges.
+    const edge = Math.abs(am - (a0 + a1) / 2) / LABEL_HALF;
+    const mottle = (((k * 2654435761) >>> 8) % 100) / 100 - 0.5;
+    let paper = mix(mix(spec.labelPaper, '#6d6455', 0.55 - 0.45 * lit), '#fffdf2', 0.35 * sp);
+    paper = mix(paper, '#8b7f68', 0.05 * mottle);
+    paper = mix(paper, '#6b6151', 0.16 * Math.max(0, edge - 0.78) / 0.22);
     const q = [
       wrProject(cyl(LABEL_X0, p.y, p.z, R + 0.2, t0)),
       wrProject(cyl(LABEL_X1, p.y, p.z, R + 0.2, t0)),
@@ -956,14 +999,32 @@ function pushLabel(out: Mark[], spec: BottleSpec, p: ReturnType<typeof wrPose>, 
       wrProject(cyl(LABEL_X0, p.y, p.z, R + 0.2, t1)),
     ];
     out.push({ k: 'poly', pts: q, fill: paper });
-    // The band across the label's head, printed in the wine's own colour.
+    // The printed frame, a hairline inset from the sheet's edge.
+    const ink = mix(spec.labelInk, paper, 0.25);
+    for (const [lo, hi] of [[0.09, 0.12], [0.88, 0.91]] as [number, number][]) {
+      const u0 = a0 + (a1 - a0) * lo;
+      const u1 = a0 + (a1 - a0) * hi;
+      if (am < u0 || am > u1) continue;
+      out.push({
+        k: 'poly',
+        pts: [
+          wrProject(cyl(LABEL_X0 + 4, p.y, p.z, R + 0.28, t0)),
+          wrProject(cyl(LABEL_X1 - 4, p.y, p.z, R + 0.28, t0)),
+          wrProject(cyl(LABEL_X1 - 4, p.y, p.z, R + 0.28, t1)),
+          wrProject(cyl(LABEL_X0 + 4, p.y, p.z, R + 0.28, t1)),
+        ],
+        fill: ink,
+        alpha: 0.55,
+      });
+    }
+    // The grower's band down the sheet's base edge, in the wine's colour.
     const band = [
-      wrProject(cyl(LABEL_X0 + 2, p.y, p.z, R + 0.25, t0)),
-      wrProject(cyl(LABEL_X0 + 9, p.y, p.z, R + 0.25, t0)),
-      wrProject(cyl(LABEL_X0 + 9, p.y, p.z, R + 0.25, t1)),
-      wrProject(cyl(LABEL_X0 + 2, p.y, p.z, R + 0.25, t1)),
+      wrProject(cyl(LABEL_X0 + 1.5, p.y, p.z, R + 0.25, t0)),
+      wrProject(cyl(LABEL_X0 + 6, p.y, p.z, R + 0.25, t0)),
+      wrProject(cyl(LABEL_X0 + 6, p.y, p.z, R + 0.25, t1)),
+      wrProject(cyl(LABEL_X0 + 1.5, p.y, p.z, R + 0.25, t1)),
     ];
-    out.push({ k: 'poly', pts: band, fill: mix(spec.band, '#000000', 0.55 - 0.45 * lit) });
+    out.push({ k: 'poly', pts: band, fill: mix(spec.band, '#000000', 0.45 - 0.35 * lit) });
   }
   // Type, only while the label is turned far enough toward the light to read.
   const ac = LABEL_REST - turn;
@@ -972,21 +1033,36 @@ function pushLabel(out: Mark[], spec: BottleSpec, p: ReturnType<typeof wrPose>, 
   const facing = dot(n, sub(EYE, at));
   if (facing < 0.42) return;
   const mid = (LABEL_X0 + LABEL_X1) / 2;
-  const c = wrProject(cyl(mid, p.y, p.z, R + 0.3, ac));
-  const left = wrProject(cyl(LABEL_X0 + 11, p.y, p.z, R + 0.3, ac));
-  const right = wrProject(cyl(LABEL_X1 - 3, p.y, p.z, R + 0.3, ac));
+  const left = wrProject(cyl(LABEL_X0 + 12, p.y, p.z, R + 0.3, ac));
+  const right = wrProject(cyl(LABEL_X1 - 7, p.y, p.z, R + 0.3, ac));
   const room = Math.hypot(right.x - left.x, right.y - left.y);
-  const size = Math.max(3.6, Math.min(7.6, room * 0.19));
+  const size = Math.max(3.8, Math.min(7.6, room * 0.2));
   const alpha = Math.min(1, (facing - 0.42) * 2.4);
-  out.push({ k: 'text', x: c.x, y: c.y + size * 0.1, size, color: spec.labelInk, text: spec.name, align: 'center', weight: 700, alpha });
-  out.push({ k: 'text', x: c.x, y: c.y - size * 1.15, size: size * 0.66, color: mix(spec.labelInk, '#ffffff', 0.25), text: spec.appellation, align: 'center', weight: 600, alpha: alpha * 0.9 });
-  out.push({ k: 'text', x: c.x, y: c.y + size * 1.35, size: size * 0.72, color: spec.labelInk, text: spec.vintage, align: 'center', weight: 600, alpha: alpha * 0.9 });
+  const ink = spec.labelInk;
+  const line = (off: number, s: number, text: string, weight: number, a: number, col = ink) => {
+    const pt = wrProject(cyl(mid, p.y, p.z, R + 0.35, ac + off));
+    out.push({ k: 'text', x: pt.x, y: pt.y, size: Math.max(2.4, s), color: col, text, align: 'center', weight, alpha: a });
+  };
+  // A crest, then the grower, a rule, the appellation, the year, and the
+  // controlled-appellation line at the foot.
+  const crest = wrProject(cyl(mid, p.y, p.z, R + 0.3, ac + 0.52));
+  const d = size * 0.32;
+  out.push({
+    k: 'poly',
+    pts: [{ x: crest.x, y: crest.y - d }, { x: crest.x + d * 0.8, y: crest.y }, { x: crest.x, y: crest.y + d }, { x: crest.x - d * 0.8, y: crest.y }],
+    fill: mix(spec.band, ink, 0.35),
+    alpha: alpha * 0.85,
+  });
+  line(0.36, size * 0.34, spec.producer, 600, alpha * 0.9);
+  line(0.0, size, spec.name, 700, alpha);
+  line(-0.3, size * 0.62, spec.vintage, 600, alpha * 0.92);
+  line(-0.5, size * 0.24, `APPELLATION ${spec.name} CONTRÔLÉE`, 400, alpha * 0.8);
 }
 
 /** The neck, its capsule and the lip, and the punt's rim at the base. */
 function pushNeck(out: Mark[], spec: BottleSpec, p: ReturnType<typeof wrPose>, turn: number) {
   void turn;
-  const N = 20;
+  const N = 40;
   for (let k = 0; k < N; k += 1) {
     const a0 = (TAU * k) / N;
     const a1 = (TAU * (k + 1)) / N;
@@ -1008,7 +1084,9 @@ function pushNeck(out: Mark[], spec: BottleSpec, p: ReturnType<typeof wrPose>, t
       fill: glass,
     });
     // The capsule: foil over the last stretch of the neck, catching the lamp.
-    const foil = mix(mix(spec.band, '#2a1410', 0.25), '#ffffff', 0.5 * sp);
+    const rimN = (1 - Math.abs(dot(n, norm(sub(EYE, at))))) ** 3;
+    // Foil is a metal skin: dark at the turn, a hard window where the lamp hits.
+    const foil = mix(mix(spec.band, '#2a1410', 0.35 + 0.4 * rimN), '#fff3dc', Math.min(0.95, 0.35 * sp + 0.75 * sp * sp));
     out.push({
       k: 'poly',
       pts: [
@@ -1028,6 +1106,29 @@ function pushNeck(out: Mark[], spec: BottleSpec, p: ReturnType<typeof wrPose>, t
         wrProject(cyl(NECK_X1 - 2, p.y, p.z, NECK_R + 1.1, a1)),
       ],
       fill: mix(spec.band, '#ffffff', 0.25 + 0.6 * sp),
+    });
+    // The cork's cut end inside the lip: the stopper is there, under the foil.
+    out.push({
+      k: 'poly',
+      pts: [
+        wrProject(cyl(NECK_X1 + 1, p.y, p.z, NECK_R - 0.6, a0)),
+        wrProject(cyl(NECK_X1 + 2.2, p.y, p.z, NECK_R - 0.6, a0)),
+        wrProject(cyl(NECK_X1 + 2.2, p.y, p.z, NECK_R - 0.6, a1)),
+        wrProject(cyl(NECK_X1 + 1, p.y, p.z, NECK_R - 0.6, a1)),
+      ],
+      fill: mix(mix('#b98a5e', '#6b4a2c', 0.45 - 0.35 * lit), '#f4e2c6', 0.35 * sp),
+    });
+    // A crisp shadow where the foil is cut at the capsule's bottom edge.
+    out.push({
+      k: 'poly',
+      pts: [
+        wrProject(cyl(NECK_X1 - 30, p.y, p.z, NECK_R + 0.9, a0)),
+        wrProject(cyl(NECK_X1 - 28, p.y, p.z, NECK_R + 0.9, a0)),
+        wrProject(cyl(NECK_X1 - 28, p.y, p.z, NECK_R + 0.9, a1)),
+        wrProject(cyl(NECK_X1 - 30, p.y, p.z, NECK_R + 0.9, a1)),
+      ],
+      fill: '#20100c',
+      alpha: 0.45,
     });
   }
   // The rim of the punt at the base, a dark edge with one lit line.
