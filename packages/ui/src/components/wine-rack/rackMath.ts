@@ -46,10 +46,10 @@ export type Mark =
 
 /** Eye height above the bench, distance in front of it, focal length. */
 const EY = 322;
-const EZ = 760;
-const FOC = 700;
+const EZ = 700;
+const FOC = 820;
 const CX = 160;
-const CY = 78;
+const CY = 52;
 
 /** Project a world point to the card. +y is up, +z is toward the viewer. */
 export function wrProject(p: V3): P2 {
@@ -63,8 +63,8 @@ export const WR_DEG = rad;
 /* ------------------------------------------------------------------- rack */
 
 /** Interior half width, the side boards, and the board thickness. */
-export const RACK_HALF = 132;
-export const CHEEK = 10;
+export const RACK_HALF = 118;
+export const CHEEK = 0;
 export const CHEEK_HALF = RACK_HALF + CHEEK;
 export const TREAD_T = 14;
 export const PLINTH_H = 12;
@@ -530,7 +530,10 @@ export const litOf = (n: V3) => 0.58 + 0.52 * Math.max(0, dot(n, LIGHT));
 export function specOf(n: V3, at: V3): number {
   const v = norm(sub(EYE, at));
   const h = norm({ x: LIGHT.x + v.x, y: LIGHT.y + v.y, z: LIGHT.z + v.z });
-  return Math.max(0, dot(n, h)) ** 26;
+  const d = Math.max(0, dot(n, h));
+  // A tight core with a broad sheen under it, the way a round bottle catches a
+  // window: one hard line and a soft bloom either side of it.
+  return d ** 20 + 0.05 * d ** 3;
 }
 
 /** Deterministic noise, so grain and condensation never crawl. */
@@ -560,7 +563,7 @@ function grain(out: Mark[], seed: number, n: number, from: V3, to: V3, across: V
     const wob = (rnd() - 0.5) * spread * 0.06;
     const a = { x: from.x + across.x * off + wob, y: from.y + across.y * off, z: from.z + across.z * off };
     const b = { x: to.x + across.x * (off + wob * 2), y: to.y + across.y * (off + wob * 2), z: to.z + across.z * (off + wob * 2) };
-    out.push({ k: 'line', a: wrProject(a), b: wrProject(b), color: i % 3 ? OAK_DARK : OAK_LIGHT, w: 0.7, alpha: i % 3 ? 0.16 : 0.14 });
+    out.push({ k: 'line', a: wrProject(a), b: wrProject(b), color: i % 3 ? OAK_DARK : OAK_LIGHT, w: i % 4 ? 0.7 : 1.1, alpha: i % 3 ? 0.28 : 0.2 });
   }
 }
 
@@ -568,15 +571,27 @@ function grain(out: Mark[], seed: number, n: number, from: V3, to: V3, across: V
 
 const quad = (out: Mark[], pts: V3[], fill: Fill, alpha?: number) => out.push({ k: 'poly', pts: pts.map(wrProject), fill, alpha });
 
-/** A board's face: a flat colour shaded by its own normal, with the wood's
- *  fibre drawn along its length. */
+/** A board's face: shaded by its own normal, with a gradient across the board
+ *  so a flat face still reads as timber, the fibre drawn along its length, and
+ *  a lit bevel at the top edge and a shadowed seam at the bottom. */
 function board(out: Mark[], pts: V3[], normal: V3, base: string, seed: number, runs: number, along: 'x' | 'y') {
-  quad(out, pts, shade(base, litOf(normal)));
-  const a = pts[0];
-  const b = pts[1];
-  const c = pts[2];
-  if (along === 'x') grain(out, seed, runs, a, b, { x: 0, y: c.y - a.y, z: c.z - a.z }, 1);
-  else grain(out, seed, runs, a, c, { x: b.x - a.x, y: 0, z: 0 }, 1);
+  const lit = litOf(normal);
+  const a = wrProject(pts[0]);
+  const b = wrProject(pts[1]);
+  const c = wrProject(pts[2]);
+  const d = wrProject(pts[3]);
+  out.push({
+    k: 'poly',
+    pts: [a, b, c, d],
+    fill: { lin: [a.x, a.y, c.x, c.y], stops: [[0, shade(base, lit * 1.07)], [0.55, shade(base, lit)], [1, shade(base, lit * 0.88)]] },
+  });
+  if (along === 'x') grain(out, seed, runs, pts[0], pts[1], { x: 0, y: pts[2].y - pts[0].y, z: pts[2].z - pts[0].z }, 1);
+  else grain(out, seed, runs, pts[0], pts[3], { x: pts[1].x - pts[0].x, y: 0, z: 0 }, 1);
+  // A lit edge where the light catches the arris, and a shadow where the face
+  // turns away from it.
+  const edge = (p: P2, q: P2, color: string, alpha: number, w: number) => out.push({ k: 'line', a: p, b: q, color, w, alpha });
+  edge(a, b, '#f0d4ab', 0.5, 1.1);
+  edge(d, c, '#2a1a0c', 0.28, 1.2);
 }
 
 function pushStage(out: Mark[]) {
@@ -606,10 +621,10 @@ function pushBack(out: Mark[]) {
   quad(out, [
     { x: -CHEEK_HALF, y: 0, z: BACK_Z },
     { x: CHEEK_HALF, y: 0, z: BACK_Z },
-    { x: CHEEK_HALF, y: 196, z: BACK_Z },
-    { x: -CHEEK_HALF, y: 196, z: BACK_Z },
+    { x: CHEEK_HALF, y: 188, z: BACK_Z },
+    { x: -CHEEK_HALF, y: 188, z: BACK_Z },
   ], { lin: [0, 100, 0, 300], stops: [[0, '#8d6238'], [1, '#7a5230']] });
-  grain(out, 11, 26, { x: -CHEEK_HALF, y: 196, z: BACK_Z }, { x: -CHEEK_HALF, y: 0, z: BACK_Z }, { x: 1, y: 0, z: 0 }, 1);
+  grain(out, 11, 26, { x: -CHEEK_HALF, y: 188, z: BACK_Z }, { x: -CHEEK_HALF, y: 0, z: BACK_Z }, { x: 1, y: 0, z: 0 }, 1);
 }
 
 /** The front edge of a tread board, and the shadow it casts on the one below. */
@@ -665,6 +680,21 @@ function pushTread(out: Mark[], t: Tread, k: number) {
       { x: RACK_HALF, y: sb.yc - SCOOP_R * Math.cos(a1), z: sb.zc + SCOOP_R * Math.sin(a1) },
       { x: -RACK_HALF, y: sb.yc - SCOOP_R * Math.cos(a1), z: sb.zc + SCOOP_R * Math.sin(a1) },
     ], shade(mix(OAK, '#3a2415', 0.42), lit * 0.95));
+  }
+  // The end of the board: end grain, a shade darker, so the tread reads as a
+  // piece of timber with two ends rather than as a shelf running off the card.
+  for (const sgn of [-1, 1]) {
+    const x = sgn * RACK_HALF;
+    quad(out, [
+      { x, y: t.y - TREAD_T, z: t.z0 },
+      { x, y: t.y - TREAD_T, z: t.z1 },
+      { x, y: t.y, z: t.z1 },
+      { x, y: t.y, z: t.z0 },
+    ], mix(OAK_DARK, '#4a2f16', 0.25));
+    for (let i = 1; i < 5; i += 1) {
+      const zz = t.z0 + ((t.z1 - t.z0) * i) / 5;
+      out.push({ k: 'line', a: wrProject({ x, y: t.y - TREAD_T + 1, z: zz }), b: wrProject({ x, y: t.y - 1, z: zz }), color: '#e0b98a', w: 0.6, alpha: 0.18 });
+    }
   }
   // The groove's end walls, in shadow at the cheeks.
   for (const s of [-1, 1]) {
@@ -738,34 +768,10 @@ function pushFittings(out: Mark[], t: Tread, k: number) {
   ], shade(OAK, 0.8));
 }
 
-/** The two cheeks, the plinth and the shadow the whole thing casts. */
+/** The plinth the rack stands on, and its shadow. */
 function pushFrame(out: Mark[]) {
   const frontZ = TREADS[0].z1;
-  const topY = TREADS[TREADS.length - 1].y - 4;
-  for (const s of [-1, 1]) {
-    const xOut = s * CHEEK_HALF;
-    const xIn = s * RACK_HALF;
-    board(out, [
-      { x: xOut, y: PLINTH_H, z: frontZ },
-      { x: xOut, y: PLINTH_H, z: BACK_Z },
-      { x: xOut, y: topY, z: BACK_Z },
-      { x: xOut, y: topY, z: frontZ },
-    ], { x: s, y: 0, z: 0 }, OAK, 91 + s, 7, 'y');
-    quad(out, [
-      { x: xIn, y: topY, z: frontZ },
-      { x: xOut, y: topY, z: frontZ },
-      { x: xOut, y: topY, z: BACK_Z },
-      { x: xIn, y: topY, z: BACK_Z },
-    ], shade(OAK_LIGHT, litOf({ x: 0, y: 1, z: 0 }) * 1.06));
-    board(out, [
-      { x: xIn, y: PLINTH_H, z: frontZ },
-      { x: xOut, y: PLINTH_H, z: frontZ },
-      { x: xOut, y: topY, z: frontZ },
-      { x: xIn, y: topY, z: frontZ },
-    ], { x: 0, y: 0, z: 1 }, OAK, 101 + s, 6, 'y');
-  }
-  // Plinth, a shade darker than the treads so the rack sits on something.
-  const px = CHEEK_HALF + 4;
+  const px = RACK_HALF + 6;
   board(out, [
     { x: -px, y: 0, z: frontZ + 10 },
     { x: px, y: 0, z: frontZ + 10 },
@@ -778,7 +784,6 @@ function pushFrame(out: Mark[]) {
     { x: px, y: PLINTH_H, z: frontZ + 10 },
     { x: -px, y: PLINTH_H, z: frontZ + 10 },
   ], shade(OAK, 0.94));
-  // Its shadow on the bench, soft and only under the plinth.
   quad(out, [
     { x: -px - 12, y: 0.4, z: frontZ + 4 },
     { x: px + 12, y: 0.4, z: frontZ + 4 },
@@ -795,8 +800,20 @@ export function wrScene(st: WrState): Mark[] {
   pushStage(out);
   pushBack(out);
   for (let k = TREADS.length - 1; k >= 0; k -= 1) {
-    pushTread(out, TREADS[k], k);
-    pushFittings(out, TREADS[k], k);
+    const t = TREADS[k];
+    // The shadow the board above throws on the tread below it, and the dark
+    // seam where two boards meet.
+    if (k > 0) {
+      const below = TREADS[k - 1].y;
+      quad(out, [
+        { x: -RACK_HALF, y: below + 0.4, z: t.z1 + 1 },
+        { x: RACK_HALF, y: below + 0.4, z: t.z1 + 1 },
+        { x: RACK_HALF, y: below + 0.4, z: t.z1 + 26 },
+        { x: -RACK_HALF, y: below + 0.4, z: t.z1 + 26 },
+      ], '#2a1a0c', 0.34);
+    }
+    pushTread(out, t, k);
+    pushFittings(out, t, k);
     pushBottleShadow(out, st, k);
     pushBottle(out, st, k);
     pushRiser(out, TREADS[k], k);
@@ -837,34 +854,54 @@ function pushBottle(out: Mark[], st: WrState, i: number) {
   const eye = EYE;
   const centre = { x: 0, y: p.y, z: p.z };
 
-  // The body, as a strip of quads round the circumference, so the highlight is
-  // where the glass actually turns the lamp toward you.
-  const N = 56;
+  // The body, as a strip of quads round the circumference. The glass is dark
+  // and thin, so what you see is the wine lying along the bottom, the far wall
+  // lit through it, the tread showing warm through the lower glass, a bright
+  // meniscus where the wine meets the glass, and a tight specular band.
+  const N = 72;
   const bodyQuads: { depth: number; marks: Mark[] }[] = [];
+  const wineLevel = p.y - R * 0.34;
   for (let k = 0; k < N; k += 1) {
     const a0 = (TAU * k) / N;
     const a1 = (TAU * (k + 1)) / N;
     const am = (a0 + a1) / 2;
     const n = cylNormal(am);
     const at = cyl(0, p.y, p.z, R, am);
-    if (dot(n, sub(eye, at)) <= 0.02) continue;
-    const lit = litOf(n);
-    const sp = specOf(n, at);
     const v = norm(sub(eye, at));
-    const rim = (1 - Math.abs(dot(n, v))) ** 2.6;
-    const wine = mix(spec.glass, spec.wine, 0.5 * Math.max(0, -n.y) + 0.12);
-    const c0 = mix(mix(wine, spec.glassLit, 0.14 + 0.5 * rim + 0.45 * lit * 0.3), '#ffffff', 0.55 * sp);
-    const c1 = mix(mix(wine, spec.glassLit, 0.14 + 0.5 * rim + 0.45 * lit * 0.3), '#ffffff', 0.55 * sp);
-    void lit;
+    if (dot(n, v) <= 0.02) continue;
+    const sp = specOf(n, at);
+    const rim = (1 - Math.abs(dot(n, v))) ** 3;
+    const down = Math.max(0, -n.y);
+    const warm = Math.exp(-((am - 2.35) ** 2) / 0.55) * Math.max(0, n.z);
+    // A bottle is dark through the middle, where the wine and both walls
+    // swallow the light, and glows green only where the wall turns edge-on.
+    let c = mix(spec.wine, spec.glass, 0.3 + 0.3 * down);
+    c = mix(c, spec.glassLit, 0.85 * rim * rim + 0.05);
+    c = mix(c, '#8a6640', 0.12 * warm);
+    c = mix(c, '#fff6e2', Math.min(0.9, 0.9 * sp));
+    const yAt = p.y + R * Math.sin(am);
+    const meniscus = Math.exp(-(((yAt - wineLevel) / 1.1) ** 2)) * Math.max(0, dot(n, v));
+    c = mix(c, '#c9a06a', 0.5 * meniscus);
     const p0 = wrProject(cyl(BODY_X0, p.y, p.z, R, a0));
     const p1 = wrProject(cyl(BODY_X1, p.y, p.z, R, a0));
     const p2 = wrProject(cyl(BODY_X1, p.y, p.z, R, a1));
     const p3 = wrProject(cyl(BODY_X0, p.y, p.z, R, a1));
-    bodyQuads.push({ depth: at.z, marks: [{ k: 'poly', pts: [p0, p1, p2, p3], fill: { lin: [p0.x, p0.y, p3.x, p3.y], stops: [[0, c0], [1, c1]] } }] });
+    bodyQuads.push({ depth: at.z, marks: [{ k: 'poly', pts: [p0, p1, p2, p3], fill: c }] });
   }
   bodyQuads.sort((a, b) => a.depth - b.depth);
   for (const q of bodyQuads) out.push(...q.marks);
 
+  // The window: one hard streak and a soft one beside it, running the length
+  // of the body the way a light catches a round bottle.
+  for (const [a, w, alpha] of [[0.62, 0.055, 0.85], [0.86, 0.12, 0.28]] as [number, number, number][]) {
+    const q: P2[] = [
+      wrProject(cyl(BODY_X0 + 4, p.y, p.z, R + 0.3, a - w)),
+      wrProject(cyl(BODY_X1 - 2, p.y, p.z, R + 0.3, a - w)),
+      wrProject(cyl(BODY_X1 - 2, p.y, p.z, R + 0.3, a + w)),
+      wrProject(cyl(BODY_X0 + 4, p.y, p.z, R + 0.3, a + w)),
+    ];
+    out.push({ k: 'poly', pts: q, fill: '#fffaf0', alpha });
+  }
   // The label, wrapped round the glass and turning with it.
   pushLabel(out, spec, p, turn);
 
@@ -959,7 +996,7 @@ function pushNeck(out: Mark[], spec: BottleSpec, p: ReturnType<typeof wrPose>, t
     if (dot(n, sub(EYE, at)) <= 0.02) continue;
     const lit = litOf(n);
     const sp = specOf(n, at);
-    const glass = mix(mix(spec.glass, spec.glassLit, 0.4 * lit), '#ffffff', 0.55 * sp);
+    const glass = mix(mix(spec.glass, spec.glassLit, 0.22 * lit), '#ffffff', 0.55 * sp);
     out.push({
       k: 'poly',
       pts: [
@@ -1002,10 +1039,10 @@ function pushNeck(out: Mark[], spec: BottleSpec, p: ReturnType<typeof wrPose>, t
 /** Condensation: beads on the cold glass, each with its own little highlight. */
 function pushDroplets(out: Mark[], p: ReturnType<typeof wrPose>, seed: number) {
   const rnd = prng(seed);
-  for (let k = 0; k < 46; k += 1) {
+  for (let k = 0; k < 70; k += 1) {
     const x = BODY_X0 + 6 + rnd() * (BODY_X1 - BODY_X0 - 10);
     const th = rnd() * TAU;
-    const r = 0.4 + rnd() * 1.15;
+    const r = 0.7 + rnd() * 1.5;
     const n = cylNormal(th);
     const at = cyl(0, p.y, p.z, R, th);
     if (dot(n, sub(EYE, at)) <= 0.08) continue;
