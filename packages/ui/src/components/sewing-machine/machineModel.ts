@@ -412,7 +412,7 @@ export function buildEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture |
 /** A camera that frames the machine the way the catalogue does. */
 export function frameCamera(camera: THREE.PerspectiveCamera) {
   camera.fov = 28;
-  camera.position.set(1.55, 0.6, 3.25);
-  camera.lookAt(0.06, -0.02, 0);
+  camera.position.set(1.72, 0.66, 4.15);
+  camera.lookAt(0.16, -0.02, 0);
   camera.updateProjectionMatrix();
 }
