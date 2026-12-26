@@ -37,15 +37,28 @@ export const OR_ARM_R: Record<OrPlanet, number> = {
   saturn: 1.0,
 };
 
-/** The painted ball at the end of each arm. */
-export const OR_BALL_R: Record<OrPlanet, number> = {
-  mercury: 0.03,
-  venus: 0.046,
-  earth: 0.05,
-  mars: 0.036,
-  jupiter: 0.086,
-  saturn: 0.072,
+/** Real equatorial radii in km, so the balls are sized from the planets
+ *  themselves rather than from taste. */
+export const OR_RADIUS_KM: Record<OrPlanet, number> = {
+  mercury: 2440,
+  venus: 6052,
+  earth: 6371,
+  mars: 3390,
+  jupiter: 69911,
+  saturn: 58232,
 };
+
+/** The painted ball at the end of each arm.
+ *
+ *  A tabletop orrery cannot use the true ratios: Jupiter is eleven Earths
+ *  across, so at this scale its ball would be wider than Mercury's whole
+ *  orbit. These are the real radii compressed by a square root, which keeps
+ *  the order and most of the difference (Jupiter 3.3 times the Earth, Saturn
+ *  3.0, Mercury 0.62) while still fitting on an arm. The README says so. */
+const OR_BALL_SCALE = 0.041 / Math.sqrt(6371);
+export const OR_BALL_R = Object.fromEntries(
+  (Object.keys(OR_RADIUS_KM) as OrPlanet[]).map((p) => [p, Math.sqrt(OR_RADIUS_KM[p]) * OR_BALL_SCALE]),
+) as Record<OrPlanet, number>;
 
 /** Each arm rides at its own height, so the arms pass over one another. */
 export const OR_ARM_Y: Record<OrPlanet, number> = {
@@ -110,6 +123,67 @@ function dialTexture() {
   });
 }
 
+
+/** Surface maps for the painted balls.
+ *
+ *  These are drawn here rather than loaded, so the component stays a code-only
+ *  package: each one carries that planet's own colour and its broad markings -
+ *  Jupiter's belts and its spot, Mars' dark maria, Mercury's crater speckle,
+ *  Earth's oceans and ice. They are not photographs, and the README says so. */
+function planetTexture(p: OrPlanet) {
+  const W = 192;
+  const H = 96;
+  const noise = (x: number, y: number, seed: number) => {
+    const n = Math.sin(x * 12.9898 + y * 78.233 + seed * 37.719) * 43758.5453;
+    return n - Math.floor(n);
+  };
+  return paintTexture(W, H, (u, v) => {
+    const lat = Math.abs(v - 0.5) * 2;
+    const grain = noise(Math.floor(u * 96), Math.floor(v * 48), p.length) * 0.1 - 0.05;
+    let c: [number, number, number];
+    if (p === 'jupiter' || p === 'saturn') {
+      const bands = Math.sin((v * (p === 'jupiter' ? 74 : 52) + Math.sin(u * 5 + v * 3) * 0.9) * Math.PI);
+      const t = 0.5 + bands * 0.22;
+      const base: [number, number, number] = p === 'jupiter' ? [212, 186, 152] : [220, 208, 176];
+      const dark: [number, number, number] = p === 'jupiter' ? [168, 132, 102] : [198, 182, 150];
+      c = [
+        Math.round(dark[0] + (base[0] - dark[0]) * t),
+        Math.round(dark[1] + (base[1] - dark[1]) * t),
+        Math.round(dark[2] + (base[2] - dark[2]) * t),
+      ];
+      if (p === 'jupiter') {
+        const dx = (u - 0.62) * 3.1;
+        const dy = (v - 0.63) * 6.2;
+        const spot = Math.max(0, 1 - Math.sqrt(dx * dx + dy * dy) * 2.4);
+        if (spot > 0) {
+          c = [
+            Math.round(c[0] * (1 - spot * 0.45) + 172 * spot * 0.45),
+            Math.round(c[1] * (1 - spot * 0.45) + 96 * spot * 0.45),
+            Math.round(c[2] * (1 - spot * 0.45) + 74 * spot * 0.45),
+          ];
+        }
+      }
+    } else if (p === 'earth') {
+      const land = Math.sin(u * 11 + 1.3) * Math.cos(v * 7 + 0.4) + Math.sin(u * 23) * 0.4;
+      const ice = lat > 0.86 ? 1 : 0;
+      c = land > 0.35 ? [96, 118, 74] : [42, 84, 132];
+      if (ice) c = [232, 236, 240];
+    } else if (p === 'mars') {
+      const maria = Math.sin(u * 9 + 0.7) * Math.cos(v * 6 + 2.1);
+      c = maria > 0.3 ? [126, 66, 44] : [176, 96, 62];
+    } else if (p === 'mercury') {
+      c = [138, 132, 126];
+    } else {
+      c = [226, 210, 168];
+    }
+    return [
+      Math.max(0, Math.min(255, Math.round(c[0] * (1 + grain)))),
+      Math.max(0, Math.min(255, Math.round(c[1] * (1 + grain)))),
+      Math.max(0, Math.min(255, Math.round(c[2] * (1 + grain)))),
+    ];
+  });
+}
+
 const brass = () =>
   new THREE.MeshStandardMaterial({ color: 0xc9a45c, metalness: 1, roughness: 0.28 });
 const agedBrass = () =>
@@ -140,20 +214,40 @@ export type OrreryParts = {
   sun: THREE.Mesh;
 };
 
-/** A wheel with teeth, as a disc plus a ring of small teeth. */
+/** A wheel with cut teeth: a real tooth profile extruded, not boxes on a disc.
+ *  Each tooth is a trapezoid with flanks, a tip and a root fillet, and the
+ *  gap between teeth is the same shape cut out of the rim. */
 function toothedWheel(r: number, teeth: number, thick: number) {
-  const g = new THREE.Group();
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(r, r, thick, 40), brass());
-  g.add(disc);
-  const toothGeo = new THREE.BoxGeometry(r * 0.09, thick * 0.9, r * 0.06);
+  const shape = new THREE.Shape();
+  const pitch = TAU / teeth;
+  const tipR = r * 1.1;
+  const rootR = r * 0.94;
+  const halfTip = pitch * 0.16;
+  const halfRoot = pitch * 0.3;
   for (let i = 0; i < teeth; i++) {
-    const a = (i / teeth) * TAU;
-    const tooth = new THREE.Mesh(toothGeo, agedBrass());
-    tooth.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
-    tooth.rotation.y = -a;
-    g.add(tooth);
+    const a = i * pitch;
+    const pts: [number, number][] = [
+      [a - halfRoot, rootR],
+      [a - halfTip, tipR],
+      [a + halfTip, tipR],
+      [a + halfRoot, rootR],
+      [a + pitch - halfRoot, rootR],
+    ];
+    for (const [ang, rad] of pts) {
+      const x = Math.cos(ang) * rad;
+      const y = Math.sin(ang) * rad;
+      if (i === 0 && ang === a - halfRoot) shape.moveTo(x, y);
+      else shape.lineTo(x, y);
+    }
   }
-  return g;
+  shape.closePath();
+  const bore = new THREE.Path();
+  bore.absarc(0, 0, r * 0.22, 0, TAU, true);
+  shape.holes.push(bore);
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: thick, bevelEnabled: true, bevelSize: thick * 0.12, bevelThickness: thick * 0.12, bevelSegments: 1, curveSegments: 6 });
+  geo.rotateX(-Math.PI / 2);
+  geo.translate(0, -thick / 2, 0);
+  return new THREE.Mesh(geo, brass());
 }
 
 export function buildOrrery(): OrreryParts {
@@ -172,6 +266,26 @@ export function buildOrrery(): OrreryParts {
   const band = new THREE.Mesh(new THREE.CylinderGeometry(OR_BASE_R * 1.004, OR_BASE_R * 1.004, 0.07, 64), enamel());
   band.position.y = 0.09;
   root.add(band);
+
+  // ambient occlusion: a soft dark ring where the drum meets the dial and
+  // where the column meets the dial, painted rather than computed
+  const aoTexture = paintTexture(256, 256, (u, v) => {
+    const dx = u - 0.5;
+    const dy = v - 0.5;
+    const r = Math.sqrt(dx * dx + dy * dy) * 2;
+    const collar = Math.max(0, 1 - r / 0.34);
+    const edge = Math.max(0, (r - 0.9) / 0.1);
+    const t = Math.min(1, collar * 0.55 + edge * 0.7);
+    const c = Math.round(255 * (1 - t * 0.55));
+    return [c, c, c];
+  });
+  const ao = new THREE.Mesh(
+    new THREE.CircleGeometry(OR_BASE_R * 0.99, 64),
+    new THREE.MeshBasicMaterial({ map: aoTexture, transparent: true, opacity: 0.55, depthWrite: false }),
+  );
+  ao.rotation.x = -Math.PI / 2;
+  ao.position.y = 0.2445;
+  root.add(ao);
 
   const dial = new THREE.Mesh(new THREE.CircleGeometry(OR_BASE_R * 0.985, 64), ivory());
   dial.rotation.x = -Math.PI / 2;
@@ -215,14 +329,16 @@ export function buildOrrery(): OrreryParts {
   const wheelY: Record<OrPlanet, number> = { mercury: 0.27, venus: 0.3, earth: 0.33, mars: 0.36, jupiter: 0.39, saturn: 0.42 };
   const wheelR: Record<OrPlanet, number> = { mercury: 0.09, venus: 0.12, earth: 0.15, mars: 0.18, jupiter: 0.215, saturn: 0.25 };
   OR_ORDER.forEach((p, i) => {
+    const wheel = new THREE.Group();
     const w = toothedWheel(wheelR[p], 18 + i * 4, 0.022);
-    w.position.y = wheelY[p];
-    root.add(w);
-    wheels[p] = w;
+    wheel.add(w);
+    wheel.position.y = wheelY[p];
+    root.add(wheel);
+    wheels[p] = wheel;
     // a bright mark on the rim so a slow wheel still shows that it is turning
     const mark = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.03, 0.018), steel());
     mark.position.set(wheelR[p], 0.014, 0);
-    w.add(mark);
+    wheel.add(mark);
     marks[p] = mark;
   });
 
@@ -242,8 +358,8 @@ export function buildOrrery(): OrreryParts {
     endCap.position.x = reach;
     arm.add(endCap);
     const ball = new THREE.Mesh(
-      new THREE.SphereGeometry(OR_BALL_R[p], 26, 18),
-      new THREE.MeshStandardMaterial({ color: BALL[p], metalness: 0.15, roughness: 0.5 }),
+      new THREE.SphereGeometry(OR_BALL_R[p], 40, 28),
+      new THREE.MeshStandardMaterial({ map: planetTexture(p), color: 0xffffff, metalness: 0.06, roughness: 0.62 }),
     );
     ball.position.set(reach, 0.03, 0);
     arm.add(ball);

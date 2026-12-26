@@ -34,6 +34,14 @@ node --test packages/ui/src/components/orrery/orreryMath.test.mjs
 
 `orreryModel.ts` builds the object once and moves it from the mechanism: a turned walnut drum with a brass rim and a black band, an ivory dial with a graduated calendar ring and a brass hand, a brass column, a gilded sun, six brass arms each with its own hub and painted ball (Saturn with a ring, Jupiter with a belt), the Moon on a short arm above the Earth, a stack of toothed brass wheels turning at the six ratios, and the crank on the side of the base. The lights are one warm key from the front left, a cool fill, a rim from behind and a low ambient, over a small generated environment so the brass and the paint have something to reflect.
 
+## Sizes, surfaces and what is not real
+
+The balls are sized from the planets themselves (`OR_RADIUS_KM`) and compressed by a square root: a tabletop orrery cannot use the true ratios, because Jupiter is eleven Earths across and its ball would be wider than Mercury's whole orbit. The compression keeps the order and most of the difference - Jupiter 3.3 times the Earth, Saturn 3.0, Mercury 0.62.
+
+The surfaces are **drawn, not photographed**: each ball carries a generated map with that planet's own colour and its broad markings - Jupiter's belts and its spot, Saturn's pale bands, Mars' dark maria, Mercury's speckle, Earth's oceans and ice. They are the right shapes and the right colours, and they are not NASA imagery; if you want photographs, replace `planetTexture` with a texture loader and the rest of the model takes it unchanged.
+
+The drum is turned walnut and the dial face is a graduated engraving, both as generated textures. Saturn has two rings with the Cassini division between them. The key light casts and the instrument receives, so the arms and the planets throw shadows on the dial, and a painted occlusion ring darkens the dial where the column and the rim meet it.
+
 ## Two renderers, one model
 
 `orreryMath.ts` and `orreryModel.ts` are the whole of it, and neither knows what draws it.
