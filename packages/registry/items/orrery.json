@@ -1,0 +1,21 @@
+{
+  "slug": "orrery",
+  "files": [
+    "Orrery.tsx",
+    "orreryModel.ts",
+    "orreryMath.ts",
+    "Example.tsx",
+    "README.md",
+    "LICENSE"
+  ],
+  "title": "Orrery",
+  "category": "interaction",
+  "dependencies": [
+    "react",
+    "react-native",
+    "three",
+    "expo-gl",
+    "@react-three/fiber",
+    "expo-asset"
+  ]
+}
