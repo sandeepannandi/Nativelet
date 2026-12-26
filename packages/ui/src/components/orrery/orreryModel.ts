@@ -57,13 +57,66 @@ export const OR_ARM_Y: Record<OrPlanet, number> = {
   saturn: 0.81,
 };
 
+
+/** A small procedural texture drawn into a DataTexture, so the model needs no image files. */
+function paintTexture(w: number, h: number, shade: (u: number, v: number) => [number, number, number]) {
+  const data = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const [r, g, b] = shade(x / (w - 1), y / (h - 1));
+      const i = (y * w + x) * 4;
+      data[i] = r;
+      data[i + 1] = g;
+      data[i + 2] = b;
+      data[i + 3] = 255;
+    }
+  }
+  const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Walnut: straight grain with a slow wave, so the drum reads as turned wood. */
+function woodTexture() {
+  return paintTexture(256, 256, (u, v) => {
+    const wave = Math.sin((v * 9 + Math.sin(u * 5.5) * 0.6) * Math.PI) * 0.5 + 0.5;
+    const fine = Math.sin((v * 61 + u * 2) * Math.PI) * 0.5 + 0.5;
+    const t = 0.62 * wave + 0.38 * fine;
+    return [96 + t * 56, 62 + t * 38, 34 + t * 22];
+  });
+}
+
+/** The dial face: a graduated ring, month strokes and a fine engraved grid. */
+function dialTexture() {
+  const W = 512;
+  return paintTexture(W, W, (u, v) => {
+    const dx = u - 0.5;
+    const dy = v - 0.5;
+    const r = Math.sqrt(dx * dx + dy * dy) * 2;
+    const a = (Math.atan2(dy, dx) / (Math.PI * 2) + 1) % 1;
+    let tone = 232;
+    if (r > 0.5 && r < 0.78) {
+      // the graduated ring
+      const tick = Math.abs(((a * 360) % 5) - 0) < 0.6 ? 1 : 0;
+      tone = tick ? 150 : 226;
+      if (Math.abs(((a * 12) % 1) - 0) < 0.02) tone = 120;
+    } else if (r > 0.78 && r < 0.8) {
+      tone = 198;
+    }
+    return [tone, tone - 8, tone - 26];
+  });
+}
+
 const brass = () =>
   new THREE.MeshStandardMaterial({ color: 0xc9a45c, metalness: 1, roughness: 0.28 });
 const agedBrass = () =>
   new THREE.MeshStandardMaterial({ color: 0x9c7f45, metalness: 1, roughness: 0.42 });
 const steel = () => new THREE.MeshStandardMaterial({ color: 0xa8b0b8, metalness: 0.95, roughness: 0.3 });
-const walnut = () => new THREE.MeshStandardMaterial({ color: 0x3b2415, metalness: 0.05, roughness: 0.62 });
-const ivory = () => new THREE.MeshStandardMaterial({ color: 0xe9dfc8, metalness: 0, roughness: 0.84 });
+const walnut = () => new THREE.MeshStandardMaterial({ color: 0xffffff, map: woodTexture(), metalness: 0.04, roughness: 0.58 });
+const ivory = () => new THREE.MeshStandardMaterial({ color: 0xffffff, map: dialTexture(), metalness: 0, roughness: 0.8 });
 const enamel = () => new THREE.MeshPhysicalMaterial({ color: 0x101314, metalness: 0.1, roughness: 0.4, clearcoat: 0.5, clearcoatRoughness: 0.24 });
 
 /** The painted balls. A real orrery paints them; these are the usual colours. */
@@ -196,13 +249,21 @@ export function buildOrrery(): OrreryParts {
     arm.add(ball);
 
     if (p === 'saturn') {
-      const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(OR_BALL_R.saturn * 1.7, 0.008, 8, 40),
-        new THREE.MeshStandardMaterial({ color: 0xd9c9a3, metalness: 0.4, roughness: 0.5 }),
-      );
-      ring.rotation.x = Math.PI / 2 - 0.42;
-      ring.position.set(reach, 0.03, 0);
-      arm.add(ring);
+      const ringMat = new THREE.MeshStandardMaterial({
+        color: 0xd9c9a3,
+        metalness: 0.35,
+        roughness: 0.55,
+        transparent: true,
+        opacity: 0.92,
+        side: THREE.DoubleSide,
+      });
+      const inner = new THREE.Mesh(new THREE.RingGeometry(OR_BALL_R.saturn * 1.2, OR_BALL_R.saturn * 1.52, 64), ringMat);
+      const outer = new THREE.Mesh(new THREE.RingGeometry(OR_BALL_R.saturn * 1.58, OR_BALL_R.saturn * 1.86, 64), ringMat);
+      for (const r of [inner, outer]) {
+        r.rotation.x = Math.PI / 2 - 0.42;
+        r.position.set(reach, 0.03, 0);
+        arm.add(r);
+      }
     }
     if (p === 'jupiter') {
       const belt = new THREE.Mesh(
@@ -256,6 +317,14 @@ export function buildOrrery(): OrreryParts {
   yearHand.position.y = 0.252;
   root.add(yearHand);
 
+  // soft shadows: the arms and planets cast, the dial and the drum receive
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+  });
+
   return { root, arms, wheels, marks, moonArm, crank, yearHand, sun };
 }
 
@@ -277,6 +346,16 @@ export function buildOrLights(): THREE.Group {
   const g = new THREE.Group();
   const key = new THREE.DirectionalLight(0xfff2dd, 4.2);
   key.position.set(-1.9, 3.6, 2.6);
+  key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.camera.left = -1.8;
+  key.shadow.camera.right = 1.8;
+  key.shadow.camera.top = 1.8;
+  key.shadow.camera.bottom = -1.8;
+  key.shadow.camera.near = 0.5;
+  key.shadow.camera.far = 8;
+  key.shadow.bias = -0.0008;
+  key.shadow.radius = 3;
   g.add(key);
   const fill = new THREE.DirectionalLight(0xdce8f5, 0.55);
   fill.position.set(2.8, 1.4, 2.0);

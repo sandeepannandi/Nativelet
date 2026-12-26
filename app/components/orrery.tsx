@@ -25,6 +25,8 @@ export function OrreryPreview() {
     renderer.setSize(320, 336, false);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(30, 320 / 336, 0.1, 40);
