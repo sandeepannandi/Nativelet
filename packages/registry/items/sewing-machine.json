@@ -1,0 +1,21 @@
+{
+  "slug": "sewing-machine",
+  "files": [
+    "SewingMachine.tsx",
+    "machineModel.ts",
+    "sewingMath.ts",
+    "Example.tsx",
+    "README.md",
+    "LICENSE"
+  ],
+  "title": "Lockstitch Sewing Machine",
+  "category": "interaction",
+  "dependencies": [
+    "react",
+    "react-native",
+    "three",
+    "expo-gl",
+    "@react-three/fiber",
+    "expo-asset"
+  ]
+}
