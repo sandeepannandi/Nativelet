@@ -41,6 +41,7 @@ export default function ShowcaseHome() {
     <Link href="/wooden-drawer" style={styles.note}>Wooden Drawer →</Link>
     <Link href="/caliper" style={styles.note}>Vernier Caliper →</Link>
     <Link href="/wine-rack" style={styles.note}>New: Wine Rack →</Link>
+<Link href="/orrery" style={styles.note}>New: Orrery →</Link>
     <Link href="/compass" style={styles.note}>Liquid Compass →</Link>
     <Link href="/seismograph" style={styles.note}>Seismograph →</Link>
     <Link href="/stirling-engine" style={styles.note}>New: Stirling Engine →</Link>
