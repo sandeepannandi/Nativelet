@@ -23,7 +23,6 @@ const components = {
   compass: { dir: "packages/ui/src/components/compass", files: ["Compass.tsx", "compassMath.ts", "Example.tsx"] },
   caliper: { dir: "packages/ui/src/components/caliper", files: ["Caliper.tsx", "caliperMath.ts", "Example.tsx"] },
   winerack: { dir: "packages/ui/src/components/wine-rack", files: ["WineRack.tsx", "rackMath.ts", "Example.tsx"] },
-  sewingmachine: { dir: "packages/ui/src/components/sewing-machine", files: ["SewingMachine.tsx", "machineModel.ts", "sewingMath.ts", "Example.tsx"] },
   seismo: { dir: "packages/ui/src/components/seismograph", files: ["Seismograph.tsx", "seismoMath.ts", "Example.tsx"] },
   mirror: { dir: "packages/ui/src/components/anamorphic-mirror", files: ["AnamorphicMirror.tsx", "mirrorMath.ts", "Example.tsx"] },
   tensegrity: { dir: "packages/ui/src/components/tensegrity-table", files: ["TensegrityTable.tsx", "tensegrityMath.ts", "Example.tsx"] },
@@ -178,7 +177,6 @@ export default function Home() {
     compass: read(components.compass.dir, components.compass.files),
     caliper: read(components.caliper.dir, components.caliper.files),
     winerack: read(components.winerack.dir, components.winerack.files),
-    sewingmachine: read(components.sewingmachine.dir, components.sewingmachine.files),
     seismo: read(components.seismo.dir, components.seismo.files),
   };
   return <NativeletSite sources={sources} />;
