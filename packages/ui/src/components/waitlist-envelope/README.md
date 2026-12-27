@@ -1,19 +1,19 @@
 # Waitlist Envelope
 
-A waitlist email field with a paper envelope tucked into a slot behind it. Focus the field and the envelope peeks out; once the address looks real the moving metal rim turns green and the envelope lifts further; press join and the field fades, the envelope drops into its slot, the flap swings open and a letter rises out with the address on it.
+A waitlist email field with a paper envelope tucked into a slot behind it. Focus the field and the envelope lifts out; once the address looks real the field's metal rim turns green and the paper lifts further; press join and the field dissolves, the paper settles into its slot, the flap turns over and a letter rises out with the address on it.
 
-It is a real field, not a picture of one: the text, the caret and the selection belong to a native `TextInput` sitting over the field's rectangle. The envelope, the flap, the letter, the button and the glow are drawn from one list of marks, so the Skia component and the web preview are the same drawing.
+It is a real field, not a picture of one: the text, the caret and the selection belong to a native `TextInput` sitting over the field's rectangle. Everything else is drawn from one list of marks, so the Skia component and the web preview are the same drawing.
 
-## Geometry
+## Where the numbers come from
 
-The reference's own, in a 420 x 320 field of view:
+The geometry was measured off the reference component's rendered output, frame by frame, rather than read out of its source; `MEASUREMENTS.md` records each measurement and the frame it came from. The motion is ours: the lift, the tilt, the flap's fold angle, the letter's rise and the key's press are springs integrated in `waitlistMath.ts`, so a change of state curves out of the current velocity instead of jumping between fixed poses.
 
 | part | size |
 | --- | --- |
-| envelope | 240 x 150, tilted -4 degrees, top at 64 |
-| field | 48 tall, full width, top at 190, radius 10 |
-| button | 120 x 32, inside the field on the right, radius 6 |
-| letter | 228 x 142, inset 6, rises 72 |
+| envelope | 240 x 150, top 64, tilted 4 degrees at rest |
+| field | 420 x 48 at top 190, radius 10 |
+| key inside the field | 112 x 32, radius 6 |
+| letter | 228 x 142, inset 6, rising 74 |
 
 ## The states
 
@@ -24,10 +24,11 @@ idle -> focus -> valid -> pending -> success
        (blur)   (error: red rim, shake)
 ```
 
-- **Lift.** The envelope sits at rest tilted -4 degrees. Focus lifts it 6, a valid address lifts it 14 and straightens it a little, a pending request lifts it 20. An error ducks it down 6 and tilts it the other way, the way paper would fall back.
-- **The rim.** The field's rim is a conic sheen that turns once every 7 seconds. A valid address tints it green (`#34c759`) with a glow, a refused one tints it red (`#ff3b30`). The address check is a real one: one `@` with something on both sides, a dot in the domain, a last label of two characters or more, no spaces.
-- **The send.** One chain of cause and effect, in seconds: the field fades out at 0.06 over 0.3, the envelope drops into its slot from 0.1 over 0.85 (a dip, a lift, then a settle), the flap swings open from 0.78 over 0.6 (a few degrees past open, then back, the way paper flexes on its crease), and the letter rises 72 from 1.38 with a spring. The address prints on the card 0.18 later and the line under the envelope 0.32 after that.
-- **Pending.** `onSubmit` may return a promise. While it runs the button holds its width and reads "Joining…" with a spinner; a rejection turns the rim red and shakes the field instead of opening the envelope.
+- **The lift.** Rest sits at -4 degrees. Focus lifts it 6, a valid address 14, a pending request 20, and a refusal drops it 7 and tilts it the other way. Each is a spring target, so moving between them is a curve, not a step.
+- **The rim.** A metal sweep that drifts slowly on its own and kicks a little whenever the address's validity changes. It tints green (`#34c759`) or red (`#ff3b30`) by blending the sweep's stops, so the colour arrives rather than switching.
+- **The send.** The field dissolves in a quarter second; the paper dips, lifts and settles into its slot over about 0.9 s; the flap turns over on its own spring, and the letter springs out once the fold passes two thirds, with a little overshoot and sway, its shadow tightening as it clears the pocket. The address and the line follow the letter, and the caption fades in under the paper.
+- **Pending.** `onSubmit` may return a promise: the key holds its width and reads "Joining..." with a ring turning beside it, and a rejection turns the rim red and shakes the field instead of opening it.
+- **Reduced motion.** Pass `reducedMotion` and every spring is critically stiff: the same states, reached at once.
 
 ## Props
 
@@ -41,28 +42,12 @@ idle -> focus -> valid -> pending -> success
 />
 ```
 
-`onSubmit(email)`, `placeholder`, `buttonLabel`, `successTitle`, `successDescription`, `fontFamily`, `autoFocus`, `style`.
+`onSubmit(email)`, `placeholder`, `buttonLabel`, `successTitle`, `successDescription`, `fontFamily`, `autoFocus`, `reducedMotion`, `style`.
 
-The button is a Gesture Handler tap with a button role and a label, and every state change is announced.
-
-## Two renderers, one drawing
-
-`waitlistMath.ts` holds the state, the timings and the scene, and has no Skia, no Canvas2D and no React in it. `wlScene(sim)` returns a flat list of marks - rounded rectangles with linear or conic fills and shadows, paths, text, radial glows - and both renderers draw that list. Neither can drift from the other, and the same list is what the tests walk.
-
-```
-node --test packages/ui/src/components/waitlist-envelope/waitlistMath.test.mjs
-```
-
-Twelve tests cover the address rule, the refusal and its shake, the pending state, the order of the flap and the letter, the field leaving the scene, the rim's colours, the lift steps, starting again and a long run staying finite.
+The key is a Gesture Handler tap with a button role and a label, and every state change is announced.
 
 ## What was checked, and what was not
 
-The web preview was built and looked at in a browser in each state: idle, focused, valid with the green rim, refused with the red rim, joining, and the open letter. The twelve tests pass.
+The web preview was built and looked at in a browser in each state: idle, focused, valid with the green rim, refused with the red rim, joining, and the open letter. Thirteen unit tests cover the address rule, the refusal, the pending state, the order of the flap and the letter, the field leaving, the rim's colour, the spring lift, reduced motion, starting again and a long run staying finite.
 
-The native component is the same scene through Skia, with a real `TextInput` and a Gesture Handler tap, and it has **not** been run on a device or a simulator; there is no iOS or Android build in the environment this was written in. To check it, in an app with `@shopify/react-native-skia` and `react-native-gesture-handler`:
-
-```
-npx expo start
-```
-
-The envelope should lift as the field takes focus, the rim should go green for a real address, a refusal should shake the field, and joining should end with the letter out and `onSubmit` called once.
+The native component is the same scene through Skia, with a real `TextInput` and a Gesture Handler tap, and it has **not** been run on a device or a simulator; there is no iOS or Android build in the environment this was written in. In an app with `@shopify/react-native-skia` and `react-native-gesture-handler`, `npx expo start` and open the example.

@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from 'react';
 import {
+  WL_BUTTON_H,
+  WL_BUTTON_W,
   WL_FIELD_H,
   WL_FIELD_TOP,
   WL_H,
@@ -145,10 +147,17 @@ export type WaitlistEnvelopePreviewProps = {
   demo?: 'typing' | 'valid' | 'invalid' | 'joining' | 'opened';
 };
 
-export function WaitlistEnvelopePreview({ onSubmit, placeholder, buttonLabel, demo }: WaitlistEnvelopePreviewProps) {
+export function WaitlistEnvelopePreview({
+  onSubmit,
+  placeholder,
+  buttonLabel,
+  successTitle,
+  successDescription,
+  demo,
+}: WaitlistEnvelopePreviewProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  const sim = useRef(wlCreate());
+  const sim = useRef(wlCreate(false, successTitle, successDescription));
   const [said, setSaid] = useState('');
   const [value, setValue] = useState('');
 
@@ -192,7 +201,7 @@ export function WaitlistEnvelopePreview({ onSubmit, placeholder, buttonLabel, de
       if (demo === 'opened') {
         wlSubmit(s0);
         wlAccepted(s0);
-        for (let i = 0; i < 110; i++) wlStep(s0, 0.02);
+        for (let i = 0; i < 150; i++) wlStep(s0, 0.02);
       }
     }
     raf = requestAnimationFrame(loop);
@@ -214,7 +223,7 @@ export function WaitlistEnvelopePreview({ onSubmit, placeholder, buttonLabel, de
   };
 
   const field = { left: 1, top: WL_FIELD_TOP + 1, width: WL_W - 2, height: WL_FIELD_H - 2 };
-  const button = { left: WL_W - 8 - 108, top: WL_FIELD_TOP + (WL_FIELD_H - 32) / 2, width: 108, height: 32 };
+  const button = { left: WL_W - 8 - WL_BUTTON_W, top: WL_FIELD_TOP + (WL_FIELD_H - WL_BUTTON_H) / 2, width: WL_BUTTON_W, height: WL_BUTTON_H };
 
   return (
     <div className={styles.stage}>
