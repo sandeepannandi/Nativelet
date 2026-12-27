@@ -185,11 +185,14 @@ export function WaitlistEnvelopePreview({ onSubmit, placeholder, buttonLabel, de
         wlSubmit(s0);
         for (let i = 0; i < 4; i++) wlStep(s0, 0.02);
       }
-      if (demo === 'joining' || demo === 'opened') {
+      if (demo === 'joining') {
+        wlSubmit(s0);
+        for (let i = 0; i < 8; i++) wlStep(s0, 0.02);
+      }
+      if (demo === 'opened') {
         wlSubmit(s0);
         wlAccepted(s0);
-        if (demo === 'joining') for (let i = 0; i < 6; i++) wlStep(s0, 0.02);
-        else for (let i = 0; i < 110; i++) wlStep(s0, 0.02);
+        for (let i = 0; i < 110; i++) wlStep(s0, 0.02);
       }
     }
     raf = requestAnimationFrame(loop);

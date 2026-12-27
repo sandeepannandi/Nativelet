@@ -244,6 +244,17 @@ function envelopeFront(a: number, xf: WlXf, flapAngle: number): WlMark[] {
   return out;
 }
 
+/** a partial ring, for the spinner the button shows while a request runs */
+function arcPath(cx: number, cy: number, r: number, from: number, sweep: number): string {
+  const steps = 24;
+  const pts: string[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const a = ((from + (sweep * i) / steps) * Math.PI) / 180;
+    pts.push(`${(cx + r * Math.cos(a)).toFixed(2)} ${(cy + r * Math.sin(a)).toFixed(2)}`);
+  }
+  return `M${pts.join(' L')}`;
+}
+
 /** the pinking-shear outline of the letter, in its own local box */
 function pinked(width: number, offset = 0): string {
   const step = 2;
@@ -374,6 +385,10 @@ export function wlScene(s: WlSim): WlMark[] {
     const ready = s.valid && !pending;
     marks.push({ k: 'rect', x: bx, y: by, w: bw, h: bh, r: 6, lin: [[0, '#4b4b51'], [1, '#1c1c1f']], shadow: { dy: 2, blur: 6, color: 'rgba(0,0,0,0.28)' }, a: fieldA });
     marks.push({ k: 'text', x: bx + 14, y: by + 21, s: pending ? 'Joining…' : 'Join waitlist', size: 13, color: '#fafafa', weight: 'semibold', ls: -0.13, a: fieldA });
+    if (pending) {
+      // the spinner turns on the same clock as the rim's sheen
+      marks.push({ k: 'path', d: arcPath(bx + bw - 19, by + 16, 6, s.sheen * 5, 270), stroke: 'rgba(250,250,250,0.9)', sw: 1.6, a: fieldA });
+    }
     if (ready) {
       marks.push({ k: 'path', d: `M${bx + bw - 20} ${by + 16} h9 M${bx + bw - 15} ${by + 12.5} l3.5 3.5 -3.5 3.5`, stroke: '#fafafa', sw: 1.6, a: fieldA });
     }
