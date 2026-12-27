@@ -11,6 +11,8 @@ import {
   type SkPaint,
 } from '@shopify/react-native-skia';
 import {
+  WL_BUTTON_H,
+  WL_BUTTON_W,
   WL_FIELD_H,
   WL_FIELD_TOP,
   WL_H,
@@ -44,6 +46,8 @@ export type WaitlistEnvelopeProps = {
   successDescription?: string;
   fontFamily?: string;
   autoFocus?: boolean;
+  /** Snaps every spring: the same states, reached at once. */
+  reducedMotion?: boolean;
   style?: ViewStyle;
 };
 
@@ -219,9 +223,10 @@ export function WaitlistEnvelope({
   successDescription = 'We will let you know when it is your turn.',
   fontFamily = 'System',
   autoFocus = false,
+  reducedMotion = false,
   style,
 }: WaitlistEnvelopeProps) {
-  const sim = useRef(wlCreate());
+  const sim = useRef(wlCreate(reducedMotion, successTitle, successDescription));
   const [text, setText] = useState('');
   const [frame, setFrame] = useState(0);
   const [gone, setGone] = useState(false);
@@ -271,8 +276,13 @@ export function WaitlistEnvelope({
 
   const tap = useMemo(() => Gesture.Tap().onEnd(() => void submit()), [submit]);
 
-  const field = { left: 17, top: WL_FIELD_TOP + 1, width: WL_W - 120 - 34, height: WL_FIELD_H - 2 };
-  const button = { left: WL_W - 128, top: WL_FIELD_TOP + (WL_FIELD_H - 32) / 2, width: 120, height: 32 };
+  const field = { left: 17, top: WL_FIELD_TOP + 1, width: WL_W - WL_BUTTON_W - 34, height: WL_FIELD_H - 2 };
+  const button = {
+    left: WL_W - 8 - WL_BUTTON_W,
+    top: WL_FIELD_TOP + (WL_FIELD_H - WL_BUTTON_H) / 2,
+    width: WL_BUTTON_W,
+    height: WL_BUTTON_H,
+  };
 
   return (
     <View style={[styles.stage, style]}>

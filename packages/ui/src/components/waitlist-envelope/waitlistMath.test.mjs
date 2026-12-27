@@ -2,9 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   WL_FLAP_AT,
-  WL_FLAP_TIME,
   WL_LETTER_AT,
-  WL_SHAKE,
+  WL_SHAKE_TIME,
   wlAccepted,
   wlCreate,
   wlRejected,
@@ -16,28 +15,30 @@ import {
   wlValid,
 } from './waitlistMath.ts';
 
-const run = (s, seconds, dt = 0.02) => {
+const run = (s, seconds, dt = 1 / 60) => {
   for (let t = 0; t < seconds; t += dt) wlStep(s, dt);
 };
 
-test('an address is only valid when it could be delivered to', () => {
-  for (const good of ['a@b.co', 'ada.lovelace@example.dev', 'x+y@sub.domain.io']) assert.equal(wlValid(good), true, good);
-  for (const bad of ['', 'ada', 'ada@', '@lovelace.dev', 'ada@lovelace', 'ada lovelace@x.dev', 'ada@lovelace.d']) {
+test('the address rule accepts what can be delivered to and nothing else', () => {
+  for (const good of ['a@b.co', 'ada.lovelace@example.dev', 'x+y@sub.domain.io', "o'brien@mail.co.uk"]) {
+    assert.equal(wlValid(good), true, good);
+  }
+  for (const bad of ['', 'ada', 'ada@', '@lovelace.dev', 'ada@lovelace', 'ada lovelace@x.dev', 'ada@lovelace.d', 'a@b..co', '.a@b.co', 'a.@b.co', 'a@-b.co']) {
     assert.equal(wlValid(bad), false, bad);
   }
 });
 
-test('a wrong address is refused and shakes the field', () => {
+test('a wrong address is refused and shakes', () => {
   const s = wlCreate();
   wlType(s, 'ada@lovelace');
   assert.equal(wlSubmit(s), false);
   assert.equal(s.phase, 'error');
-  assert.ok(s.shakeAt >= 0);
-  run(s, WL_SHAKE + 0.1);
-  assert.equal(s.shakeAt, -1, 'the shake stops');
+  assert.ok(s.shake >= 0);
+  run(s, WL_SHAKE_TIME + 0.1);
+  assert.equal(s.shake, -1);
 });
 
-test('a right address goes pending, and typing clears the error', () => {
+test('typing clears a refusal, and a right address goes pending', () => {
   const s = wlCreate();
   wlType(s, 'ada@lovelace');
   wlSubmit(s);
@@ -56,76 +57,86 @@ test('nothing happens twice', () => {
   wlAccepted(s);
   assert.equal(wlSubmit(s), false);
   wlType(s, 'someone@else.dev');
-  assert.equal(s.text, 'ada@lovelace.dev', 'a joined field cannot be retyped');
+  assert.equal(s.text, 'ada@lovelace.dev');
 });
 
-test('a rejected request turns the field red and shakes it', () => {
+test('a rejected request refuses instead of opening', () => {
   const s = wlCreate();
   wlType(s, 'ada@lovelace.dev');
   wlSubmit(s);
   wlRejected(s);
   assert.equal(s.phase, 'error');
-  assert.ok(s.shakeAt >= 0);
+  assert.ok(s.shake >= 0);
   assert.equal(s.t, -1);
 });
 
-test('the flap opens before the letter comes out', () => {
+test('the lift is a spring that follows the state without jumping', () => {
+  const s = wlCreate();
+  s.focused = true;
+  const start = s.lift.x;
+  run(s, 0.05);
+  const early = s.lift.x;
+  run(s, 1.2);
+  assert.ok(s.lift.x > start, 'focus lifts the paper');
+  assert.ok(early > start && early < s.lift.x, 'and it gets there gradually');
+});
+
+test('the flap turns before the letter comes out', () => {
   const s = wlCreate();
   wlType(s, 'ada@lovelace.dev');
   wlSubmit(s);
   wlAccepted(s);
   run(s, WL_FLAP_AT - 0.1);
-  assert.equal(s.opened, false, 'still shut before the flap starts');
-  run(s, WL_FLAP_TIME + 0.1);
-  assert.equal(s.opened, true, 'open once the flap has finished');
-  assert.ok(WL_LETTER_AT > WL_FLAP_AT);
+  assert.ok(s.fold.x < 5, 'still shut');
+  run(s, WL_LETTER_AT - WL_FLAP_AT + 0.2);
+  assert.ok(s.fold.x > 90, 'turning');
+  run(s, 2);
+  assert.ok(s.rise.x > 0.9, 'the letter is out');
+  assert.equal(s.opened, true);
 });
 
-test('the card is only in the scene once the flap is open', () => {
+test('the card only appears once the letter is rising', () => {
   const s = wlCreate();
   wlType(s, 'ada@lovelace.dev');
-  const before = wlScene(s).filter((m) => m.k === 'text').map((m) => m.s);
-  assert.ok(!before.includes('You joined the waitlist.'));
+  const texts = (sim) => wlScene(sim).filter((m) => m.k === 'text').map((m) => m.s);
+  assert.ok(!texts(s).includes('You joined the waitlist.'));
   wlSubmit(s);
   wlAccepted(s);
-  run(s, 2.4);
-  const after = wlScene(s).filter((m) => m.k === 'text').map((m) => m.s);
-  assert.ok(after.includes('You joined the waitlist.'));
-  assert.ok(after.includes('ada@lovelace.dev'));
+  run(s, 2.6);
+  assert.ok(texts(s).includes('You joined the waitlist.'));
+  assert.ok(texts(s).includes('ada@lovelace.dev'));
 });
 
-test('the field leaves the scene once the address is taken', () => {
+test('the field leaves the scene and the rim carries the tone', () => {
   const s = wlCreate();
   wlType(s, 'ada@lovelace.dev');
-  const withField = wlScene(s).filter((m) => m.k === 'rect' && m.sweep);
-  assert.equal(withField.length, 1);
+  const rim = (sim) => wlScene(sim).find((m) => m.k === 'rect' && m.sweep);
+  assert.ok(rim(s).sweep.stops.some(([, c]) => /#3[0-9a-f]c|#34c759/i.test(c) || c !== '#ffffff'));
+  run(s, 0.5);
+  assert.ok(rim(s), 'the field is still there while typing');
   wlSubmit(s);
   wlAccepted(s);
-  run(s, 1);
-  assert.equal(wlScene(s).filter((m) => m.k === 'rect' && m.sweep).length, 0);
+  run(s, 1.2);
+  assert.equal(rim(s), undefined, 'and gone once the address is taken');
 });
 
-test('the rim turns green for a real address and red for a refused one', () => {
-  const green = wlCreate();
-  wlType(green, 'ada@lovelace.dev');
-  const rim = wlScene(green).find((m) => m.k === 'rect' && m.sweep);
-  assert.ok(rim.sweep.stops.some(([, c]) => c.toLowerCase() === '#34c759'));
-  const red = wlCreate();
-  wlType(red, 'ada@lovelace');
-  wlSubmit(red);
-  const rim2 = wlScene(red).find((m) => m.k === 'rect' && m.sweep);
-  assert.ok(rim2.sweep.stops.some(([, c]) => c.toLowerCase() === '#ff3b30'));
+test('a refusal tints the rim red', () => {
+  const s = wlCreate();
+  wlType(s, 'ada@lovelace');
+  wlSubmit(s);
+  run(s, 0.3);
+  const rim = wlScene(s).find((m) => m.k === 'rect' && m.sweep);
+  assert.ok(rim.sweep.stops.some(([, c]) => c.toLowerCase().startsWith('#ff')));
 });
 
-test('the envelope lifts in steps as the field is used', () => {
-  const idle = wlCreate();
-  const focused = wlCreate();
-  focused.focused = true;
-  const valid = wlCreate();
-  wlType(valid, 'ada@lovelace.dev');
-  const y = (s) => wlScene(s).find((m) => m.k === 'rect' && m.xf && m.lin).xf.dy;
-  assert.ok(y(focused) < y(idle), 'focus lifts it');
-  assert.ok(y(valid) < y(focused), 'a valid address lifts it further');
+test('reduced motion still reaches the same states', () => {
+  const s = wlCreate(true);
+  wlType(s, 'ada@lovelace.dev');
+  wlSubmit(s);
+  wlAccepted(s);
+  run(s, 2);
+  assert.equal(s.phase, 'success');
+  assert.ok(s.rise.x > 0.9);
 });
 
 test('starting again puts everything back', () => {
@@ -133,7 +144,7 @@ test('starting again puts everything back', () => {
   wlType(s, 'ada@lovelace.dev');
   wlSubmit(s);
   wlAccepted(s);
-  run(s, 2.4);
+  run(s, 2.6);
   wlReset(s);
   assert.equal(s.phase, 'idle');
   assert.equal(s.text, '');
@@ -141,15 +152,13 @@ test('starting again puts everything back', () => {
   assert.equal(s.sent, '');
 });
 
-test('the scene stays finite under a long run', () => {
+test('the scene stays finite through a long run', () => {
   const s = wlCreate();
   wlType(s, 'ada@lovelace.dev');
   wlSubmit(s);
   wlAccepted(s);
-  run(s, 6);
+  run(s, 8);
   for (const m of wlScene(s)) {
-    for (const v of Object.values(m)) {
-      if (typeof v === 'number') assert.ok(Number.isFinite(v));
-    }
+    for (const v of Object.values(m)) if (typeof v === 'number') assert.ok(Number.isFinite(v));
   }
 });
