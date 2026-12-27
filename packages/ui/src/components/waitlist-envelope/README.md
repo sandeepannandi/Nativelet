@@ -1,54 +1,68 @@
 # Waitlist Envelope
 
-An email field with an envelope tucked behind it. Tap the field and the envelope peeks out over the top edge; type a real address and its rim turns green; type a wrong one and it shakes and ducks away; press the button and the address slides down into the envelope, the flap swings shut, and a card addressed to that person slides out.
+A waitlist email field with a paper envelope tucked into a slot behind it. Focus the field and the envelope peeks out; once the address looks real the moving metal rim turns green and the envelope lifts further; press join and the field fades, the envelope drops into its slot, the flap swings open and a letter rises out with the address on it.
 
-It is a field you can actually type into, not a picture of one: the text, the caret, the selection and the keyboard belong to a real `TextInput` sitting exactly over the rectangle the canvas draws. Everything else - the envelope, the flap, the card, the button, the note - is drawn from one scene of marks, so the Skia component and the web preview are the same drawing.
+It is a real field, not a picture of one: the text, the caret and the selection belong to a native `TextInput` sitting over the field's rectangle. The envelope, the flap, the letter, the button and the glow are drawn from one list of marks, so the Skia component and the web preview are the same drawing.
+
+## Geometry
+
+The reference's own, in a 420 x 320 field of view:
+
+| part | size |
+| --- | --- |
+| envelope | 240 x 150, tilted -4 degrees, top at 64 |
+| field | 48 tall, full width, top at 190, radius 10 |
+| button | 120 x 32, inside the field on the right, radius 6 |
+| letter | 228 x 142, inset 6, rises 72 |
 
 ## The states
 
 ```
-idle -> focused -> submitting -> opened
-         ^  |
-         |  v
-      (invalid: shake, stay focused)
+idle -> focus -> valid -> pending -> success
+          |        |
+          v        v
+       (blur)   (error: red rim, shake)
 ```
 
-- **Peek.** The envelope rises out of the field when the field takes focus and ducks back when it loses it. The rise is a spring: `peek += (want - peek) * min(1, dt * 12)`.
-- **Green rim.** The rim turns green the moment the address is real, and fades back if it stops being real. It is a real check, not a length count: one `@`, something on both sides of it, a dot in the domain, a last label of two characters or more, no spaces, no leading or trailing or doubled dots, and the length limits an address actually has (254 overall, 64 for the local part).
-- **Shake.** A wrong address does not just print a message: the envelope takes a damped wobble (`sin(t * 46) * amplitude`, the amplitude falling to zero in about a third of a second) and the field rim turns red.
-- **The send.** Submitting runs on one clock, in three parts: the address slides down into the envelope over 0.42 s, the flap swings shut over 0.34 s, and the card rises out over 0.62 s. One second after the press the component is `opened`, and the card reads `To <name>` with the address under it.
-- **The name on the card** comes from the address itself: the part before the `@`, with dots, underscores and dashes turned into spaces and each word capitalised, so `ada.lovelace@example.dev` gets a card addressed to Ada Lovelace.
+- **Lift.** The envelope sits at rest tilted -4 degrees. Focus lifts it 6, a valid address lifts it 14 and straightens it a little, a pending request lifts it 20. An error ducks it down 6 and tilts it the other way, the way paper would fall back.
+- **The rim.** The field's rim is a conic sheen that turns once every 7 seconds. A valid address tints it green (`#34c759`) with a glow, a refused one tints it red (`#ff3b30`). The address check is a real one: one `@` with something on both sides, a dot in the domain, a last label of two characters or more, no spaces.
+- **The send.** One chain of cause and effect, in seconds: the field fades out at 0.06 over 0.3, the envelope drops into its slot from 0.1 over 0.85 (a dip, a lift, then a settle), the flap swings open from 0.78 over 0.6 (a few degrees past open, then back, the way paper flexes on its crease), and the letter rises 72 from 1.38 with a spring. The address prints on the card 0.18 later and the line under the envelope 0.32 after that.
+- **Pending.** `onSubmit` may return a promise. While it runs the button holds its width and reads "Joining…" with a spinner; a rejection turns the rim red and shakes the field instead of opening the envelope.
+
+## Props
+
+```tsx
+<WaitlistEnvelope
+  onSubmit={(email) => join(email)}
+  placeholder="Enter your email"
+  buttonLabel="Join waitlist"
+  successTitle="You joined the waitlist."
+  successDescription="We will let you know when it is your turn."
+/>
+```
+
+`onSubmit(email)`, `placeholder`, `buttonLabel`, `successTitle`, `successDescription`, `fontFamily`, `autoFocus`, `style`.
+
+The button is a Gesture Handler tap with a button role and a label, and every state change is announced.
 
 ## Two renderers, one drawing
 
-`waitlistMath.ts` holds the state machine, the timings and the scene, and it has no Skia, no React and no three.js in it. `wlScene(sim)` returns a flat list of marks - rounded rectangles, paths, text, circles - and both renderers draw that list: the Skia component with `drawRRect`, `drawPath` and `drawText`, and the web preview with the Canvas2D calls of the same names. Neither can drift from the other, and the same list is what the tests walk through.
-
-Thirteen tests cover the address check, the name on the card, each transition, the shake dying away, the peek and the duck, the rim, the order of the three parts of the send, and the scene only carrying the card once it is open.
+`waitlistMath.ts` holds the state, the timings and the scene, and has no Skia, no Canvas2D and no React in it. `wlScene(sim)` returns a flat list of marks - rounded rectangles with linear or conic fills and shadows, paths, text, radial glows - and both renderers draw that list. Neither can drift from the other, and the same list is what the tests walk.
 
 ```
 node --test packages/ui/src/components/waitlist-envelope/waitlistMath.test.mjs
 ```
 
-```tsx
-<WaitlistEnvelope
-  onSubmit={(email) => signUp(email)}
-  placeholder="you@example.com"
-  buttonLabel="Join the waitlist"
-/>
-```
-
-Props: `size`, `placeholder`, `buttonLabel`, `onSubmit(email)`, `onValidChange(valid)`, `fontFamily`, `autoFocus`, `reducedMotion`, `style`.
-
-The button and the "Start again" link are taps through Gesture Handler, and both carry `accessibilityRole="button"` with a label, so a screen reader sees them. Every state change is announced, and the readout is the same sentence the web preview shows.
+Twelve tests cover the address rule, the refusal and its shake, the pending state, the order of the flap and the letter, the field leaving the scene, the rim's colours, the lift steps, starting again and a long run staying finite.
 
 ## What was checked, and what was not
 
-The web preview was built and looked at in a browser in every state: idle, typing, valid with the green rim, invalid with the red rim and the shake, submitting, and opened with the card out. The thirteen tests pass.
+The web preview was built and looked at in a browser in each state: idle, focused, valid with the green rim, refused with the red rim, joining, and the open letter. The twelve tests pass.
 
-The native component is the same scene through Skia, with a real `TextInput` and Gesture Handler taps, and it has **not** been run on a device or a simulator; there is no iOS or Android build in the environment this was written in. To check it, in an app with `@shopify/react-native-skia` and `react-native-gesture-handler`:
+The native component is the same scene through Skia, with a real `TextInput` and a Gesture Handler tap, and it has **not** been run on a device or a simulator; there is no iOS or Android build in the environment this was written in. To check it, in an app with `@shopify/react-native-skia` and `react-native-gesture-handler`:
 
 ```
 npx expo start
 ```
 
-then open the example: the envelope should peek when the field takes focus, the rim should go green for a real address, a wrong address should shake, and submitting should end with the card out and `onSubmit` called once.
+The envelope should lift as the field takes focus, the rim should go green for a real address, a refusal should shake the field, and joining should end with the letter out and `onSubmit` called once.

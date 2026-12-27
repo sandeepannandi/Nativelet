@@ -746,11 +746,11 @@ export default function NativeletSite({
     },
     {
       id: "waitlistenvelope",
-      description: "A waitlist field with an envelope behind it · the address drops in, a card comes out",
+      description: "A waitlist field with an envelope in a slot behind it · the address goes in, a letter comes out",
       node: (
       <button className={gallery.tile} onClick={(event) => openComponent(event, "waitlistenvelope")} aria-haspopup="dialog" aria-label="Open Waitlist Envelope web preview">
         <div className={gallery.study} aria-hidden="true"><img src="/waitlist-envelope-cover.png" alt="" style={{height:"150px",width:"auto",maxWidth:"94%",objectFit:"contain"}} /></div>
-        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 84</span><strong>Waitlist Envelope</strong><small>Type an address · it drops in and a card comes out</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
+        <div className={gallery.caption}><div><span className={gallery.label}>WEB PREVIEW · 84</span><strong>Waitlist Envelope</strong><small>Type an address · the envelope takes it and a letter comes out</small></div><ArrowUpRight size={20} aria-hidden="true" /></div>
       </button>
       ),
     },
