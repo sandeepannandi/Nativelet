@@ -1,0 +1,18 @@
+{
+  "slug": "waitlist-envelope",
+  "files": [
+    "WaitlistEnvelope.tsx",
+    "waitlistMath.ts",
+    "Example.tsx",
+    "README.md",
+    "LICENSE"
+  ],
+  "title": "Waitlist Envelope",
+  "category": "interface",
+  "dependencies": [
+    "react",
+    "react-native",
+    "@shopify/react-native-skia",
+    "react-native-gesture-handler"
+  ]
+}

@@ -1,0 +1,8 @@
+.stage{display:flex;flex-direction:column;align-items:center;width:100%;padding:12px 0}
+.frame{position:relative;width:320px;max-width:100%;border-radius:18px;background:#f4f1e8;box-shadow:0 1px 0 #ffffffcc inset,0 10px 30px #6d5b4022;overflow:hidden}
+.canvas{display:block;width:100%;height:auto}
+.input{position:absolute;left:7.5%;top:55%;width:85%;height:14.44%;border:0;padding:0 0 0 5.625%;margin:0;background:transparent;font-family:inherit;font-size:15px;font-weight:600;color:#1b1a17;caret-color:#1b1a17;outline:none;box-sizing:border-box}
+.input::placeholder{color:transparent}
+.button{position:absolute;left:7.5%;top:75%;width:85%;height:12.78%;opacity:0;border:0;padding:0;cursor:pointer;background:transparent}
+.again{position:absolute;left:0;right:0;bottom:6px;margin:0 auto;background:none;border:0;color:#6b4f22;font:inherit;font-size:12px;cursor:pointer;text-decoration:underline}
+.said{max-width:340px;margin:10px auto 0;text-align:center;font-size:12px;line-height:1.5;color:#6b6154}
