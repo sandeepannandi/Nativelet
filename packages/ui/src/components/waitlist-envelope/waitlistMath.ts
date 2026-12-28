@@ -39,7 +39,7 @@ export const WL_CARD_R = 8;
 /** How far it slides before its weight takes it over the lip. */
 export const WL_CARD_OUT = WL_CARD_H;
 /** Where its top edge ends up once it has fallen flat on the envelope. */
-export const WL_CARD_LAND_TOP = WL_ENV_TOP - 26;
+export const WL_CARD_LAND_TOP = WL_ENV_TOP + 62;
 
 /* The slip with the field, and the button on it. */
 export const WL_FIELD_TOP = 318;
