@@ -1,8 +1,12 @@
 # Waitlist Envelope
 
-An email field on a slip of paper, under an envelope closed with a wax seal. Press the wax key and a brass stamp comes down on the seal, the wax takes the impression, the seal cracks into pieces that fall and settle, the flap swings open on its crease, and the card inside slides out, tips over the lip and lands face up on the envelope with the address on it.
+An email field on a slip of paper, under an envelope closed with a wax seal. Press the key and a brass stamp comes down on the seal, the wax takes the impression, the seal cracks into pieces that fall and settle, the flap swings open on its crease, and the card inside slides out, tips over the lip and lands face up on the envelope with the address on it.
 
 Nothing here moves from pose to pose. The flap is a body on a bistable crease with inertia and damping, the wax is a soft disc that squashes under the stamp and then breaks, the card is pushed out by its own bend and slowed by friction, and the envelope rocks on its bottom edge when the flap hits its stop.
+
+## The look
+
+The surfaces are rare ui's own light-theme tokens, so this sits in the same family as its other components: stage `#f6f6f7`, envelope paper `#e4e2dd` to `#eceae5` with a `#e2e0da` back and a `#d6d3cc` lining, field `#ffffff` with a `rgba(24,24,27,0.18)` rim, key `#4b4b51` to `#1c1c1f` in white, address in `#18181b`, secondary text `#71717a`. The seal is ours and stays as it was built: red wax `#a3352a` with its dark and lit edges, the brass stamp `#c9a94e` to `#8e7128`, the wax dot on the card. The motion below is untouched by the restyle.
 
 ## The physics
 

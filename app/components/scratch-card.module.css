@@ -1,6 +1,6 @@
 .stage{display:flex;flex-direction:column;align-items:center;width:100%;padding:8px 0}
 .frame{position:relative;width:420px;max-width:100%}
-.canvas{display:block;width:100%;height:auto;border-radius:16px;touch-action:none;cursor:crosshair;background:#f3f0e9;box-shadow:0 1px 0 #ffffff inset,0 12px 30px #6d5b4020}
+.canvas{display:block;width:100%;height:auto;border-radius:16px;touch-action:none;cursor:crosshair;background:#f6f6f7;box-shadow:0 1px 0 #ffffff inset,0 12px 30px #18181b14}
 .canvas:active{cursor:crosshair}
 .canvas:focus-visible,.controls button:focus-visible{outline:2px solid #4a5058;outline-offset:4px}
 .controls{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap;justify-content:center}

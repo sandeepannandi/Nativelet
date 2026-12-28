@@ -164,8 +164,8 @@ function drawItem(c: Rec, it: ScItem, font: SkFont) {
       else path.lineTo(x, y);
     });
     path.close();
-    c.drawPath(path, fillPaint('#d7dbe0', it.alpha));
-    c.drawPath(path, strokePaint('#8d939b', 0.6, it.alpha * 0.8));
+    c.drawPath(path, fillPaint('#d4d4d8', it.alpha));
+    c.drawPath(path, strokePaint('#a1a1aa', 0.6, it.alpha * 0.8));
     return;
   }
   if (it.k === 'rect') {

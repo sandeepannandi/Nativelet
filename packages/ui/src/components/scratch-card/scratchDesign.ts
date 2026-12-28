@@ -25,11 +25,11 @@ import {
   type ScState,
 } from './scratchMath';
 
-export const SC_STAGE = '#f3f0e9';
-const INK = '#2c3138';
-const MUTED = '#7d848d';
-const FAINT = '#8d949c';
-const HINT = '#8a8579';
+export const SC_STAGE = '#f6f6f7';
+const INK = '#18181b';
+const MUTED = '#71717a';
+const FAINT = '#a1a1aa';
+const HINT = '#71717a';
 
 export type ScStop = [number, string];
 
@@ -103,7 +103,7 @@ function brushedLines(): ScItem[] {
       y1: y,
       x2: x1,
       y2: y,
-      color: light ? '#ffffff' : '#a9b0b8',
+      color: light ? '#ffffff' : '#a1a1aa',
       width: 0.5 + scHash(i, 6, 5) * 0.9,
       alpha: light ? 0.16 + scHash(i, 7, 5) * 0.18 : 0.08 + scHash(i, 8, 5) * 0.12,
     });
@@ -125,7 +125,7 @@ export function scDesign(state: ScState): ScItem[] {
   const code = scCodeLayout(state);
 
   // the card, on a lit stage
-  items.push({ k: 'shadow', x: SC_CARD.x, y: SC_CARD.y, w: SC_CARD.w, h: SC_CARD.h, r: SC_CARD.r, dy: 12, blur: 22, color: 'rgba(38,34,26,0.20)' });
+  items.push({ k: 'shadow', x: SC_CARD.x, y: SC_CARD.y, w: SC_CARD.w, h: SC_CARD.h, r: SC_CARD.r, dy: 12, blur: 22, color: 'rgba(24,24,27,0.18)' });
   items.push({
     k: 'vgrad',
     x: SC_CARD.x,
@@ -134,10 +134,10 @@ export function scDesign(state: ScState): ScItem[] {
     h: SC_CARD.h,
     r: SC_CARD.r,
     stops: [
-      [0, '#f6f8fa'],
-      [0.34, '#e7eaee'],
-      [0.72, '#d4d9df'],
-      [1, '#bfc5cd'],
+      [0, '#f4f4f5'],
+      [0.34, '#e4e4e7'],
+      [0.72, '#d4d4d8'],
+      [1, '#bfbfc4'],
     ],
   });
   // a soft light from above, and the brushed grain of the metal
@@ -160,11 +160,11 @@ export function scDesign(state: ScState): ScItem[] {
   items.push({ k: 'text', x: SC_CARD.x + 20, y: SC_CARD.y + 28, s: 'NATIVE', size: 11, color: INK, weight: 'bold', ls: 3.4 });
   items.push({ k: 'text', x: SC_CARD.x + 20, y: SC_CARD.y + 41, s: 'GIFT CARD', size: 7.5, color: MUTED, weight: 'medium', ls: 2.2 });
   items.push({ k: 'text', x: SC_CARD.x + SC_CARD.w - 16, y: SC_CARD.y + 30, s: '$25', size: 18, color: INK, weight: 'bold', align: 'right', ls: 0.4 });
-  items.push({ k: 'rect', x: SC_CARD.x + 0.5, y: SC_CARD.y + 0.5, w: SC_CARD.w - 1, h: SC_CARD.h - 1, r: SC_CARD.r, stroke: 'rgba(255,255,255,0.85)', sw: 1 });
-  items.push({ k: 'rect', x: SC_CARD.x, y: SC_CARD.y, w: SC_CARD.w, h: SC_CARD.h, r: SC_CARD.r, stroke: 'rgba(122,128,136,0.38)', sw: 1 });
+  items.push({ k: 'rect', x: SC_CARD.x + 0.5, y: SC_CARD.y + 0.5, w: SC_CARD.w - 1, h: SC_CARD.h - 1, r: SC_CARD.r, stroke: 'rgba(255,255,255,0.9)', sw: 1 });
+  items.push({ k: 'rect', x: SC_CARD.x, y: SC_CARD.y, w: SC_CARD.w, h: SC_CARD.h, r: SC_CARD.r, stroke: 'rgba(24,24,27,0.16)', sw: 1 });
 
   // the recess the code sits in
-  items.push({ k: 'rect', x: SC_FOIL.x, y: SC_FOIL.y, w: SC_FOIL.w, h: SC_FOIL.h, r: SC_FOIL.r, fill: '#dfe4e9' });
+  items.push({ k: 'rect', x: SC_FOIL.x, y: SC_FOIL.y, w: SC_FOIL.w, h: SC_FOIL.h, r: SC_FOIL.r, fill: '#e4e4e7' });
   items.push({
     k: 'vgrad',
     x: SC_FOIL.x,
@@ -173,16 +173,16 @@ export function scDesign(state: ScState): ScItem[] {
     h: SC_FOIL.h,
     r: SC_FOIL.r,
     stops: [
-      [0, 'rgba(96,104,114,0.22)'],
-      [0.16, 'rgba(96,104,114,0.04)'],
+      [0, 'rgba(24,24,27,0.16)'],
+      [0.16, 'rgba(24,24,27,0.03)'],
       [1, 'rgba(255,255,255,0.30)'],
     ],
   });
-  items.push({ k: 'rect', x: SC_FOIL.x, y: SC_FOIL.y, w: SC_FOIL.w, h: SC_FOIL.h, r: SC_FOIL.r, stroke: 'rgba(104,111,120,0.30)', sw: 1 });
+  items.push({ k: 'rect', x: SC_FOIL.x, y: SC_FOIL.y, w: SC_FOIL.w, h: SC_FOIL.h, r: SC_FOIL.r, stroke: 'rgba(24,24,27,0.18)', sw: 1 });
 
   // the code: under the foil, and simply there once the foil is off it
   items.push({ k: 'text', x: code.x, y: code.y + 1, s: code.s, size: code.size, color: 'rgba(255,255,255,0.75)', weight: 'bold', ls: code.ls, align: 'center', mono: true });
-  items.push({ k: 'text', x: code.x, y: code.y, s: code.s, size: code.size, color: '#3a4149', weight: 'bold', ls: code.ls, align: 'center', mono: true });
+  items.push({ k: 'text', x: code.x, y: code.y, s: code.s, size: code.size, color: '#27272a', weight: 'bold', ls: code.ls, align: 'center', mono: true });
 
   // the foil strip itself, cut by the mask, between the code and the crumbs
   items.push({ k: 'foil' });
@@ -191,7 +191,7 @@ export function scDesign(state: ScState): ScItem[] {
   if (revealed) {
     const copied = state.copyT > 0;
     const label = copied ? 'Copied' : 'Copy code';
-    items.push({ k: 'shadow', x: SC_COPY.x, y: SC_COPY.y, w: SC_COPY.w, h: SC_COPY.h, r: SC_COPY.r, dy: 3, blur: 8, color: 'rgba(38,34,26,0.22)' });
+    items.push({ k: 'shadow', x: SC_COPY.x, y: SC_COPY.y, w: SC_COPY.w, h: SC_COPY.h, r: SC_COPY.r, dy: 3, blur: 8, color: 'rgba(24,24,27,0.20)' });
     items.push({ k: 'rect', x: SC_COPY.x, y: SC_COPY.y, w: SC_COPY.w, h: SC_COPY.h, r: SC_COPY.r, fill: copied ? '#3f7f57' : INK });
     items.push({
       k: 'text',
