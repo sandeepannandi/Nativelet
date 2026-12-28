@@ -1,11 +1,17 @@
 "use client";
 import { useEffect, useRef, useState } from 'react';
 import {
-  WL_BUTTON_H,
-  WL_BUTTON_W,
-  WL_FIELD_H,
+  WL_FIELD_LEFT,
   WL_FIELD_TOP,
+  WL_FIELD_H,
+  WL_FIELD_W,
   WL_H,
+  WL_KEY_H,
+  WL_KEY_W,
+  WL_TEXT_H,
+  WL_TEXT_LEFT,
+  WL_TEXT_TOP,
+  WL_TEXT_W,
   WL_W,
   wlAccepted,
   wlBlur,
@@ -13,6 +19,7 @@ import {
   wlDescribe,
   wlFocus,
   wlRejected,
+  wlReset,
   wlScene,
   wlStep,
   wlSubmit,
@@ -34,9 +41,8 @@ function path2d(d: string) {
 
 const WEIGHT: Record<string, string> = { normal: '400', medium: '500', semibold: '600' };
 
-function ramp(ctx: CanvasRenderingContext2D, stops: WlStop[], x0: number, y0: number, x1: number, y1: number) {
-  const g = ctx.createLinearGradient(x0, y0, x1, y1);
-  for (const [at, colour] of stops) g.addColorStop(at, colour);
+function stops(g: CanvasGradient, list: WlStop[]) {
+  for (const [at, colour] of list) g.addColorStop(at, colour);
   return g;
 }
 
@@ -46,10 +52,10 @@ function drawMark(ctx: CanvasRenderingContext2D, m: WlMark, family: string) {
     ctx.translate(m.x, m.y);
     ctx.scale(1, m.ry / m.rx);
     const g = ctx.createRadialGradient(0, 0, 0, 0, 0, m.rx);
-    const base = m.color.replace(/[\d.]+\)$/, '');
-    g.addColorStop(0, `${base}${m.a})`);
-    g.addColorStop(0.6, `${base}${(m.a * 0.27).toFixed(3)})`);
-    g.addColorStop(1, `${base}0)`);
+    const base = m.color;
+    g.addColorStop(0, `rgba(${base},${m.a})`);
+    g.addColorStop(0.55, `rgba(${base},${(m.a * 0.34).toFixed(3)})`);
+    g.addColorStop(1, `rgba(${base},0)`);
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(0, 0, m.rx, 0, Math.PI * 2);
@@ -61,39 +67,60 @@ function drawMark(ctx: CanvasRenderingContext2D, m: WlMark, family: string) {
   ctx.save();
   if (m.a !== undefined) ctx.globalAlpha = m.a;
   if (m.xf) {
-    ctx.translate(m.xf.dx, m.xf.dy);
+    ctx.translate(m.xf.dx, 0);
     ctx.translate(m.xf.cx, m.xf.cy);
-    ctx.rotate((m.xf.rot * Math.PI) / 180);
+    ctx.rotate((m.xf.deg * Math.PI) / 180);
     ctx.translate(-m.xf.cx, -m.xf.cy);
   }
 
   if (m.k === 'rect') {
-    const r = Math.min(m.r, m.w / 2, m.h / 2);
+    const r = Math.min(m.r ?? 0, m.w / 2, m.h / 2);
     ctx.beginPath();
     if (r > 0.5) ctx.roundRect(m.x, m.y, m.w, m.h, r);
     else ctx.rect(m.x, m.y, m.w, m.h);
-    if (m.shadow) {
-      ctx.shadowColor = m.shadow.color;
-      ctx.shadowBlur = m.shadow.blur;
-      ctx.shadowOffsetY = m.shadow.dy;
-    }
-    if (m.sweep) {
-      const cx = m.x + m.w / 2;
-      const cy = m.y + m.h / 2;
-      const g = ctx.createConicGradient(((m.sweep.angle - 90) * Math.PI) / 180, cx, cy);
-      for (const [at, colour] of m.sweep.stops) g.addColorStop(at, colour);
-      ctx.fillStyle = g;
+    if (m.lin) {
+      const g = ctx.createLinearGradient(m.x, m.y, m.x, m.y + m.h);
+      ctx.fillStyle = stops(g, m.lin);
       ctx.fill();
-    } else if (m.lin) {
-      ctx.fillStyle = ramp(ctx, m.lin, m.x, m.y, m.x, m.y + m.h);
+    } else if (m.rad) {
+      const g = ctx.createRadialGradient(
+        m.x + m.w * 0.36,
+        m.y + m.h * 0.32,
+        Math.max(0.5, Math.min(m.w, m.h) * 0.08),
+        m.x + m.w / 2,
+        m.y + m.h / 2,
+        Math.max(m.w, m.h) / 2,
+      );
+      ctx.fillStyle = stops(g, m.rad);
       ctx.fill();
     } else if (m.fill && m.fill !== 'transparent') {
       ctx.fillStyle = m.fill;
       ctx.fill();
     }
-    ctx.shadowColor = 'transparent';
-    ctx.shadowBlur = 0;
-    ctx.shadowOffsetY = 0;
+    if (m.stroke) {
+      ctx.strokeStyle = m.stroke;
+      ctx.lineWidth = m.sw ?? 1;
+      ctx.stroke();
+    }
+    ctx.restore();
+    return;
+  }
+
+  if (m.k === 'circle') {
+    ctx.beginPath();
+    ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+    if (m.lin) {
+      const g = ctx.createLinearGradient(m.x, m.y - m.r, m.x, m.y + m.r);
+      ctx.fillStyle = stops(g, m.lin);
+      ctx.fill();
+    } else if (m.rad) {
+      const g = ctx.createRadialGradient(m.x - m.r * 0.3, m.y - m.r * 0.3, m.r * 0.1, m.x, m.y, m.r);
+      ctx.fillStyle = stops(g, m.rad);
+      ctx.fill();
+    } else if (m.fill && m.fill !== 'transparent') {
+      ctx.fillStyle = m.fill;
+      ctx.fill();
+    }
     if (m.stroke) {
       ctx.strokeStyle = m.stroke;
       ctx.lineWidth = m.sw ?? 1;
@@ -109,12 +136,6 @@ function drawMark(ctx: CanvasRenderingContext2D, m: WlMark, family: string) {
       ctx.fillStyle = m.fill;
       ctx.fill(p);
     }
-    if (m.lin) {
-      const b = p ? null : null;
-      void b;
-      ctx.fillStyle = ramp(ctx, m.lin, 0, 0, 0, 150);
-      ctx.fill(p);
-    }
     if (m.stroke) {
       ctx.strokeStyle = m.stroke;
       ctx.lineWidth = m.sw ?? 1;
@@ -125,8 +146,7 @@ function drawMark(ctx: CanvasRenderingContext2D, m: WlMark, family: string) {
     return;
   }
 
-  const mono = m.mono ? 'ui-monospace, SFMono-Regular, Menlo, monospace' : family;
-  ctx.font = `${WEIGHT[m.weight ?? 'normal']} ${m.size}px ${mono}`;
+  ctx.font = `${WEIGHT[m.weight ?? 'normal']} ${m.size}px ${m.mono ? 'ui-monospace, SFMono-Regular, Menlo, monospace' : family}`;
   if (m.ls) ctx.letterSpacing = `${m.ls}px`;
   ctx.fillStyle = m.color;
   ctx.textAlign = m.align ?? 'left';
@@ -136,30 +156,27 @@ function drawMark(ctx: CanvasRenderingContext2D, m: WlMark, family: string) {
 }
 
 export type WaitlistEnvelopePreviewProps = {
-  /** Called with the address once the card has come out of the envelope. */
+  /** Called with the address once the card has landed. */
   onSubmit?: (email: string) => void | Promise<unknown>;
   placeholder?: string;
   buttonLabel?: string;
-  pendingLabel?: string;
-  successTitle?: string;
-  successDescription?: string;
-  /** Open the preview in a given state, for the site's own screenshot harness. */
-  demo?: 'typing' | 'valid' | 'invalid' | 'joining' | 'opened';
 };
 
 export function WaitlistEnvelopePreview({
   onSubmit,
-  placeholder,
-  buttonLabel,
-  successTitle,
-  successDescription,
-  demo,
+  placeholder = 'you@example.com',
+  buttonLabel = 'Seal it',
 }: WaitlistEnvelopePreviewProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  const sim = useRef(wlCreate(false, successTitle, successDescription));
-  const [said, setSaid] = useState('');
+  const sim = useRef(wlCreate(false));
   const [value, setValue] = useState('');
+  const [slow, setSlow] = useState(false);
+  const slowRef = useRef(slow);
+  slowRef.current = slow;
+  const said = useRef('');
+  const cracked = useRef(false);
+  const [readout, setReadout] = useState('');
 
   useEffect(() => {
     const el = canvas.current;
@@ -172,58 +189,44 @@ export function WaitlistEnvelopePreview({
     let raf = 0;
     let last = 0;
     let tick = 0;
-    const family = getComputedStyle(document.body).fontFamily || 'Geist, system-ui, sans-serif';
+    const family = getComputedStyle(document.body).fontFamily || 'system-ui, sans-serif';
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
       const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
       last = now;
       const s = sim.current;
-      wlStep(s, dt);
+      wlStep(s, dt * (slowRef.current ? 0.35 : 1));
+      if (s.cracked && !cracked.current) cracked.current = true;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, WL_W, WL_H);
       for (const m of wlScene(s)) drawMark(ctx, m, family);
-      if (++tick % 10 === 0) setSaid(wlDescribe(s));
+      if (++tick % 8 === 0) {
+        const line = wlDescribe(s);
+        if (line !== said.current) {
+          said.current = line;
+          setReadout(line);
+        }
+      }
     };
-    if (demo) {
-      const s0 = sim.current;
-      wlFocus(s0);
-      const address = demo === 'invalid' ? 'ada@lovelace' : demo === 'typing' ? 'ada@lov' : 'ada@lovelace.dev';
-      wlType(s0, address);
-      setValue(address);
-      if (demo === 'invalid') {
-        wlSubmit(s0);
-        for (let i = 0; i < 4; i++) wlStep(s0, 0.02);
-      }
-      if (demo === 'joining') {
-        wlSubmit(s0);
-        for (let i = 0; i < 8; i++) wlStep(s0, 0.02);
-      }
-      if (demo === 'opened') {
-        wlSubmit(s0);
-        wlAccepted(s0);
-        for (let i = 0; i < 150; i++) wlStep(s0, 0.02);
-      }
-    }
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [onSubmit, demo]);
+  }, []);
 
   const submit = async () => {
-    const ok = wlSubmit(sim.current);
+    const s = sim.current;
+    const ok = wlSubmit(s);
     if (!ok) return;
     input.current?.blur();
-    setValue(sim.current.text);
+    setValue(s.text);
     try {
-      // the reference keeps the button in "Joining…" while the request runs
-      await Promise.resolve(onSubmit ? onSubmit(sim.current.sent) : undefined);
-      wlAccepted(sim.current);
+      await Promise.resolve(onSubmit ? onSubmit(s.sent) : undefined);
+      wlAccepted(s);
     } catch {
-      wlRejected(sim.current);
+      wlRejected(s);
     }
   };
 
-  const field = { left: 1, top: WL_FIELD_TOP + 1, width: WL_W - 2, height: WL_FIELD_H - 2 };
-  const button = { left: WL_W - 8 - WL_BUTTON_W, top: WL_FIELD_TOP + (WL_FIELD_H - WL_BUTTON_H) / 2, width: WL_BUTTON_W, height: WL_BUTTON_H };
+  const pct = (v: number, total: number) => `${(v / total) * 100}%`;
 
   return (
     <div className={styles.stage}>
@@ -232,18 +235,17 @@ export function WaitlistEnvelopePreview({
         <input
           ref={input}
           className={styles.input}
-          hidden={sim.current.phase === 'success'}
           type="email"
           inputMode="email"
           autoComplete="email"
-          aria-label={placeholder ?? 'Enter your email'}
-          placeholder={placeholder ?? 'Enter your email'}
+          aria-label={placeholder}
+          placeholder={placeholder}
           value={value}
           style={{
-            left: field.left,
-            top: field.top,
-            width: button.left - field.left - 6,
-            height: field.height,
+            left: pct(WL_TEXT_LEFT, WL_W),
+            top: pct(WL_TEXT_TOP, WL_H),
+            width: pct(WL_TEXT_W, WL_W),
+            height: pct(WL_TEXT_H, WL_H),
           }}
           onChange={(e) => {
             setValue(e.target.value);
@@ -257,14 +259,35 @@ export function WaitlistEnvelopePreview({
         />
         <button
           type="button"
-          className={styles.button}
-          aria-label={buttonLabel ?? 'Join waitlist'}
-          style={{ left: button.left, top: button.top, width: button.width, height: button.height }}
+          className={styles.key}
+          aria-label={buttonLabel}
+          style={{
+            left: pct(WL_FIELD_LEFT + WL_FIELD_W - WL_KEY_W - 6, WL_W),
+            top: pct(WL_FIELD_TOP + (WL_FIELD_H - WL_KEY_H) / 2, WL_H),
+            width: pct(WL_KEY_W, WL_W),
+            height: pct(WL_KEY_H, WL_H),
+          }}
           onClick={() => void submit()}
         />
       </div>
+      <div className={styles.row}>
+        <button type="button" className={slow ? styles.chipOn : styles.chip} aria-pressed={slow} onClick={() => setSlow((v) => !v)}>
+          Slow motion: {slow ? 'on' : 'off'}
+        </button>
+        <button
+          type="button"
+          className={styles.chip}
+          onClick={() => {
+            wlReset(sim.current);
+            cracked.current = false;
+            setValue('');
+            input.current?.focus();
+          }}>
+          Again
+        </button>
+      </div>
       <p className={styles.said} role="status" aria-live="polite">
-        {said}
+        {readout}
       </p>
     </div>
   );

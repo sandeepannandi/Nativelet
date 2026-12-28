@@ -1,53 +1,73 @@
 # Waitlist Envelope
 
-A waitlist email field with a paper envelope tucked into a slot behind it. Focus the field and the envelope lifts out; once the address looks real the field's metal rim turns green and the paper lifts further; press join and the field dissolves, the paper settles into its slot, the flap turns over and a letter rises out with the address on it.
+An email field on a slip of paper, under an envelope closed with a wax seal. Press the wax key and a brass stamp comes down on the seal, the wax takes the impression, the seal cracks into pieces that fall and settle, the flap swings open on its crease, and the card inside slides out, tips over the lip and lands face up on the envelope with the address on it.
 
-It is a real field, not a picture of one: the text, the caret and the selection belong to a native `TextInput` sitting over the field's rectangle. Everything else is drawn from one list of marks, so the Skia component and the web preview are the same drawing.
+Nothing here moves from pose to pose. The flap is a body on a bistable crease with inertia and damping, the wax is a soft disc that squashes under the stamp and then breaks, the card is pushed out by its own bend and slowed by friction, and the envelope rocks on its bottom edge when the flap hits its stop.
 
-## Where the numbers come from
+## The physics
 
-The geometry was measured off the reference component's rendered output, frame by frame, rather than read out of its source; `MEASUREMENTS.md` records each measurement and the frame it came from. The motion is ours: the lift, the tilt, the flap's fold angle, the letter's rise and the key's press are springs integrated in `waitlistMath.ts`, so a change of state curves out of the current velocity instead of jumping between fixed poses.
+- **The flap is a body on a crease, not a tween.** The crease has a double-well potential, so folded down (0) and open (pi) are both rests and the middle is a barrier:
 
-| part | size |
+  `tau = -A sin(2 theta) - B sin(theta) - C omega`, with `A = 96`, `B = 12` (the flap's weight, pulling it back down) and `C = 3.1` (damping).
+
+  The crack gives it an impulse of 26 rad/s, enough to carry it over the barrier. It arrives at the stop with real speed, bounces off it with a restitution of 0.3, swings back a little and settles. Its face is shaded by the angle it is at, so the flap darkens as it stands up and the light catches the crease.
+- **The wax is pressed, not faded in.** The stamp comes down over 0.16 s, the disc spreads 14% wider and 20% flatter under it, the ring and the crest deepen with the press, the shine of hot wax cools over the next 0.16 s, and then the seal breaks into three wedges that fly apart, fall, bounce once and come to rest with friction.
+- **The card is pushed by its own bend.** A card in a pocket is bowed; when the flap releases it, the bow pushes it out while friction holds it back. The push decays as the card straightens, the pocket grips hardest while most of the card is still inside, and the friction is modulated by the card's own flutter, so it comes out in fits and stops dead when it clears the lip. It tips over the lip, falls, bounces once and lands flat.
+- **The envelope answers the flap.** The flap hitting its stop knocks the envelope, which rocks forward on its bottom edge and settles: a damped spring, `132` stiffness, `10.5` damping. The card and the wax ride that rock.
+- **One fixed clock.** The simulation steps at 1/240 s no matter the frame rate, so a slow phone and a fast one follow the same path, and the tests step it exactly.
+
+## The beats
+
+| from the press | what happens |
 | --- | --- |
-| envelope | 240 x 150, top 64, tilted 4 degrees at rest |
-| field | 420 x 48 at top 190, radius 10 |
-| key inside the field | 112 x 32, radius 6 |
-| letter | 228 x 142, inset 6, rising 74 |
+| 0.00 s | the brass stamp starts down toward the seal |
+| 0.16 s | it lands, the wax spreads and takes the impression |
+| 0.27 s | the stamp lifts; the wax cools and loses its shine |
+| 0.62 s | the seal cracks, three pieces fall, the flap is kicked open |
+| 0.76 s | the flap is past standing, the card starts to slide |
+| ~1.4 s | the card clears the lip and tips |
+| ~2.2 s | it lands face up, the state is `open` and `onSubmit` has been called |
 
 ## The states
 
 ```
-idle -> focus -> valid -> pending -> success
-          |        |
-          v        v
-       (blur)   (error: red rim, shake)
+idle -> typing -> sealing -> open
+         ^  |
+         |  v
+      (refused: the request failed, the envelope stays shut)
 ```
 
-- **The lift.** Rest sits at -4 degrees. Focus lifts it 6, a valid address 14, a pending request 20, and a refusal drops it 7 and tilts it the other way. Each is a spring target, so moving between them is a curve, not a step.
-- **The rim.** A metal sweep that drifts slowly on its own and kicks a little whenever the address's validity changes. It tints green (`#34c759`) or red (`#ff3b30`) by blending the sweep's stops, so the colour arrives rather than switching.
-- **The send.** The field dissolves in a quarter second; the paper dips, lifts and settles into its slot over about 0.9 s; the flap turns over on its own spring, and the letter springs out once the fold passes two thirds, with a little overshoot and sway, its shadow tightening as it clears the pocket. The address and the line follow the letter, and the caption fades in under the paper.
-- **Pending.** `onSubmit` may return a promise: the key holds its width and reads "Joining..." with a ring turning beside it, and a rejection turns the rim red and shakes the field instead of opening it.
-- **Reduced motion.** Pass `reducedMotion` and every spring is critically stiff: the same states, reached at once.
+An address that is not one shakes the slip and seals nothing. The address check is a real one: one `@`, something on both sides, a dot in the domain, a last label of two characters or more, no spaces, no leading, trailing or doubled dots, and the length limits an address actually has (254 overall, 64 for the local part).
 
-## Props
+`onSubmit` may return a promise. The envelope seals and opens on its own clock while the request runs; a rejection puts the component in `refused`, shuts the envelope and says so, and `wlReset` starts again.
+
+## Two renderers, one drawing
+
+`waitlistMath.ts` holds the state, the physics and the scene, and it has no Skia and no React in it. `wlScene(sim)` returns one flat list of marks - rounded rectangles with linear and radial fills, paths, circles, soft glows and text, each carrying its own transform - and both renderers draw that list: the Skia component with `drawRRect`, `drawPath` and `drawText`, the web preview with the Canvas2D calls of the same names. The paper fibre is a seeded list of strands, so the grain is the same in both and the same on every run.
 
 ```tsx
 <WaitlistEnvelope
   onSubmit={(email) => join(email)}
-  placeholder="Enter your email"
-  buttonLabel="Join waitlist"
-  successTitle="You joined the waitlist."
-  successDescription="We will let you know when it is your turn."
+  placeholder="you@example.com"
+  buttonLabel="Seal it"
+  onFeedback={(kind) => {
+    if (kind === 'seal') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    if (kind === 'crack') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    if (kind === 'land') Haptics.selectionAsync();
+  }}
 />
 ```
 
-`onSubmit(email)`, `placeholder`, `buttonLabel`, `successTitle`, `successDescription`, `fontFamily`, `autoFocus`, `reducedMotion`, `style`.
+Props: `size`, `placeholder`, `buttonLabel`, `onSubmit(email)`, `onFeedback(kind)`, `fontFamily`, `autoFocus`, `reducedMotion`, `style`.
 
-The key is a Gesture Handler tap with a button role and a label, and every state change is announced.
+`onFeedback` fires on the press, on the crack and on the landing, so the app runs its own haptics; the core has no haptics dependency. The key is a Gesture Handler tap with a button role and a label, the field is a real `TextInput` sitting exactly over the slip, and every state change is announced. Two controls: slow motion (0.35x) and again.
+
+```
+node --test packages/ui/src/components/waitlist-envelope/waitlistMath.test.mjs
+```
 
 ## What was checked, and what was not
 
-The web preview was built and looked at in a browser in each state: idle, focused, valid with the green rim, refused with the red rim, joining, and the open letter. Thirteen unit tests cover the address rule, the refusal, the pending state, the order of the flap and the letter, the field leaving, the rim's colour, the spring lift, reduced motion, starting again and a long run staying finite.
+The web preview was built and looked at in a browser through the whole seal: closed, typed, ready, sealing, the cracked seal with the flap swinging, the card coming out, and the card landed. The unit tests cover the address rule, the name on the card, the refusal, the promise path, the flap settling open, the crease holding it shut at rest, the card clearing the lip, the wax pieces coming to rest, the scene carrying the card only once it is out, reduced motion, starting again and a long run staying finite.
 
-The native component is the same scene through Skia, with a real `TextInput` and a Gesture Handler tap, and it has **not** been run on a device or a simulator; there is no iOS or Android build in the environment this was written in. In an app with `@shopify/react-native-skia` and `react-native-gesture-handler`, `npx expo start` and open the example.
+The native component is the same scene through Skia, with a real `TextInput` and a Gesture Handler tap, and it has **not** been run on a device or a simulator in the environment it was written in.

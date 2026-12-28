@@ -1,7 +1,10 @@
-.stage{display:flex;flex-direction:column;align-items:center;width:100%;padding:8px 0}
-.frame{position:relative;width:420px;max-width:100%;background:transparent;overflow:visible}
-.canvas{display:block;width:100%;height:auto;overflow:visible}
-.input{position:absolute;border:0;padding:0 0 0 16px;margin:0;background:transparent;font-family:inherit;font-size:14px;font-weight:500;letter-spacing:-0.01em;color:#111111;caret-color:#111111;outline:none;box-sizing:border-box}
-.input::placeholder{color:rgba(0,0,0,0.4);font-weight:400}
-.button{position:absolute;opacity:0;border:0;padding:0;cursor:pointer;background:transparent}
+.stage{display:flex;flex-direction:column;align-items:center;width:100%;gap:12px}
+.frame{position:relative;width:420px;max-width:100%;aspect-ratio:420/404;container-type:inline-size}
+.canvas{position:absolute;inset:0;display:block;width:100%;height:100%;border-radius:16px}
+.input{position:absolute;border:0;padding:0;margin:0;background:transparent;font-family:inherit;font-size:3.2cqw;font-weight:500;letter-spacing:-0.01em;color:#241f19;caret-color:#a3352a;outline:none;box-sizing:border-box}
+.input::placeholder{color:rgba(120,108,88,0.55);font-weight:400}
+.key{position:absolute;opacity:0;border:0;padding:0;cursor:pointer;background:transparent}
+.row{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.chip{min-height:44px;padding:0 16px;border-radius:14px;background:#eae2d2;border:0;color:#4b4033;font-size:13px;cursor:pointer}
+.chipOn{composes:chip;background:#3d3227;color:#f7f1e2}
 .said{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}

@@ -1,11 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  WL_FLAP_AT,
-  WL_LETTER_AT,
-  WL_SHAKE_TIME,
+  WL_CARD_LAND_TOP,
+  WL_CARD_OUT,
+  WL_ENV_BOTTOM,
+  WL_ENV_TOP,
+  WL_H,
+  WL_SEAL_X,
+  WL_SEAL_Y,
+  WL_W,
   wlAccepted,
   wlCreate,
+  wlDescribe,
+  wlName,
   wlRejected,
   wlReset,
   wlScene,
@@ -15,150 +22,190 @@ import {
   wlValid,
 } from './waitlistMath.ts';
 
-const run = (s, seconds, dt = 1 / 60) => {
-  for (let t = 0; t < seconds; t += dt) wlStep(s, dt);
-};
+const ADDRESS = 'ada.lovelace@example.dev';
 
-test('the address rule accepts what can be delivered to and nothing else', () => {
-  for (const good of ['a@b.co', 'ada.lovelace@example.dev', 'x+y@sub.domain.io', "o'brien@mail.co.uk"]) {
+function run(sim, seconds, dt = 1 / 120) {
+  let t = 0;
+  while (t < seconds) {
+    wlStep(sim, dt);
+    t += dt;
+  }
+}
+
+function pressed(address = ADDRESS) {
+  const sim = wlCreate();
+  wlType(sim, address);
+  wlSubmit(sim);
+  return sim;
+}
+
+test('an address is only an address when it really is one', () => {
+  for (const good of ['a@b.co', 'ada.lovelace@example.dev', 'x_y+z@mail.example.org']) {
     assert.equal(wlValid(good), true, good);
   }
-  for (const bad of ['', 'ada', 'ada@', '@lovelace.dev', 'ada@lovelace', 'ada lovelace@x.dev', 'ada@lovelace.d', 'a@b..co', '.a@b.co', 'a.@b.co', 'a@-b.co']) {
+  for (const bad of ['', 'ada', 'ada@', '@example.dev', 'ada@example', 'ada@@example.dev', 'ada lovelace@example.dev', '.ada@example.dev', 'ada..b@example.dev', 'ada@example..dev', 'ada@example.d']) {
     assert.equal(wlValid(bad), false, bad);
   }
 });
 
-test('a wrong address is refused and shakes', () => {
-  const s = wlCreate();
-  wlType(s, 'ada@lovelace');
-  assert.equal(wlSubmit(s), false);
-  assert.equal(s.phase, 'error');
-  assert.ok(s.shake >= 0);
-  run(s, WL_SHAKE_TIME + 0.1);
-  assert.equal(s.shake, -1);
+test('the card is named from the address', () => {
+  assert.equal(wlName('ada.lovelace@example.dev'), 'Ada Lovelace');
+  assert.equal(wlName('grace_hopper@navy.mil'), 'Grace Hopper');
+  assert.equal(wlName('@'), 'there');
 });
 
-test('typing clears a refusal, and a right address goes pending', () => {
-  const s = wlCreate();
-  wlType(s, 'ada@lovelace');
-  wlSubmit(s);
-  wlType(s, 'ada@lovelace.dev');
-  assert.equal(s.phase, 'idle');
-  assert.equal(wlSubmit(s), true);
-  assert.equal(s.phase, 'pending');
-  assert.equal(s.sent, 'ada@lovelace.dev');
+test('an empty slip seals nothing and shakes', () => {
+  const sim = wlCreate();
+  assert.equal(wlSubmit(sim), false);
+  assert.equal(sim.phase, 'idle');
+  assert.equal(sim.error, 'empty');
+  assert.ok(sim.shake > 5);
 });
 
-test('nothing happens twice', () => {
-  const s = wlCreate();
-  wlType(s, 'ada@lovelace.dev');
-  wlSubmit(s);
-  assert.equal(wlSubmit(s), false);
-  wlAccepted(s);
-  assert.equal(wlSubmit(s), false);
-  wlType(s, 'someone@else.dev');
-  assert.equal(s.text, 'ada@lovelace.dev');
+test('a slip that is not an address seals nothing', () => {
+  const sim = wlCreate();
+  wlType(sim, 'ada@lovelace');
+  assert.equal(wlSubmit(sim), false);
+  assert.equal(sim.error, 'format');
+  assert.equal(sim.cracked, false);
+  assert.equal(sim.phase, 'idle');
 });
 
-test('a rejected request refuses instead of opening', () => {
-  const s = wlCreate();
-  wlType(s, 'ada@lovelace.dev');
-  wlSubmit(s);
-  wlRejected(s);
-  assert.equal(s.phase, 'error');
-  assert.ok(s.shake >= 0);
-  assert.equal(s.t, -1);
+test('a real address starts the seal and names the card', () => {
+  const sim = pressed();
+  assert.equal(sim.phase, 'sealing');
+  assert.equal(sim.since, 0);
+  assert.equal(sim.sent, ADDRESS);
 });
 
-test('the lift is a spring that follows the state without jumping', () => {
-  const s = wlCreate();
-  s.focused = true;
-  const start = s.lift.x;
-  run(s, 0.05);
-  const early = s.lift.x;
-  run(s, 1.2);
-  assert.ok(s.lift.x > start, 'focus lifts the paper');
-  assert.ok(early > start && early < s.lift.x, 'and it gets there gradually');
+test('the crease holds the flap shut until the seal breaks', () => {
+  const sim = wlCreate();
+  run(sim, 6);
+  assert.ok(sim.theta < 1e-6, `theta ${sim.theta}`);
+  assert.equal(sim.cracked, false);
 });
 
-test('the flap turns before the letter comes out', () => {
-  const s = wlCreate();
-  wlType(s, 'ada@lovelace.dev');
-  wlSubmit(s);
-  wlAccepted(s);
-  run(s, WL_FLAP_AT - 0.1);
-  assert.ok(s.fold.x < 5, 'still shut');
-  run(s, WL_LETTER_AT - WL_FLAP_AT + 0.2);
-  assert.ok(s.fold.x > 90, 'turning');
-  run(s, 2);
-  assert.ok(s.rise.x > 0.9, 'the letter is out');
-  assert.equal(s.opened, true);
+test('the stamp comes down before the wax breaks', () => {
+  const sim = pressed();
+  run(sim, 0.22);
+  assert.ok(sim.stamp > 0.95, `stamp ${sim.stamp}`);
+  assert.ok(sim.press > 0.2, `press ${sim.press}`);
+  assert.equal(sim.cracked, false);
 });
 
-test('the card only appears once the letter is rising', () => {
-  const s = wlCreate();
-  wlType(s, 'ada@lovelace.dev');
-  const texts = (sim) => wlScene(sim).filter((m) => m.k === 'text').map((m) => m.s);
-  assert.ok(!texts(s).includes('You joined the waitlist.'));
-  wlSubmit(s);
-  wlAccepted(s);
-  run(s, 2.6);
-  assert.ok(texts(s).includes('You joined the waitlist.'));
-  assert.ok(texts(s).includes('ada@lovelace.dev'));
+test('the flap is carried over the crease and settles open', () => {
+  const sim = pressed();
+  run(sim, 1.6);
+  assert.ok(sim.theta > 3.0, `theta ${sim.theta}`);
+  run(sim, 3);
+  assert.ok(Math.abs(Math.PI - sim.theta) < 0.12, `settled at ${sim.theta}`);
+  assert.ok(sim.cracked);
 });
 
-test('the field leaves the scene and the rim carries the tone', () => {
-  const s = wlCreate();
-  wlType(s, 'ada@lovelace.dev');
-  const rim = (sim) => wlScene(sim).find((m) => m.k === 'rect' && m.sweep);
-  assert.ok(rim(s).sweep.stops.some(([, c]) => /#3[0-9a-f]c|#34c759/i.test(c) || c !== '#ffffff'));
-  run(s, 0.5);
-  assert.ok(rim(s), 'the field is still there while typing');
-  wlSubmit(s);
-  wlAccepted(s);
-  run(s, 1.2);
-  assert.equal(rim(s), undefined, 'and gone once the address is taken');
-});
-
-test('a refusal tints the rim red', () => {
-  const s = wlCreate();
-  wlType(s, 'ada@lovelace');
-  wlSubmit(s);
-  run(s, 0.3);
-  const rim = wlScene(s).find((m) => m.k === 'rect' && m.sweep);
-  assert.ok(rim.sweep.stops.some(([, c]) => c.toLowerCase().startsWith('#ff')));
-});
-
-test('reduced motion still reaches the same states', () => {
-  const s = wlCreate(true);
-  wlType(s, 'ada@lovelace.dev');
-  wlSubmit(s);
-  wlAccepted(s);
-  run(s, 2);
-  assert.equal(s.phase, 'success');
-  assert.ok(s.rise.x > 0.9);
-});
-
-test('starting again puts everything back', () => {
-  const s = wlCreate();
-  wlType(s, 'ada@lovelace.dev');
-  wlSubmit(s);
-  wlAccepted(s);
-  run(s, 2.6);
-  wlReset(s);
-  assert.equal(s.phase, 'idle');
-  assert.equal(s.text, '');
-  assert.equal(s.opened, false);
-  assert.equal(s.sent, '');
-});
-
-test('the scene stays finite through a long run', () => {
-  const s = wlCreate();
-  wlType(s, 'ada@lovelace.dev');
-  wlSubmit(s);
-  wlAccepted(s);
-  run(s, 8);
-  for (const m of wlScene(s)) {
-    for (const v of Object.values(m)) if (typeof v === 'number') assert.ok(Number.isFinite(v));
+test('the wax breaks into pieces that fall and come to rest inside the frame', () => {
+  const sim = pressed();
+  run(sim, 4);
+  assert.equal(sim.shards.length, 3);
+  for (const sh of sim.shards) {
+    assert.equal(sh.rest, true);
+    assert.ok(sh.x > 0 && sh.x < WL_W, `x ${sh.x}`);
+    assert.ok(sh.y > WL_ENV_TOP && sh.y < WL_ENV_BOTTOM + 10, `y ${sh.y}`);
   }
+});
+
+test('the card is pushed out, slowed by friction, and stops at the lip', () => {
+  const sim = pressed();
+  let maxV = 0;
+  let last = 0;
+  let backwards = false;
+  let moving = 0;
+  for (let i = 0; i < 120 * 4; i++) {
+    wlStep(sim, 1 / 120);
+    maxV = Math.max(maxV, sim.outV);
+    if (sim.out < last - 1e-9) backwards = true;
+    if (sim.outV > 20) moving += 1 / 120;
+    last = sim.out;
+  }
+  assert.equal(backwards, false, 'the card never slides back into the pocket');
+  assert.ok(maxV > 100, `peak speed ${maxV}`);
+  assert.ok(moving > 0.25, `slid for ${moving}s`);
+  assert.equal(sim.out, WL_CARD_OUT);
+});
+
+test('the card lands face up on the envelope', () => {
+  const sim = pressed();
+  run(sim, 4);
+  assert.equal(sim.phase, 'open');
+  assert.equal(sim.landed, true);
+  const top = WL_ENV_TOP + 2 - sim.out + sim.fallY;
+  assert.ok(Math.abs(top - WL_CARD_LAND_TOP) < 0.5, `card top ${top}`);
+});
+
+test('the scene shows the seal until it breaks and the card only once it is out', () => {
+  const idle = wlScene(wlCreate());
+  const idleText = idle.filter((m) => m.k === 'text').map((m) => m.s);
+  assert.ok(!idleText.some((s) => s.includes('on the list')), 'no card while the envelope is shut');
+
+  const sealing = pressed();
+  run(sealing, 0.5);
+  const beforeCrack = wlScene(sealing);
+  assert.ok(beforeCrack.some((m) => m.k === 'rect' && m.rad && m.x < WL_SEAL_X && m.y < WL_SEAL_Y), 'the wax is there');
+
+  run(sealing, 2.5);
+  const open = wlScene(sealing);
+  const openText = open.filter((m) => m.k === 'text').map((m) => m.s);
+  assert.ok(openText.some((s) => s.includes('on the list')), 'the card has come out');
+  assert.ok(!open.some((m) => m.k === 'rect' && m.rad && m.w < 40), 'the seal is gone');
+});
+
+test('reduced motion reaches the same end at once', () => {
+  const sim = wlCreate(true);
+  wlType(sim, ADDRESS);
+  wlSubmit(sim);
+  assert.equal(sim.phase, 'open');
+  assert.equal(sim.landed, true);
+  assert.ok(Math.abs(sim.theta - Math.PI) < 1e-9);
+});
+
+test('a refused request shuts the envelope again', () => {
+  const sim = pressed();
+  run(sim, 0.4);
+  wlRejected(sim);
+  assert.equal(sim.phase, 'refused');
+  assert.equal(sim.theta, 0);
+  assert.equal(sim.out, 0);
+  assert.ok(wlDescribe(sim).includes('stayed shut'));
+});
+
+test('a request that comes back only records the answer', () => {
+  const sim = pressed();
+  run(sim, 0.2);
+  wlAccepted(sim);
+  assert.equal(sim.accepted, true);
+  assert.equal(sim.phase, 'sealing', 'the envelope still has to open');
+  run(sim, 3);
+  assert.equal(sim.phase, 'open');
+});
+
+test('again puts it back', () => {
+  const sim = pressed();
+  run(sim, 3);
+  wlReset(sim);
+  assert.equal(sim.phase, 'idle');
+  assert.equal(sim.text, '');
+  assert.equal(sim.theta, 0);
+  assert.equal(sim.shards.length, 0);
+});
+
+test('a long run stays inside its bounds and stays finite', () => {
+  const sim = pressed();
+  run(sim, 60, 1 / 60);
+  for (const v of [sim.theta, sim.omega, sim.rock, sim.out, sim.outV, sim.fallY, sim.stamp, sim.wax]) {
+    assert.ok(Number.isFinite(v), 'finite');
+  }
+  assert.ok(sim.theta >= 0 && sim.theta <= Math.PI + 1e-9);
+  assert.ok(sim.out >= 0 && sim.out <= WL_CARD_OUT);
+  assert.ok(Math.abs(sim.rock) < 0.2);
+  assert.ok(sim.t > 59);
+  assert.ok(Math.abs(WL_H - 404) < 1e-9);
 });
