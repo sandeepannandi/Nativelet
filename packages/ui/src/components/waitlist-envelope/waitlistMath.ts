@@ -1,493 +1,932 @@
-/* Waitlist envelope: state, motion and scene.
-
-   This file is our own implementation. The geometry below was measured off the
-   reference component's rendered output rather than taken from its source, and
-   the numbers are recorded in MEASUREMENTS.md next to this file. The motion is
-   a spring integrator written here: the envelope's lift, its tilt, the flap's
-   fold angle, the letter's rise and the button's press are all simulated, so a
-   change of state mid-flight curves out of the current velocity instead of
-   jumping between fixed poses.
-
-   Nothing in this file knows about Skia, Canvas2D or React: wlScene(sim)
-   returns a flat list of marks, and both renderers draw that list. */
+/* Waitlist Envelope: paper, wax and the card that comes out of it.
+ *
+ * An email field on a slip of paper under an envelope that is closed with a
+ * wax seal. Press the button and a brass stamp comes down on the seal, the wax
+ * takes the impression, the seal cracks, the flap swings open on its crease
+ * under its own weight, and the card inside slides out, tips over the lip and
+ * lands face up on the envelope.
+ *
+ * Nothing here eases from pose to pose. The flap is a body on a bistable
+ * crease with inertia and damping, the card is pushed by its own bend and held
+ * back by friction, the wax breaks into pieces that fall and settle, and the
+ * envelope rocks on its bottom edge when the flap hits its stop. This module
+ * holds the state, that physics and the scene, with no Skia and no React in it,
+ * so the phone and the web preview draw the same list of marks.
+ */
 
 export const WL_W = 420;
-export const WL_H = 320;
+export const WL_H = 404;
 
-/* measured: the paper's box and the slot the field sits in */
-export const WL_ENV_W = 240;
-export const WL_ENV_H = 150;
-export const WL_ENV_TOP = 64;
-export const WL_FLAP = 88;
-export const WL_LETTER_W = 228;
-export const WL_LETTER_H = 142;
-export const WL_LETTER_TOP = 6;
+/* The envelope. It stands on its bottom edge, leaning back a little. */
+export const WL_ENV_W = 252;
+export const WL_ENV_H = 164;
+export const WL_ENV_LEFT = (WL_W - WL_ENV_W) / 2;
+export const WL_ENV_TOP = 128;
+export const WL_ENV_BOTTOM = WL_ENV_TOP + WL_ENV_H;
+export const WL_FLAP_H = 92;
+export const WL_ENV_R = 5;
 
-/* measured: the field and the key inside it */
-export const WL_FIELD_TOP = 190;
-export const WL_FIELD_H = 48;
-export const WL_FIELD_R = 10;
-export const WL_BUTTON_H = 32;
-export const WL_BUTTON_W = 112;
-export const WL_BUTTON_R = 6;
-export const WL_FIELD_PAD = 16;
+/* The seal sits on the flap's point when the flap is folded down. */
+export const WL_SEAL_X = WL_W / 2;
+export const WL_SEAL_Y = WL_ENV_TOP + WL_FLAP_H - 5;
+export const WL_SEAL_R = 17;
 
-/* measured off the reference's own submit, then tuned by eye: the field is
-   gone in a quarter second, the paper is in its slot by 0.9, the flap has
-   turned by 1.4, the letter is out and settled by 2.1 */
-export const WL_FIELD_OUT = 0.26;
-export const WL_DROP_AT = 0.08;
-export const WL_DROP_TIME = 0.72;
-export const WL_FLAP_AT = 0.72;
-export const WL_FLAP_TIME = 0.58;
-export const WL_LETTER_AT = 1.14;
-export const WL_CAPTION_AT = 1.7;
-export const WL_SHAKE_TIME = 0.42;
+/* The card inside the pocket. */
+export const WL_CARD_W = 216;
+export const WL_CARD_H = 112;
+export const WL_CARD_LEFT = (WL_W - WL_CARD_W) / 2;
+export const WL_CARD_R = 8;
+/** How far it slides before its weight takes it over the lip. */
+export const WL_CARD_OUT = WL_CARD_H;
+/** Where its top edge ends up once it has fallen flat on the envelope. */
+export const WL_CARD_LAND_TOP = WL_ENV_TOP - 26;
 
-export const WL_GREEN = '#34c759';
-export const WL_RED = '#ff3b30';
+/* The slip with the field, and the button on it. */
+export const WL_FIELD_TOP = 318;
+export const WL_FIELD_H = 44;
+export const WL_FIELD_LEFT = 50;
+export const WL_FIELD_W = 320;
+export const WL_FIELD_R = 12;
+export const WL_KEY_W = 118;
+export const WL_KEY_H = 34;
+/** The typed text sits here, and so does the native field over it. */
+export const WL_TEXT_LEFT = WL_FIELD_LEFT + 16;
+export const WL_TEXT_TOP = WL_FIELD_TOP + 13;
+export const WL_TEXT_W = WL_FIELD_W - WL_KEY_W - 34;
+export const WL_TEXT_H = 22;
 
-/* our own address rule: exactly one @, a dotted domain with a real last label,
-   no whitespace, no empty labels, and the length limits an address has. */
-const LOCAL = /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~.-]+$/;
-export function wlValid(text: string): boolean {
-  const value = text.trim();
-  if (value.length === 0 || value.length > 254) return false;
-  const at = value.indexOf('@');
-  if (at < 1 || at !== value.lastIndexOf('@')) return false;
-  const local = value.slice(0, at);
-  const domain = value.slice(at + 1);
-  if (local.length > 64 || !LOCAL.test(local)) return false;
-  if (local.startsWith('.') || local.endsWith('.') || local.includes('..')) return false;
-  const labels = domain.split('.');
-  if (labels.length < 2) return false;
-  if (labels.some((label) => label.length === 0 || label.length > 63)) return false;
-  if (labels.some((label) => label.startsWith('-') || label.endsWith('-'))) return false;
-  if (!/^[A-Za-z]{2,}$/.test(labels[labels.length - 1])) return false;
-  return /^[A-Za-z0-9-]+$/.test(labels[0]) && !domain.includes('..');
-}
+/* The beats of the seal, in seconds from the press. */
+export const WL_STAMP_LAND = 0.16;
+export const WL_PRESS_END = 0.27;
+export const WL_STAMP_UP_END = 0.45;
+export const WL_CRACK_AT = 0.62;
+export const WL_CARD_AT = 0.76;
 
-/* ---------- the spring ---------- */
+const STAGE = '#f4f0e7';
+const PAPER = '#f8f2e4';
+const PAPER_BACK = '#efe6d2';
+const PAPER_FACE = '#f6efdf';
+const PAPER_INNER = '#e7dcc4';
+const PAPER_EDGE = 'rgba(120,100,70,0.22)';
+const INK = '#241f19';
+const MUTED = '#8b8171';
+const WAX = '#a3352a';
+const WAX_DARK = '#77241c';
+const WAX_LIGHT = '#c25a45';
+const BRASS = '#c9a94e';
+const BRASS_DARK = '#8e7128';
+const CARD = '#fffdf6';
+const GREEN = '#3d7a4e';
+const RED = '#b4462f';
 
-type Spring = { x: number; v: number };
+/* One step of the physics, in seconds. Fixed, so a slow phone and a fast one
+ * follow the same path, and a test can step it exactly. */
+const H = 1 / 240;
 
-const spring = (x = 0): Spring => ({ x, v: 0 });
+/* The flap on its crease: a double well, so 0 (folded down) and pi (open) are
+ * both rests and the middle is a barrier the crack has to push it over. */
+const FLAP_A = 96;
+const FLAP_B = 12;
+const FLAP_C = 3.1;
+const FLAP_STOP = 0.3;
+const FLAP_KICK = 26;
 
-/** semi-implicit Euler, substepped so a slow frame cannot blow it up */
-function stepSpring(s: Spring, target: number, k: number, c: number, dt: number) {
-  const steps = Math.min(8, Math.max(1, Math.ceil(dt / 0.008)));
-  const h = dt / steps;
-  for (let i = 0; i < steps; i++) {
-    const a = -k * (s.x - target) - c * s.v;
-    s.v += a * h;
-    s.x += s.v * h;
-  }
-}
+/* The envelope rocking on its bottom edge. */
+const ROCK_K = 132;
+const ROCK_C = 10.5;
 
-const settled = (s: Spring, target: number) => Math.abs(s.x - target) < 0.02 && Math.abs(s.v) < 0.02;
+/* The card: pushed by its own bend, held back by friction. */
+const G = 980;
+const CARD_PUSH = 900;
+const CARD_BASE = 380;
+const CARD_DECAY = 2.4;
+const CARD_FLUTTER = 500;
+const CARD_MU_S = 0.52;
+const CARD_MU_K = 0.34;
 
-/* ---------- the state ---------- */
+export type WlPhase = 'idle' | 'typing' | 'sealing' | 'open' | 'refused';
+export type WlError = 'empty' | 'format' | null;
 
-export type WlPhase = 'idle' | 'pending' | 'error' | 'success';
-
-export type WlSim = {
-  phase: WlPhase;
-  text: string;
-  valid: boolean;
-  focused: boolean;
-  /** seconds since the address was accepted; -1 until then */
-  t: number;
-  /** seconds since a refusal; -1 when not shaking */
-  shake: number;
-  opened: boolean;
-  sent: string;
-  reduced: boolean;
-  lift: Spring;
-  tilt: Spring;
-  fold: Spring;
-  rise: Spring;
-  press: Spring;
-  /** the rim's slow drift, in degrees */
-  drift: number;
-  /** a one-shot kick on the rim's sheen, in degrees, decaying to 0 */
-  kick: number;
-  /** 0..1 how green or red the rim is, eased */
-  tone: number;
-  /** the line printed on the letter, and the one under the paper */
-  title: string;
-  caption: string;
+export type WlShard = {
+  /** The wedge of the seal this piece is, as two angles in radians. */
+  a: number;
+  b: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  rot: number;
+  rotV: number;
+  rest: boolean;
 };
 
-export function wlCreate(reduced = false, title = 'You joined the waitlist.', caption = 'We will let you know when it is your turn.'): WlSim {
+export type WlSim = {
+  text: string;
+  phase: WlPhase;
+  valid: boolean;
+  error: WlError;
+  /** Seconds since the component started. */
+  t: number;
+  /** Seconds since the press, or -1. */
+  since: number;
+  /** Leftover time, so the fixed step never loses a fraction. */
+  acc: number;
+  /** The flap: 0 folded down over the front, pi standing open. */
+  theta: number;
+  omega: number;
+  /** The envelope's tilt on its bottom edge, in radians. */
+  rock: number;
+  rockV: number;
+  /** How far the card has come out of the pocket, in points. */
+  out: number;
+  outV: number;
+  falling: boolean;
+  fallY: number;
+  fallV: number;
+  bounces: number;
+  cardRot: number;
+  /** The wax: how much of it there is, how hard it is pressed, how far it has cooled. */
+  wax: number;
+  press: number;
+  cool: number;
+  cracked: boolean;
+  shards: WlShard[];
+  /** The stamp: 0 up, 1 pressed against the seal. */
+  stamp: number;
+  /** The rim of the field: 0 plain, 1 green. */
+  rim: number;
+  shake: number;
+  shakeT: number;
+  /** The address the card is for. */
+  sent: string;
+  reduced: boolean;
+  landed: boolean;
+  /** The request came back and took the address. */
+  accepted: boolean;
+  /** Seconds the card spent held by friction, which the tests look at. */
+  stuck: number;
+  /** How many separate slides the card made. */
+  fits: number;
+};
+
+export function wlCreate(reduced = false): WlSim {
   return {
-    phase: 'idle',
     text: '',
+    phase: 'idle',
     valid: false,
-    focused: false,
-    t: -1,
-    shake: -1,
-    opened: false,
+    error: null,
+    t: 0,
+    since: -1,
+    acc: 0,
+    theta: 0,
+    omega: 0,
+    rock: 0,
+    rockV: 0,
+    out: 0,
+    outV: 0,
+    falling: false,
+    fallY: 0,
+    fallV: 0,
+    bounces: 0,
+    cardRot: 0,
+    wax: 1,
+    press: 0,
+    cool: 0,
+    cracked: false,
+    shards: [],
+    stamp: 0,
+    rim: 0,
+    shake: 0,
+    shakeT: 0,
     sent: '',
     reduced,
-    lift: spring(0),
-    tilt: spring(-4),
-    fold: spring(0),
-    rise: spring(0),
-    press: spring(0),
-    drift: 0,
-    kick: 0,
-    tone: 0,
-    title,
-    caption,
+    landed: false,
+    accepted: false,
+    stuck: 0,
+    fits: 0,
   };
 }
 
-export const wlTrim = (text: string) => text.trim();
-
-export function wlType(s: WlSim, text: string) {
-  if (s.phase === 'success' || s.phase === 'pending') return;
-  const wasValid = s.valid;
-  s.text = text;
-  s.valid = wlValid(text);
-  if (s.valid !== wasValid) s.kick = 120;
-  if (s.phase === 'error') s.phase = 'idle';
-}
-
-export function wlFocus(s: WlSim) {
-  if (s.phase === 'success' || s.phase === 'pending') return;
-  s.focused = true;
-  s.kick = 60;
-}
-
-export function wlBlur(s: WlSim) {
-  s.focused = false;
-}
-
-export function wlSubmit(s: WlSim): boolean {
-  if (s.phase === 'pending' || s.phase === 'success') return false;
-  s.press.x = 1;
-  s.press.v = -6;
-  if (!s.valid) {
-    s.phase = 'error';
-    s.shake = 0;
-    return false;
-  }
-  s.phase = 'pending';
-  s.sent = wlTrim(s.text);
-  s.t = 0;
+/** A real address: one @, something on both sides, a dot in the domain, a last
+ *  label of two characters or more, no spaces, no leading, trailing or doubled
+ *  dots, and the length limits an address actually has. */
+export function wlValid(raw: string): boolean {
+  const v = raw.trim();
+  if (!v || v.length > 254) return false;
+  if (/\s/.test(v)) return false;
+  const at = v.indexOf('@');
+  if (at <= 0 || at !== v.lastIndexOf('@')) return false;
+  const local = v.slice(0, at);
+  const domain = v.slice(at + 1);
+  if (!local || local.length > 64) return false;
+  if (local.startsWith('.') || local.endsWith('.') || local.includes('..')) return false;
+  if (!domain || domain.startsWith('.') || domain.endsWith('.') || domain.includes('..')) return false;
+  if (!domain.includes('.')) return false;
+  const labels = domain.split('.');
+  const tld = labels[labels.length - 1];
+  if (tld.length < 2) return false;
+  if (!/^[A-Za-z0-9.-]+$/.test(domain)) return false;
+  if (!/^[A-Za-z0-9._%+-]+$/.test(local)) return false;
   return true;
 }
 
-export function wlAccepted(s: WlSim) {
-  if (s.phase !== 'pending') return;
-  s.phase = 'success';
-  if (s.t < 0) s.t = 0;
+/** The name the card is for: the part before the @, with dots, dashes and
+ *  underscores opened out into words. */
+export function wlName(raw: string): string {
+  const local = raw.trim().split('@')[0] || '';
+  const words = local.split(/[._\-+]+/).filter(Boolean);
+  if (!words.length) return 'there';
+  return words.map((w) => w[0].toUpperCase() + w.slice(1).toLowerCase()).join(' ');
 }
 
+export function wlFocus(s: WlSim) {
+  if (s.phase === 'sealing' || s.phase === 'open') return;
+  if (s.phase === 'idle' || s.phase === 'refused') s.phase = 'typing';
+  s.error = null;
+}
+
+export function wlBlur(s: WlSim) {
+  if (s.phase === 'typing') s.phase = 'idle';
+}
+
+export function wlType(s: WlSim, text: string) {
+  if (s.phase === 'sealing' || s.phase === 'open') return;
+  s.text = text;
+  s.valid = wlValid(text);
+  if (s.error === 'format' && s.valid) s.error = null;
+}
+
+/** Press the button. A wrong address shakes the slip and seals nothing. */
+export function wlSubmit(s: WlSim): boolean {
+  if (s.phase === 'sealing' || s.phase === 'open') return false;
+  if (!s.text.trim()) {
+    s.error = 'empty';
+    s.shake = 7;
+    s.shakeT = 0;
+    return false;
+  }
+  if (!wlValid(s.text)) {
+    s.error = 'format';
+    s.shake = 7;
+    s.shakeT = 0;
+    return false;
+  }
+  s.error = null;
+  s.phase = 'sealing';
+  s.since = 0;
+  s.acc = 0;
+  s.sent = s.text.trim();
+  s.theta = 0;
+  s.omega = 0;
+  s.out = 0;
+  s.outV = 0;
+  s.falling = false;
+  s.fallY = 0;
+  s.fallV = 0;
+  s.bounces = 0;
+  s.wax = 1;
+  s.press = 0;
+  s.cool = 1;
+  s.cracked = false;
+  s.shards = [];
+  s.landed = false;
+  s.accepted = false;
+  s.stuck = 0;
+  s.fits = 0;
+  if (s.reduced) wlSnap(s);
+  return true;
+}
+
+/** The request came back: nothing to do but say so, the envelope has already
+ *  opened on its own. */
+export function wlAccepted(s: WlSim) {
+  s.accepted = true;
+}
+
+/** The request failed. The card goes back and the slip says so. */
 export function wlRejected(s: WlSim) {
-  if (s.phase !== 'pending') return;
-  s.phase = 'error';
-  s.t = -1;
-  s.shake = 0;
+  s.phase = 'refused';
+  s.error = 'format';
+  s.shake = 7;
+  s.shakeT = 0;
+  s.since = -1;
+  s.theta = 0;
+  s.omega = 0;
+  s.out = 0;
+  s.outV = 0;
+  s.falling = false;
+  s.fallY = 0;
+  s.fallV = 0;
+  s.wax = 0;
+  s.press = 0;
+  s.cool = 0;
+  s.cracked = false;
+  s.shards = [];
+  s.stamp = 0;
+  s.landed = false;
 }
 
 export function wlReset(s: WlSim) {
-  s.phase = 'idle';
-  s.text = '';
-  s.valid = false;
-  s.t = -1;
-  s.shake = -1;
-  s.opened = false;
-  s.sent = '';
-  s.fold.x = 0;
-  s.fold.v = 0;
-  s.rise.x = 0;
-  s.rise.v = 0;
+  const reduced = s.reduced;
+  Object.assign(s, wlCreate(reduced));
 }
 
-/* ---------- the clock ---------- */
+const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
+const easeOut = (x: number) => 1 - (1 - x) * (1 - x);
+const easeIn = (x: number) => x * x;
 
-const easeOut = (t: number) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
-
-/** the lift and tilt each state asks for; the springs do the rest */
-function pose(s: WlSim) {
-  if (s.phase === 'error') return { lift: 7, tilt: -4.6 };
-  if (s.phase === 'pending') return { lift: 20, tilt: -1.6 };
-  if (s.valid) return { lift: 14, tilt: -2.4 };
-  if (s.focused) return { lift: 6, tilt: -3.4 };
-  return { lift: 0, tilt: -4 };
+/** Reduced motion: the same end, reached at once. */
+function wlSnap(s: WlSim) {
+  s.phase = 'open';
+  s.since = WL_CARD_AT;
+  s.stamp = 0;
+  s.wax = 1;
+  s.press = 0;
+  s.cool = 1;
+  s.cracked = true;
+  s.theta = Math.PI;
+  s.omega = 0;
+  s.out = WL_CARD_OUT;
+  s.falling = false;
+  s.fallY = WL_CARD_LAND_TOP - (WL_ENV_TOP + 2 - WL_CARD_OUT);
+  s.fallV = 0;
+  s.cardRot = 0;
+  s.landed = true;
+  s.accepted = true;
+  s.shards = [];
 }
 
 export function wlStep(s: WlSim, dt: number) {
-  const d = Math.min(0.05, Math.max(0.001, dt));
-  const k = s.reduced ? 4000 : 1;
-  const want = pose(s);
-
-  // the address has been taken: the paper drops into its slot
-  let liftTarget = want.lift;
-  let tiltTarget = want.tilt;
-  if (s.phase === 'success') {
-    const p = s.t <= 0 ? 0 : Math.min(1, s.t / WL_DROP_TIME);
-    // a small lift of the paper before it settles, then it is in the slot
-    liftTarget = 20 + (46 - 20) * easeOut(p) + (p < 0.35 ? -10 * Math.sin((p / 0.35) * Math.PI) : 0);
-    tiltTarget = -1.6 * (1 - easeOut(p));
+  const step = Math.min(0.05, Math.max(0, dt));
+  if (s.reduced) return;
+  s.acc += step;
+  while (s.acc >= H) {
+    wlTick(s, H);
+    s.acc -= H;
   }
-  stepSpring(s.lift, liftTarget, 210 * k, 24 * Math.sqrt(k), d);
-  stepSpring(s.tilt, tiltTarget, 180 * k, 22 * Math.sqrt(k), d);
-  stepSpring(s.press, 0, 420 * k, 26 * Math.sqrt(k), d);
+}
 
-  // the flap turns on its own spring once the paper is nearly in the slot
-  const flapTarget = s.phase === 'success' && s.t >= WL_FLAP_AT ? 180 : 0;
-  stepSpring(s.fold, flapTarget, 150 * k, 17 * Math.sqrt(k), d);
+function wlTick(s: WlSim, h: number) {
+  s.t += h;
+  if (s.since >= 0) s.since += h;
 
-  // the letter comes out once the flap is past two thirds of its turn
-  const letterTarget = s.phase === 'success' && s.fold.x > 110 ? 1 : 0;
-  stepSpring(s.rise, letterTarget, 130 * k, 13 * Math.sqrt(k), d);
-
-  if (s.phase === 'success') s.t = Math.min(6, s.t + d);
-  if (s.shake >= 0) {
-    s.shake += d;
-    if (s.shake > WL_SHAKE_TIME) s.shake = -1;
+  const wantRim = s.valid && s.phase !== 'open' ? 1 : 0;
+  s.rim += (wantRim - s.rim) * Math.min(1, h * 9);
+  if (s.shake > 0.05) {
+    s.shakeT += h;
+    s.shake *= Math.max(0, 1 - h * 3.6);
+  } else {
+    s.shake = 0;
   }
-  s.drift = (s.drift + (d * 360) / 9) % 360;
-  if (s.kick > 0) s.kick = Math.max(0, s.kick - d * 420);
 
-  const toneTarget = s.phase === 'error' ? 1 : s.valid ? 1 : 0;
-  s.tone += (toneTarget - s.tone) * Math.min(1, d * 12);
+  if (s.phase !== 'sealing' && s.phase !== 'open') return;
 
-  if (!s.opened && s.rise.x > 0.9) s.opened = true;
+  const t = s.since;
+
+  /* the stamp comes down, presses, and lifts again */
+  const down = easeOut(clamp01(t / WL_STAMP_LAND));
+  const up = easeIn(clamp01((t - WL_PRESS_END) / (WL_STAMP_UP_END - WL_PRESS_END)));
+  s.stamp = t < WL_PRESS_END ? down : 1 - up;
+  s.wax = clamp01(t / (WL_STAMP_LAND + 0.04));
+  s.press = t < WL_PRESS_END ? Math.sin(Math.PI * clamp01((t - WL_STAMP_LAND * 0.8) / (WL_PRESS_END - WL_STAMP_LAND * 0.8))) : 0;
+  s.cool = clamp01((t - WL_STAMP_UP_END) / 0.16);
+
+  if (!s.cracked && t >= WL_CRACK_AT) crack(s);
+
+  if (s.cracked) {
+    /* the flap on its crease */
+    const tau = -FLAP_A * Math.sin(2 * s.theta) - FLAP_B * Math.sin(s.theta) - FLAP_C * s.omega;
+    s.omega += tau * h;
+    s.theta += s.omega * h;
+    if (s.theta >= Math.PI) {
+      s.theta = Math.PI;
+      if (s.omega > 1.6) {
+        s.omega = -s.omega * FLAP_STOP;
+        s.rockV += 1.15;
+      } else {
+        s.omega = 0;
+      }
+    }
+    if (s.theta <= 0) {
+      s.theta = 0;
+      if (s.omega < -1.6) s.omega = -s.omega * 0.25;
+      else s.omega = 0;
+    }
+
+    /* the envelope rocking on its bottom edge */
+    s.rockV += (-ROCK_K * s.rock - ROCK_C * s.rockV) * h;
+    s.rock += s.rockV * h;
+
+    if (t >= WL_CARD_AT && s.theta > 2.3 && !s.falling) wlSlide(s, h, t);
+    if (s.falling) wlFall(s, h);
+  }
+
+  for (const sh of s.shards) wlShardStep(sh, h);
+}
+
+/** The seal gives way: three pieces of wax, a kick for the flap, a knock into
+ *  the envelope. */
+function crack(s: WlSim) {
+  s.cracked = true;
+  s.omega = FLAP_KICK;
+  s.rockV += 1.6;
+  const cuts = [0.4, 2.4, 4.3, 6.2832];
+  s.shards = [];
+  for (let i = 0; i < 3; i++) {
+    const a = cuts[i];
+    const b = cuts[i + 1];
+    const mid = (a + b) / 2;
+    s.shards.push({
+      a,
+      b,
+      x: WL_SEAL_X + Math.cos(mid) * 6,
+      y: WL_SEAL_Y + Math.sin(mid) * 5,
+      vx: Math.cos(mid) * (26 + i * 7),
+      vy: -34 - i * 5,
+      rot: 0,
+      rotV: (i % 2 === 0 ? 1 : -1) * (2.4 + i * 0.7),
+      rest: false,
+    });
+  }
+}
+
+function wlShardStep(sh: WlShard, h: number) {
+  if (sh.rest) return;
+  sh.vy += G * h;
+  sh.x += sh.vx * h;
+  sh.y += sh.vy * h;
+  sh.rot += sh.rotV * h;
+  const floor = WL_ENV_BOTTOM - 14 + sh.a * 1.5;
+  if (sh.y > floor) {
+    sh.y = floor;
+    if (sh.vy > 60) {
+      sh.vy = -sh.vy * 0.26;
+      sh.vx *= 0.6;
+      sh.rotV *= 0.5;
+    } else {
+      sh.vy = 0;
+      sh.vx *= 0.82;
+      sh.rotV *= 0.82;
+      if (Math.abs(sh.vx) < 3 && Math.abs(sh.rotV) < 0.4) {
+        sh.vx = 0;
+        sh.rotV = 0;
+        sh.rest = true;
+      }
+    }
+  }
+}
+
+/** The card, pushed by its own bend and held back by friction. */
+function wlSlide(s: WlSim, h: number, t: number) {
+  const lean = 0.06 + s.rock;
+  const push = CARD_BASE + CARD_PUSH * Math.exp(-CARD_DECAY * (t - WL_CARD_AT));
+  const flutter = CARD_FLUTTER * Math.sin(2 * Math.PI * 5.5 * t) * Math.exp(-0.9 * (t - WL_CARD_AT));
+  const drive = push + G * Math.sin(lean);
+  /* the pocket grips the card hardest while most of it is still inside */
+  const grip = 1 - Math.min(1, s.out / WL_CARD_OUT);
+  const normal = Math.max(1, G * Math.cos(lean) * (1 + 0.9 * grip) + flutter * (0.35 + grip));
+  const moving = Math.abs(s.outV) > 3;
+  if (!moving && drive < CARD_MU_S * normal) {
+    s.outV = 0;
+    s.stuck += h;
+    return;
+  }
+  if (!moving) s.fits += 1;
+  const dir = s.outV < 0 ? -1 : 1;
+  s.outV += (drive - dir * CARD_MU_K * normal) * h;
+  if (s.outV < 0) s.outV = 0;
+  s.out += s.outV * h;
+  if (s.out >= WL_CARD_OUT) {
+    s.out = WL_CARD_OUT;
+    s.falling = true;
+    s.fallV = 30;
+  }
+}
+
+/** It has come out past its middle, so it tips over the lip and falls. */
+function wlFall(s: WlSim, h: number) {
+  const top = WL_ENV_TOP + 2 - s.out;
+  s.fallV += G * 0.62 * h;
+  s.fallY += s.fallV * h;
+  if (top + s.fallY >= WL_CARD_LAND_TOP) {
+    s.fallY = WL_CARD_LAND_TOP - top;
+    if (s.fallV > 90 && s.bounces < 2) {
+      s.fallV = -s.fallV * 0.22;
+      s.bounces += 1;
+      s.rockV += 0.32;
+    } else {
+      s.fallV = 0;
+      s.cardRot = 0;
+      if (!s.landed) {
+        s.landed = true;
+        s.phase = 'open';
+      }
+    }
+  }
+  s.cardRot = Math.max(0, Math.min(3, s.fallV / 240));
 }
 
 export function wlDescribe(s: WlSim): string {
-  if (s.phase === 'success') return `Joined the waitlist as ${s.sent}.`;
-  if (s.phase === 'pending') return 'Joining the waitlist.';
-  if (s.phase === 'error') return 'That address was not accepted.';
-  if (s.valid) return 'Address looks right. Press join.';
-  return 'Enter your email to join the waitlist.';
+  if (s.phase === 'open') return `Waitlist Envelope: sealed and opened. A card for ${s.sent} has come out of the envelope.`;
+  if (s.phase === 'sealing') return `Waitlist Envelope: sealing ${s.sent} with wax.`;
+  if (s.phase === 'refused') return 'Waitlist Envelope: the waitlist did not take the address, so the envelope stayed shut.';
+  if (s.error === 'empty') return 'Waitlist Envelope: the slip is empty, so nothing was sealed.';
+  if (s.error === 'format') return `Waitlist Envelope: ${s.text} is not an address, so nothing was sealed.`;
+  if (s.phase === 'typing') return s.valid ? `Waitlist Envelope: typing ${s.text}. The address is complete.` : `Waitlist Envelope: typing ${s.text || 'nothing yet'}.`;
+  return s.valid ? `Waitlist Envelope: ${s.text} is ready to seal.` : 'Waitlist Envelope: write an address on the slip, then seal it.';
 }
 
-/* ---------- the scene ---------- */
-
-export type WlXf = { rot: number; cx: number; cy: number; dx: number; dy: number };
 export type WlStop = [number, string];
 
+export type WlXf = { deg: number; cx: number; cy: number; dx: number };
+
 export type WlMark =
-  | { k: 'rect'; x: number; y: number; w: number; h: number; r: number; fill?: string; stroke?: string; sw?: number; lin?: WlStop[]; sweep?: { angle: number; stops: WlStop[] }; shadow?: { dy: number; blur: number; color: string }; a?: number; xf?: WlXf }
-  | { k: 'path'; d: string; fill?: string; stroke?: string; sw?: number; lin?: WlStop[]; a?: number; xf?: WlXf }
-  | { k: 'text'; x: number; y: number; s: string; size: number; color: string; align?: 'left' | 'center' | 'right'; weight?: 'normal' | 'medium' | 'semibold'; mono?: boolean; ls?: number; a?: number; xf?: WlXf }
-  | { k: 'glow'; x: number; y: number; rx: number; ry: number; color: string; a: number };
+  | {
+      k: 'rect';
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+      r?: number;
+      fill?: string;
+      lin?: WlStop[];
+      rad?: WlStop[];
+      stroke?: string;
+      sw?: number;
+      a?: number;
+      xf?: WlXf;
+    }
+  | { k: 'path'; d: string; fill?: string; stroke?: string; sw?: number; a?: number; xf?: WlXf }
+  | { k: 'circle'; x: number; y: number; r: number; fill?: string; lin?: WlStop[]; rad?: WlStop[]; stroke?: string; sw?: number; a?: number; xf?: WlXf }
+  | { k: 'glow'; x: number; y: number; rx: number; ry: number; color: string; a: number }
+  | {
+      k: 'text';
+      x: number;
+      y: number;
+      s: string;
+      size: number;
+      color: string;
+      weight?: 'normal' | 'medium' | 'semibold';
+      align?: 'left' | 'center' | 'right';
+      mono?: boolean;
+      ls?: number;
+      a?: number;
+      xf?: WlXf;
+    };
 
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
-const envLeft = (WL_W - WL_ENV_W) / 2;
-
-/** our own flap outline: a soft V with a rounded tip, drawn as one edge that
-    runs corner to corner, so the fill and the crease light share one path */
-function flapEdge(w: number, depth: number): string {
-  const cx = w / 2;
-  return `M0 0 C${w * 0.2} ${depth * 0.42} ${cx - w * 0.16} ${depth * 0.82} ${cx - 3} ${depth - 2.5} Q${cx} ${depth + 0.5} ${cx + 3} ${depth - 2.5} C${cx + w * 0.16} ${depth * 0.82} ${w * 0.8} ${depth * 0.42} ${w} 0`;
-}
-
-const flapFill = (w: number, depth: number) => `${flapEdge(w, depth)} L0 0 Z`;
-
-/** the same edge standing up above the hinge, for the flap past ninety degrees:
-    the inside face seen from the front, foreshortened by the fold angle */
-function flapUp(w: number, depth: number, up: number): string {
-  const k = up / depth;
-  const cx = w / 2;
-  const y = (v: number) => (-(v * k)).toFixed(2);
-  return `M0 0 C${w * 0.2} ${y(depth * 0.42)} ${cx - w * 0.16} ${y(depth * 0.82)} ${cx - 3} ${y(depth - 2.5)} Q${cx} ${y(depth + 0.5)} ${cx + 3} ${y(depth - 2.5)} C${cx + w * 0.16} ${y(depth * 0.82)} ${w * 0.8} ${y(depth * 0.42)} ${w} 0 Z`;
-}
-
-/** our own pinking-shear edge: a zigzag of our own pitch and depth, top and
-    sides only, because the bottom of the letter never leaves the pocket */
-function pinkedEdge(w: number, h: number, pitch: number, depth: number): string {
-  const pts: string[] = [];
-  const teeth = Math.floor(w / pitch);
-  for (let i = 0; i <= teeth; i++) {
-    const x = (i / teeth) * w;
-    pts.push(`${x.toFixed(2)} ${i % 2 ? 0 : depth}`);
-  }
-  const side = Math.floor(h / pitch);
-  for (let i = 1; i <= side; i++) {
-    const y = depth + (i / side) * (h - depth * 2);
-    pts.push(`${(w - (i % 2 ? 0 : depth)).toFixed(2)} ${y.toFixed(2)}`);
-  }
-  pts.push(`${w} ${h}`, `0 ${h}`);
-  for (let i = side; i >= 1; i--) {
-    const y = depth + (i / side) * (h - depth * 2);
-    pts.push(`${(i % 2 ? 0 : depth).toFixed(2)} ${y.toFixed(2)}`);
-  }
-  return `M${pts.join(' L')} Z`;
-}
-
-/** the paper's fibres: a fixed, seeded scatter, so it never crawls */
-function fibres(w: number, h: number): string {
-  let seed = 0x9e3779b9;
-  const rand = () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
+/** Deterministic paper fibre: the same strands in the same places every run,
+ *  and in both renderers. */
+const FIBRES: { x: number; y: number; len: number; deg: number; a: number }[] = (() => {
+  let seed = 20261228;
+  const rnd = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
     return seed / 4294967296;
   };
-  const parts: string[] = [];
-  for (let i = 0; i < 22; i++) {
-    const x = rand() * w;
-    const y = rand() * h;
-    const len = 4 + rand() * 12;
-    const rise = (rand() - 0.5) * 2.4;
-    parts.push(`M${x.toFixed(1)} ${y.toFixed(1)} l${len.toFixed(1)} ${rise.toFixed(1)}`);
+  const out: { x: number; y: number; len: number; deg: number; a: number }[] = [];
+  for (let i = 0; i < 90; i++) {
+    out.push({
+      x: WL_ENV_LEFT + 8 + rnd() * (WL_ENV_W - 16),
+      y: WL_ENV_TOP + 8 + rnd() * (WL_ENV_H - 16),
+      len: 3 + rnd() * 9,
+      deg: -32 + rnd() * 64,
+      a: 0.05 + rnd() * 0.07,
+    });
   }
-  return parts.join(' ');
-}
+  return out;
+})();
 
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const mixHex = (a: string, b: string, t: number) => {
+  const pa = parseInt(a.slice(1), 16);
+  const pb = parseInt(b.slice(1), 16);
+  const r = Math.round(lerp((pa >> 16) & 255, (pb >> 16) & 255, t));
+  const g = Math.round(lerp((pa >> 8) & 255, (pb >> 8) & 255, t));
+  const bl = Math.round(lerp(pa & 255, pb & 255, t));
+  return `rgb(${r},${g},${bl})`;
+};
+
+/** The whole component as marks. One function, so both renderers agree. */
 export function wlScene(s: WlSim): WlMark[] {
-  const marks: WlMark[] = [];
-  const success = s.phase === 'success';
-  const pending = s.phase === 'pending';
-  const error = s.phase === 'error';
-  const tone = error ? WL_RED : s.valid ? WL_GREEN : null;
-  const toneA = s.tone;
+  const m: WlMark[] = [];
+  const cx = WL_W / 2;
+  const wob = s.shake > 0 ? Math.sin(s.shakeT * 46) * s.shake : 0;
+  const rockDeg = (s.rock * 180) / Math.PI;
+  const xf: WlXf = { deg: rockDeg, cx, cy: WL_ENV_BOTTOM, dx: wob };
 
-  const shakeX =
-    s.shake >= 0 ? Math.sin((s.shake / WL_SHAKE_TIME) * Math.PI * 5) * 7 * (1 - s.shake / WL_SHAKE_TIME) : 0;
+  /* stage */
+  m.push({ k: 'rect', x: 0, y: 0, w: WL_W, h: WL_H, fill: STAGE });
+  m.push({ k: 'glow', x: 150, y: 40, rx: 300, ry: 240, color: '255,252,244', a: 0.75 });
+  m.push({ k: 'glow', x: cx, y: WL_ENV_BOTTOM + 6, rx: 150, ry: 17, color: '92,74,50', a: 0.22 });
 
-  const envY = WL_ENV_TOP + s.lift.x;
-  const xf: WlXf = { rot: s.tilt.x, cx: WL_ENV_W / 2, cy: WL_ENV_H / 2, dx: envLeft, dy: envY };
+  /* the flap, when it has gone past standing, sits behind the envelope */
+  if (s.theta > Math.PI / 2) m.push(...flapMarks(s, xf));
 
-  // ---- the warm pool the envelope sits in, brighter as it is used
-  marks.push({ k: 'glow', x: WL_W / 2, y: WL_FIELD_TOP + 2, rx: 210, ry: 44, color: 'rgba(255,168,86,0.34)', a: success ? 0 : s.valid ? 1 : s.focused ? 0.8 : 0.55 });
+  /* the envelope's back, then the card, then its face */
+  m.push({
+    k: 'rect',
+    x: WL_ENV_LEFT,
+    y: WL_ENV_TOP,
+    w: WL_ENV_W,
+    h: WL_ENV_H,
+    r: WL_ENV_R,
+    lin: [
+      [0, PAPER_BACK],
+      [1, '#e3d8c1'],
+    ],
+    stroke: PAPER_EDGE,
+    sw: 1,
+    xf,
+  });
 
-  // ---- the shadow on the ground, which only appears once the paper is in
-  if (success) {
-    const g = clamp01((s.t - 1.2) / 0.7);
-    if (g > 0) marks.push({ k: 'glow', x: WL_W / 2, y: 266, rx: 132 * lerp(0.55, 1, g), ry: 11, color: 'rgba(0,0,0,0.22)', a: g });
+  if (s.out > 0.5 && !s.falling) {
+    const top = WL_ENV_TOP + 2 - s.out;
+    m.push(...cardMarks(s, top, 0, xf));
   }
 
-  // ---- the paper: back face, then the letter, then the pocket's front
-  marks.push({ k: 'rect', x: 0, y: 0, w: WL_ENV_W, h: WL_ENV_H, r: 3, lin: [[0, '#f6f4f0'], [1, '#e5e2db']], shadow: { dy: 9, blur: 20, color: 'rgba(58,46,28,0.20)' }, xf });
-
-  const foldDeg = s.fold.x;
-  const foldRad = (Math.min(180, Math.max(0, foldDeg)) * Math.PI) / 180;
-  const open = foldDeg > 90;
-  if (open) {
-    // the inside of the flap, standing up above the hinge, foreshortened by
-    // the fold angle: our own projection rather than a switch between two states
-    const up = WL_FLAP * Math.cos(Math.PI - foldRad); // 0 at 90deg, depth at 180deg
-    marks.push({ k: 'path', d: flapUp(WL_ENV_W, WL_FLAP, up), lin: [[0, '#efece6'], [1, '#dbd7cf']], xf });
-    marks.push({ k: 'path', d: flapUp(WL_ENV_W, WL_FLAP, up).replace(/ Z$/, ''), stroke: '#cfcac1', sw: 1, a: 0.9, xf });
-    marks.push({ k: 'path', d: `M0 0 H${WL_ENV_W}`, stroke: '#ffffff', sw: 1, a: 0.9, xf });
+  /* the face of the envelope */
+  m.push({
+    k: 'rect',
+    x: WL_ENV_LEFT,
+    y: WL_ENV_TOP,
+    w: WL_ENV_W,
+    h: WL_ENV_H,
+    r: WL_ENV_R,
+    lin: [
+      [0, PAPER_FACE],
+      [1, PAPER],
+    ],
+    xf,
+  });
+  /* the fold at the bottom of the face, and the two seams up the sides */
+  m.push({
+    k: 'path',
+    d: `M ${WL_ENV_LEFT + 4} ${WL_ENV_BOTTOM - 16} L ${cx} ${WL_ENV_BOTTOM - 2} L ${WL_ENV_LEFT + WL_ENV_W - 4} ${WL_ENV_BOTTOM - 16}`,
+    stroke: 'rgba(120,100,70,0.20)',
+    sw: 1,
+    xf,
+  });
+  m.push({
+    k: 'rect',
+    x: WL_ENV_LEFT,
+    y: WL_ENV_TOP,
+    w: WL_ENV_W,
+    h: WL_ENV_H,
+    r: WL_ENV_R,
+    stroke: PAPER_EDGE,
+    sw: 1,
+    xf,
+  });
+  for (const f of FIBRES) {
+    m.push({
+      k: 'path',
+      d: `M ${f.x} ${f.y} l ${Math.cos((f.deg * Math.PI) / 180) * f.len} ${Math.sin((f.deg * Math.PI) / 180) * f.len}`,
+      stroke: `rgba(120,100,70,${f.a.toFixed(3)})`,
+      sw: 0.8,
+      xf,
+    });
   }
 
-  if (s.rise.x > 0.001) {
-    // the letter, springing out of the pocket with a little overshoot
-    const riseY = 74 * s.rise.x;
-    const sway = Math.sin(s.rise.x * 6) * 0.5 * (1 - Math.min(1, s.rise.x));
-    const cardXf: WlXf = { rot: s.tilt.x * (1 - Math.min(1, s.rise.x)) + sway, cx: WL_ENV_W / 2, cy: WL_ENV_H / 2, dx: envLeft, dy: envY - riseY };
-    const cardA = clamp01(s.rise.x * 1.4);
-    const lift = clamp01((s.t - WL_LETTER_AT) / 0.5);
-    marks.push({ k: 'rect', x: WL_LETTER_TOP, y: 0, w: WL_LETTER_W, h: WL_LETTER_H, r: 2, fill: '#fdfcfa', shadow: { dy: 6 + lift * 3, blur: 16 - lift * 5, color: `rgba(0,0,0,${0.18 + lift * 0.08})` }, a: cardA, xf: cardXf });
-    marks.push({ k: 'path', d: pinkedEdge(WL_LETTER_W, WL_LETTER_H, 2.6, 1.4), fill: '#fdfcfa', a: cardA, xf: { ...cardXf, dx: cardXf.dx + WL_LETTER_TOP } });
-    marks.push({ k: 'path', d: fibres(WL_LETTER_W, WL_LETTER_H), stroke: 'rgba(120,105,80,0.035)', sw: 0.7, a: cardA, xf: { ...cardXf, dx: cardXf.dx + WL_LETTER_TOP } });
-
-    const textA = clamp01((s.t - WL_LETTER_AT - 0.16) / 0.4);
-    if (textA > 0) {
-      marks.push({ k: 'text', x: WL_ENV_W / 2, y: 24, s: s.sent, size: 10, color: '#a3a3a3', align: 'center', mono: true, a: textA, xf: cardXf });
-      const ruleA = clamp01((s.t - WL_LETTER_AT - 0.22) / 0.45);
-      const w = 34 * ruleA;
-      if (w > 0.5) marks.push({ k: 'rect', x: WL_ENV_W / 2 - w / 2, y: 36, w, h: 1, r: 0, fill: '#d9d9dd', xf: cardXf });
-    }
-    const titleA = clamp01((s.t - WL_LETTER_AT - 0.26) / 0.45);
-    if (titleA > 0) {
-      marks.push({ k: 'text', x: WL_ENV_W / 2, y: 60, s: s.title, size: 15, color: '#171717', align: 'center', weight: 'medium', a: titleA, xf: cardXf });
-    }
+  /* the address, written on the face once it is a real one */
+  const inkA = s.valid ? Math.min(1, s.rim * 1.2) : 0;
+  if (inkA > 0.02) {
+    m.push({ k: 'text', x: WL_ENV_LEFT + 22, y: WL_ENV_BOTTOM - 34, s: 'TO', size: 8, color: MUTED, weight: 'semibold', ls: 1.6, a: inkA, xf });
+    m.push({
+      k: 'text',
+      x: WL_ENV_LEFT + 22,
+      y: WL_ENV_BOTTOM - 18,
+      s: s.text.trim().length > 30 ? `${s.text.trim().slice(0, 29)}…` : s.text.trim(),
+      size: 11.5,
+      color: INK,
+      weight: 'medium',
+      a: inkA,
+      xf,
+    });
   }
 
-  // the pocket's front face, and the flap while it is still shut
-  marks.push({ k: 'rect', x: 0, y: 0, w: WL_ENV_W, h: WL_ENV_H, r: 3, lin: [[0, '#f4f2ee'], [1, '#e4e1da']], xf });
-  if (open) {
-    marks.push({ k: 'path', d: `M0 0 H${WL_ENV_W} L${WL_ENV_W} 9 Q${WL_ENV_W / 2} 20 0 9 Z`, lin: [[0, '#f0eee8'], [1, '#e3e0d9']], xf });
-  }
-  // the folds the pocket's own corners make, and the paper's fibre
-  marks.push({ k: 'path', d: `M${WL_ENV_W / 2} ${WL_FLAP - 4} L0 ${WL_ENV_H - 3}`, stroke: '#dedbd3', sw: 1, a: 0.8, xf });
-  marks.push({ k: 'path', d: `M${WL_ENV_W / 2} ${WL_FLAP - 4} L${WL_ENV_W} ${WL_ENV_H - 3}`, stroke: '#dedbd3', sw: 1, a: 0.8, xf });
-  marks.push({ k: 'path', d: fibres(WL_ENV_W, WL_ENV_H), stroke: 'rgba(120,105,80,0.035)', sw: 0.7, xf });
+  /* the flap, folded down, and the seal on its point */
+  if (s.theta <= Math.PI / 2) m.push(...flapMarks(s, xf));
+  if (!s.cracked) m.push(...sealMarks(s, xf));
+  else for (const sh of s.shards) m.push(shardMark(sh, xf));
 
-  if (!open) {
-    // the flap, folded down: its own outline, lit from the fold and shadowed
-    // under the tip, with the shading following how far it has turned
-    const shade = clamp01(foldDeg / 90);
-    const flap = flapFill(WL_ENV_W, WL_FLAP);
-    marks.push({ k: 'path', d: flap, lin: [[0, '#fbf9f5'], [1, lerpColor('#f1eee7', '#e7e3da', shade)]], xf });
-    marks.push({ k: 'path', d: `M0 0 H${WL_ENV_W}`, stroke: '#ffffff', sw: 1, a: 0.95, xf });
-    marks.push({ k: 'path', d: flapEdge(WL_ENV_W, WL_FLAP), stroke: 'rgba(86,72,50,0.07)', sw: 4, xf });
-    marks.push({ k: 'path', d: flapEdge(WL_ENV_W, WL_FLAP), stroke: '#d9d5cd', sw: 1, xf });
-  }
-  marks.push({ k: 'rect', x: 0, y: 0, w: WL_ENV_W, h: WL_ENV_H, r: 3, stroke: 'rgba(0,0,0,0.07)', sw: 1, xf });
-
-  // ---- the caption, under the paper
-  const capA = success ? clamp01((s.t - WL_CAPTION_AT) / 0.5) : 0;
-  if (capA > 0) marks.push({ k: 'text', x: WL_W / 2, y: 294, s: s.caption, size: 13, color: '#71717a', align: 'center', a: capA });
-
-  // ---- the field, which dissolves once the address is taken
-  const fieldOut = success ? clamp01((s.t - 0.02) / WL_FIELD_OUT) : 0;
-  const fieldA = 1 - fieldOut;
-  if (fieldA > 0.01) {
-    const left = (WL_W - WL_W) / 2 + shakeX;
-    const top = WL_FIELD_TOP + fieldOut * 8;
-    const fw = WL_W * (1 - fieldOut * 0.02);
-    const fh = WL_FIELD_H * (1 - fieldOut * 0.02);
-
-    if (tone) {
-      marks.push({ k: 'glow', x: WL_W / 2, y: top + fh / 2, rx: 245, ry: 42, color: tone === WL_RED ? 'rgba(255,59,48,0.24)' : 'rgba(52,199,89,0.24)', a: fieldA * toneA });
-    }
-    // the rim: a metal sweep that drifts, and kicks when the state changes
-    const base: WlStop[] = [[0, '#ffffff'], [0.18, '#b8b8bf'], [0.4, '#ffffff'], [0.62, '#cfcfd6'], [0.82, '#ffffff'], [1, '#ffffff']];
-    const stops = tone
-      ? base.map(([at, c], i): WlStop => [at, lerpColor(c, tone, toneA * (i === 1 || i === 3 ? 0.85 : 0.35))])
-      : base;
-    marks.push({ k: 'rect', x: left, y: top, w: fw, h: fh, r: WL_FIELD_R, sweep: { angle: s.drift + s.kick, stops }, shadow: { dy: 14, blur: 26, color: 'rgba(0,0,0,0.20)' }, a: fieldA });
-    marks.push({ k: 'rect', x: left + 1, y: top + 1, w: fw - 2, h: fh - 2, r: WL_FIELD_R - 1, lin: [[0, '#ffffff'], [1, '#f6f6f7']], a: fieldA });
-
-    // the key: its own press physics, the arrow sliding in, the ring turning
-    const bw = WL_BUTTON_W;
-    const bh = WL_BUTTON_H * (1 - s.press.x * 0.03);
-    const bx = left + fw - bw - 8;
-    const by = top + (fh - bh) / 2;
-    const ready = s.valid && !pending;
-    marks.push({ k: 'rect', x: bx, y: by, w: bw, h: bh, r: WL_BUTTON_R, lin: [[0, '#4e4e55'], [1, '#1b1b1f']], shadow: { dy: 2 + s.press.x * 2, blur: 6 + s.press.x * 4, color: 'rgba(0,0,0,0.26)' }, a: fieldA });
-    marks.push({ k: 'text', x: bx + 12, y: by + bh / 2 + 4.5, s: pending ? 'Joining…' : 'Join waitlist', size: 13, color: '#fafafa', weight: 'semibold', ls: -0.13, a: fieldA });
-    if (pending) {
-      // the ring keeps turning while the request runs, and eases out when it lands
-      marks.push({ k: 'path', d: arcPath(bx + bw - 16, by + bh / 2, 6, s.drift * 7, 280), stroke: 'rgba(250,250,250,0.92)', sw: 1.6, a: fieldA });
-    }
-    if (ready) {
-      const slide = clamp01((s.tone + (s.valid ? 1 : 0)) / 2);
-      marks.push({ k: 'path', d: `M${bx + bw - 19 + (1 - slide) * 4} ${by + 16} h9 M${bx + bw - 14 + (1 - slide) * 4} ${by + 12.5} l3.5 3.5 -3.5 3.5`, stroke: '#fafafa', sw: 1.6, a: fieldA * slide });
-    }
+  /* the card once it is out and falling, in front of the face */
+  if (s.out > 0.5 && s.falling) {
+    const top = WL_ENV_TOP + 2 - s.out + s.fallY;
+    m.push(...cardMarks(s, top, s.cardRot, xf));
   }
 
-  return marks;
+  /* the stamp, when it is in the room */
+  if (s.stamp > 0.001) m.push(...stampMarks(s));
+
+  /* the slip, the field and the button */
+  m.push(...slipMarks(s));
+
+  return m;
 }
 
-/** a partial ring, for the button's spinner */
-function arcPath(cx: number, cy: number, r: number, from: number, sweep: number): string {
-  const steps = 26;
-  const pts: string[] = [];
-  for (let i = 0; i <= steps; i++) {
-    const a = ((from + (sweep * i) / steps) * Math.PI) / 180;
-    pts.push(`${(cx + r * Math.cos(a)).toFixed(2)} ${(cy + r * Math.sin(a)).toFixed(2)}`);
+function flapMarks(s: WlSim, xf: WlXf): WlMark[] {
+  const m: WlMark[] = [];
+  const theta = s.theta;
+  const apexY = WL_ENV_TOP + WL_FLAP_H * Math.cos(theta);
+  const open = clamp01((Math.PI - theta) / Math.PI);
+  const face = mixHex(PAPER_INNER, '#f1e8d5', 1 - open);
+  const shade = 0.5 + 0.5 * Math.cos(theta);
+  const out: WlMark[] = [];
+
+  if (theta > Math.PI / 2) {
+    /* open: the flap's shadow falls across the top of the face */
+    out.push({ k: 'glow', x: WL_W / 2, y: WL_ENV_TOP + 10, rx: 118, ry: 26, color: '92,74,50', a: 0.10 });
   }
-  return `M${pts.join(' L')}`;
+  out.push({
+    k: 'path',
+    d: `M ${WL_ENV_LEFT} ${WL_ENV_TOP} L ${WL_W / 2} ${apexY} L ${WL_ENV_LEFT + WL_ENV_W} ${WL_ENV_TOP} Z`,
+    fill: face,
+    stroke: 'rgba(120,100,70,0.26)',
+    sw: 1,
+    xf,
+  });
+  out.push({
+    k: 'path',
+    d: `M ${WL_ENV_LEFT} ${WL_ENV_TOP} L ${WL_W / 2} ${apexY} L ${WL_ENV_LEFT + WL_ENV_W} ${WL_ENV_TOP}`,
+    stroke: `rgba(255,252,244,${(0.30 * shade).toFixed(3)})`,
+    sw: 1.2,
+    xf,
+  });
+  /* the crease itself: a dark line, and a lit edge under it */
+  out.push({ k: 'path', d: `M ${WL_ENV_LEFT + 2} ${WL_ENV_TOP} L ${WL_ENV_LEFT + WL_ENV_W - 2} ${WL_ENV_TOP}`, stroke: 'rgba(105,88,60,0.35)', sw: 1.1, xf });
+  out.push({ k: 'path', d: `M ${WL_ENV_LEFT + 2} ${WL_ENV_TOP + 1.6} L ${WL_ENV_LEFT + WL_ENV_W - 2} ${WL_ENV_TOP + 1.6}`, stroke: 'rgba(255,253,247,0.55)', sw: 1, xf });
+  m.push(...out);
+  return m;
 }
 
-/** mix two hex colours, for the rim's tint and the flap's shading */
-function lerpColor(a: string, b: string, t: number): string {
-  const pa = hex(a);
-  const pb = hex(b);
-  const c = pa.map((v, i) => Math.round(lerp(v, pb[i], clamp01(t))));
-  return `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+function sealMarks(s: WlSim, xf: WlXf): WlMark[] {
+  const m: WlMark[] = [];
+  if (s.wax <= 0.01) return m;
+  const r = WL_SEAL_R * (0.7 + 0.3 * s.wax);
+  const squashX = 1 + s.press * 0.14;
+  const squashY = 1 - s.press * 0.2;
+  const rx = r * squashX;
+  const ry = r * squashY;
+  const cool = s.cool;
+  const body = mixHex(WAX_LIGHT, WAX, 0.35 + 0.65 * cool);
+  m.push({ k: 'glow', x: WL_SEAL_X + 2, y: WL_SEAL_Y + 5, rx: rx * 1.25, ry: ry * 0.9, color: '80,40,30', a: 0.22 * s.wax });
+  m.push({
+    k: 'rect',
+    x: WL_SEAL_X - rx,
+    y: WL_SEAL_Y - ry,
+    w: rx * 2,
+    h: ry * 2,
+    r: rx,
+    rad: [
+      [0, mixHex(body, '#ffffff', 0.22 - s.press * 0.1)],
+      [0.55, body],
+      [1, WAX_DARK],
+    ],
+    xf,
+  });
+  /* the impression: a ring and a small crest, deeper the harder the press */
+  m.push({ k: 'circle', x: WL_SEAL_X, y: WL_SEAL_Y, r: rx * 0.62, stroke: `rgba(60,20,16,${(0.28 + s.press * 0.3).toFixed(3)})`, sw: 1.2, xf });
+  m.push({ k: 'circle', x: WL_SEAL_X, y: WL_SEAL_Y, r: rx * 0.6, stroke: `rgba(255,220,200,${(0.16 + s.press * 0.2).toFixed(3)})`, sw: 0.8, xf });
+  const d = rx * 0.32;
+  m.push({
+    k: 'path',
+    d: `M ${WL_SEAL_X} ${WL_SEAL_Y - d} L ${WL_SEAL_X + d * 0.8} ${WL_SEAL_Y} L ${WL_SEAL_X} ${WL_SEAL_Y + d} L ${WL_SEAL_X - d * 0.8} ${WL_SEAL_Y} Z`,
+    stroke: `rgba(60,20,16,${(0.3 + s.press * 0.35).toFixed(3)})`,
+    sw: 1,
+    xf,
+  });
+  /* the wet shine while it is still hot */
+  m.push({ k: 'glow', x: WL_SEAL_X - rx * 0.32, y: WL_SEAL_Y - ry * 0.4, rx: rx * 0.34, ry: ry * 0.24, color: '255,235,220', a: 0.4 * (1 - cool * 0.6) });
+  return m;
 }
 
-function hex(value: string): number[] {
-  const v = value.replace('#', '');
-  return [parseInt(v.slice(0, 2), 16), parseInt(v.slice(2, 4), 16), parseInt(v.slice(4, 6), 16)];
+function shardMark(sh: WlShard, xf: WlXf): WlMark {
+  const r = WL_SEAL_R;
+  const a0 = sh.a + sh.rot;
+  const a1 = sh.b + sh.rot;
+  const p0 = `${sh.x + Math.cos(a0) * r} ${sh.y + Math.sin(a0) * r}`;
+  const p1 = `${sh.x + Math.cos(a1) * r} ${sh.y + Math.sin(a1) * r}`;
+  return {
+    k: 'path',
+    d: `M ${sh.x} ${sh.y} L ${p0} A ${r} ${r} 0 0 1 ${p1} Z`,
+    fill: WAX,
+    stroke: WAX_DARK,
+    sw: 0.8,
+    xf,
+  };
+}
+
+function cardMarks(s: WlSim, top: number, rot: number, xf: WlXf): WlMark[] {
+  const m: WlMark[] = [];
+  const left = WL_CARD_LEFT;
+  const w = WL_CARD_W;
+  const h = WL_CARD_H;
+  const cxf = { deg: xf.deg + rot, cx: WL_W / 2, cy: top + h / 2, dx: xf.dx };
+  m.push({ k: 'glow', x: WL_W / 2 + 3, y: top + h + 8, rx: w * 0.52, ry: 10, color: '80,62,40', a: 0.18 });
+  m.push({
+    k: 'rect',
+    x: left,
+    y: top,
+    w,
+    h,
+    r: WL_CARD_R,
+    lin: [
+      [0, CARD],
+      [1, '#f7f1e2'],
+    ],
+    stroke: 'rgba(120,100,70,0.28)',
+    sw: 1,
+    xf: cxf,
+  });
+  m.push({ k: 'rect', x: left + 1, y: top + 1, w: w - 2, h: 2, r: 1, fill: 'rgba(255,255,255,0.7)', xf: cxf });
+  m.push({ k: 'text', x: left + 22, y: top + 28, s: 'WAITLIST', size: 8, color: MUTED, weight: 'semibold', ls: 1.8, xf: cxf });
+  m.push({ k: 'text', x: left + 22, y: top + 52, s: "You're on the list.", size: 17, color: INK, weight: 'semibold', xf: cxf });
+  m.push({ k: 'text', x: left + 22, y: top + 72, s: s.sent.length > 34 ? `${s.sent.slice(0, 33)}…` : s.sent, size: 11, color: GREEN, weight: 'medium', xf: cxf });
+  m.push({ k: 'path', d: `M ${left + 22} ${top + 84} L ${left + w - 22} ${top + 84}`, stroke: 'rgba(120,100,70,0.18)', sw: 1, xf: cxf });
+  m.push({ k: 'text', x: left + 22, y: top + 100, s: 'We will write when your invite is ready.', size: 10, color: MUTED, xf: cxf });
+  m.push({ k: 'circle', x: left + w - 26, y: top + 26, r: 7, fill: WAX, xf: cxf });
+  m.push({ k: 'circle', x: left + w - 26, y: top + 26, r: 3.4, stroke: 'rgba(255,225,210,0.5)', sw: 0.9, xf: cxf });
+  return m;
+}
+
+function stampMarks(s: WlSim): WlMark[] {
+  const m: WlMark[] = [];
+  const press = s.press;
+  const gap = (1 - s.stamp) * 74;
+  const w = 74;
+  const h = 34;
+  const x = WL_W / 2 - w / 2;
+  const y = WL_SEAL_Y - WL_SEAL_R - h - gap + press * 2;
+  /* its shadow on the paper, tightening as it comes down */
+  m.push({ k: 'glow', x: WL_W / 2 + 4, y: WL_SEAL_Y + 6, rx: 46 + gap * 0.4, ry: 12 + gap * 0.1, color: '70,52,32', a: 0.10 + s.stamp * 0.14 });
+  m.push({
+    k: 'rect',
+    x,
+    y,
+    w,
+    h,
+    r: 5,
+    lin: [
+      [0, mixHex(BRASS, '#ffffff', 0.28)],
+      [0.45, BRASS],
+      [1, BRASS_DARK],
+    ],
+    stroke: 'rgba(90,70,26,0.5)',
+    sw: 1,
+  });
+  m.push({ k: 'rect', x: x + 5, y: y + 4, w: w - 10, h: 2, r: 1, fill: 'rgba(255,246,214,0.55)' });
+  m.push({ k: 'rect', x: x + w / 2 - 13, y: y - 16, w: 26, h: 18, r: 6, lin: [[0, mixHex(BRASS, '#ffffff', 0.2)], [1, BRASS_DARK]], stroke: 'rgba(90,70,26,0.45)', sw: 1 });
+  m.push({ k: 'circle', x: WL_W / 2, y: y - 20, r: 9, lin: [[0, mixHex(BRASS, '#ffffff', 0.4)], [1, BRASS_DARK]], stroke: 'rgba(90,70,26,0.45)', sw: 1 });
+  return m;
+}
+
+function slipMarks(s: WlSim): WlMark[] {
+  const m: WlMark[] = [];
+  const locked = s.phase === 'sealing' || s.phase === 'open';
+  m.push({ k: 'glow', x: WL_W / 2, y: WL_FIELD_TOP + WL_FIELD_H + 8, rx: 160, ry: 12, color: '92,74,50', a: 0.12 });
+  m.push({
+    k: 'rect',
+    x: WL_FIELD_LEFT,
+    y: WL_FIELD_TOP,
+    w: WL_FIELD_W,
+    h: WL_FIELD_H,
+    r: WL_FIELD_R,
+    fill: '#fffdf7',
+    stroke: s.error ? RED : s.phase === 'typing' ? 'rgba(60,48,32,0.55)' : 'rgba(120,100,70,0.28)',
+    sw: s.error ? 1.6 : 1.1,
+  });
+  /* the rule the address is written on */
+  m.push({ k: 'path', d: `M ${WL_TEXT_LEFT - 4} ${WL_FIELD_TOP + 34} L ${WL_TEXT_LEFT + WL_TEXT_W + 6} ${WL_FIELD_TOP + 34}`, stroke: 'rgba(120,100,70,0.16)', sw: 1 });
+
+  /* The typed address is not drawn and neither is the placeholder: a real field
+     sits over this rectangle and owns the text, the placeholder, the caret and
+     the keyboard, so this is a field you can type into rather than a picture of
+     one. */
+
+  const keyX = WL_FIELD_LEFT + WL_FIELD_W - WL_KEY_W - 6;
+  const keyY = WL_FIELD_TOP + (WL_FIELD_H - WL_KEY_H) / 2;
+  const ready = s.valid && !locked;
+  const label = s.phase === 'open' ? 'Sealed' : s.phase === 'sealing' ? 'Sealing' : 'Seal it';
+  m.push({
+    k: 'rect',
+    x: keyX,
+    y: keyY,
+    w: WL_KEY_W,
+    h: WL_KEY_H,
+    r: 8,
+    fill: locked ? GREEN : ready ? WAX : mixHex(WAX, '#cbbfae', 0.62),
+    lin: locked
+      ? [
+          [0, '#4c8f5f'],
+          [1, GREEN],
+        ]
+      : undefined,
+  });
+  m.push({ k: 'text', x: keyX + WL_KEY_W / 2, y: keyY + 22, s: label, size: 12, color: '#fdf8ee', weight: 'semibold', align: 'center' });
+  if (locked) m.push({ k: 'circle', x: keyX + 16, y: keyY + WL_KEY_H / 2, r: 3, fill: 'rgba(255,255,255,0.85)' });
+
+  const note = s.phase === 'open' ? 'Sealed. Check your inbox.' : s.error === 'empty' ? 'Write an address first.' : s.error === 'format' ? 'That is not an address.' : s.valid ? 'Ready to seal.' : '';
+  if (note) {
+    m.push({ k: 'text', x: WL_W / 2, y: WL_FIELD_TOP + WL_FIELD_H + 24, s: note, size: 11, color: s.error ? RED : s.valid ? GREEN : MUTED, weight: 'medium', align: 'center' });
+  }
+  return m;
 }
