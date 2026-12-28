@@ -1,0 +1,19 @@
+{
+  "slug": "scratch-card",
+  "files": [
+    "ScratchCard.tsx",
+    "scratchMath.ts",
+    "scratchDesign.ts",
+    "Example.tsx",
+    "README.md",
+    "LICENSE"
+  ],
+  "title": "Scratch Card",
+  "category": "materials",
+  "dependencies": [
+    "react",
+    "react-native",
+    "@shopify/react-native-skia",
+    "react-native-gesture-handler"
+  ]
+}
