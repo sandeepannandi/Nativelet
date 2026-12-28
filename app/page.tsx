@@ -183,6 +183,7 @@ export default function Home() {
     orrery: read(components.orrery.dir, components.orrery.files),
     waitlistenvelope: read(components.waitlistenvelope.dir, components.waitlistenvelope.files),
     seismo: read(components.seismo.dir, components.seismo.files),
+    scratchcard: read(components.scratchcard.dir, components.scratchcard.files),
   };
   return <NativeletSite sources={sources} />;
   }
