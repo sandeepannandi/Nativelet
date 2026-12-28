@@ -2,6 +2,10 @@
 
 A promo card with a strip of grained foil over the code. Rub the foil and it comes away under your finger a coin-edge at a time, shedding flakes that fall and settle on the card. Past sixty per cent cleared the rest of the strip lifts off in one sweep from the left, and the copy pill comes in under the code.
 
+## The look
+
+The card and its stage are rare ui's light-theme tokens, the same set the Waitlist Envelope now uses: stage `#f6f6f7`, the card a neutral metal `#f4f4f5` to `#bfbfc4` with `#ffffff` brushed highlights and a `rgba(24,24,27,0.16)` rim, the code recess `#e4e4e7`, text `#18181b` with `#71717a` and `#a1a1aa` for the small caps, the copy pill `#18181b` and `#3f7f57` when it says Copied. The foil texture, the crumbs and the reveal are untouched by the restyle.
+
 ## The strip is a mask, not a shape
 
 The foil is 248 by 70 cells, one per layout point, each holding how much foil is left there. A rub is a brush stamp: a centre disc with twelve smaller discs around it, which is what a coin's edge looks like. A cell comes away when the brush covers it and the grain at that cell is low enough, so the torn edge breaks up over a few cells the way torn foil does rather than following a circle.

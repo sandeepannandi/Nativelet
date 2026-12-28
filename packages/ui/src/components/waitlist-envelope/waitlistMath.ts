@@ -62,22 +62,22 @@ export const WL_STAMP_UP_END = 0.45;
 export const WL_CRACK_AT = 0.62;
 export const WL_CARD_AT = 0.76;
 
-const STAGE = '#f4f0e7';
-const PAPER = '#f8f2e4';
-const PAPER_BACK = '#efe6d2';
-const PAPER_FACE = '#f6efdf';
-const PAPER_INNER = '#e7dcc4';
-const PAPER_EDGE = 'rgba(120,100,70,0.22)';
-const INK = '#241f19';
-const MUTED = '#8b8171';
+const STAGE = '#f6f6f7';
+const PAPER = '#e4e2dd';
+const PAPER_BACK = '#e2e0da';
+const PAPER_FACE = '#eceae5';
+const PAPER_INNER = '#d6d3cc';
+const PAPER_EDGE = 'rgba(24,24,27,0.16)';
+const INK = '#18181b';
+const MUTED = '#71717a';
 const WAX = '#a3352a';
 const WAX_DARK = '#77241c';
 const WAX_LIGHT = '#c25a45';
 const BRASS = '#c9a94e';
 const BRASS_DARK = '#8e7128';
-const CARD = '#fffdf6';
-const GREEN = '#3d7a4e';
-const RED = '#b4462f';
+const CARD = '#ffffff';
+const GREEN = '#3f7f57';
+const RED = '#b91c1c';
 
 /* One step of the physics, in seconds. Fixed, so a slow phone and a fast one
  * follow the same path, and a test can step it exactly. */
@@ -631,7 +631,7 @@ export function wlScene(s: WlSim): WlMark[] {
     r: WL_ENV_R,
     lin: [
       [0, PAPER_BACK],
-      [1, '#e3d8c1'],
+      [1, '#dcdad4'],
     ],
     stroke: PAPER_EDGE,
     sw: 1,
@@ -661,7 +661,7 @@ export function wlScene(s: WlSim): WlMark[] {
   m.push({
     k: 'path',
     d: `M ${WL_ENV_LEFT + 4} ${WL_ENV_BOTTOM - 16} L ${cx} ${WL_ENV_BOTTOM - 2} L ${WL_ENV_LEFT + WL_ENV_W - 4} ${WL_ENV_BOTTOM - 16}`,
-    stroke: 'rgba(120,100,70,0.20)',
+    stroke: 'rgba(24,24,27,0.14)',
     sw: 1,
     xf,
   });
@@ -680,7 +680,7 @@ export function wlScene(s: WlSim): WlMark[] {
     m.push({
       k: 'path',
       d: `M ${f.x} ${f.y} l ${Math.cos((f.deg * Math.PI) / 180) * f.len} ${Math.sin((f.deg * Math.PI) / 180) * f.len}`,
-      stroke: `rgba(120,100,70,${f.a.toFixed(3)})`,
+      stroke: `rgba(24,24,27,${(f.a * 0.6).toFixed(3)})`,
       sw: 0.8,
       xf,
     });
@@ -728,32 +728,32 @@ function flapMarks(s: WlSim, xf: WlXf): WlMark[] {
   const theta = s.theta;
   const apexY = WL_ENV_TOP + WL_FLAP_H * Math.cos(theta);
   const open = clamp01((Math.PI - theta) / Math.PI);
-  const face = mixHex(PAPER_INNER, '#f1e8d5', 1 - open);
+  const face = mixHex(PAPER_INNER, '#eceae5', 1 - open);
   const shade = 0.5 + 0.5 * Math.cos(theta);
   const out: WlMark[] = [];
 
   if (theta > Math.PI / 2) {
     /* open: the flap's shadow falls across the top of the face */
-    out.push({ k: 'glow', x: WL_W / 2, y: WL_ENV_TOP + 10, rx: 118, ry: 26, color: '92,74,50', a: 0.10 });
+    out.push({ k: 'glow', x: WL_W / 2, y: WL_ENV_TOP + 10, rx: 118, ry: 26, color: '24,24,27', a: 0.10 });
   }
   out.push({
     k: 'path',
     d: `M ${WL_ENV_LEFT} ${WL_ENV_TOP} L ${WL_W / 2} ${apexY} L ${WL_ENV_LEFT + WL_ENV_W} ${WL_ENV_TOP} Z`,
     fill: face,
-    stroke: 'rgba(120,100,70,0.26)',
+    stroke: 'rgba(24,24,27,0.18)',
     sw: 1,
     xf,
   });
   out.push({
     k: 'path',
     d: `M ${WL_ENV_LEFT} ${WL_ENV_TOP} L ${WL_W / 2} ${apexY} L ${WL_ENV_LEFT + WL_ENV_W} ${WL_ENV_TOP}`,
-    stroke: `rgba(255,252,244,${(0.30 * shade).toFixed(3)})`,
+    stroke: `rgba(255,255,255,${(0.30 * shade).toFixed(3)})`,
     sw: 1.2,
     xf,
   });
   /* the crease itself: a dark line, and a lit edge under it */
-  out.push({ k: 'path', d: `M ${WL_ENV_LEFT + 2} ${WL_ENV_TOP} L ${WL_ENV_LEFT + WL_ENV_W - 2} ${WL_ENV_TOP}`, stroke: 'rgba(105,88,60,0.35)', sw: 1.1, xf });
-  out.push({ k: 'path', d: `M ${WL_ENV_LEFT + 2} ${WL_ENV_TOP + 1.6} L ${WL_ENV_LEFT + WL_ENV_W - 2} ${WL_ENV_TOP + 1.6}`, stroke: 'rgba(255,253,247,0.55)', sw: 1, xf });
+  out.push({ k: 'path', d: `M ${WL_ENV_LEFT + 2} ${WL_ENV_TOP} L ${WL_ENV_LEFT + WL_ENV_W - 2} ${WL_ENV_TOP}`, stroke: 'rgba(24,24,27,0.24)', sw: 1.1, xf });
+  out.push({ k: 'path', d: `M ${WL_ENV_LEFT + 2} ${WL_ENV_TOP + 1.6} L ${WL_ENV_LEFT + WL_ENV_W - 2} ${WL_ENV_TOP + 1.6}`, stroke: 'rgba(255,255,255,0.7)', sw: 1, xf });
   m.push(...out);
   return m;
 }
@@ -821,7 +821,7 @@ function cardMarks(s: WlSim, top: number, rot: number, xf: WlXf): WlMark[] {
   const w = WL_CARD_W;
   const h = WL_CARD_H;
   const cxf = { deg: xf.deg + rot, cx: WL_W / 2, cy: top + h / 2, dx: xf.dx };
-  m.push({ k: 'glow', x: WL_W / 2 + 3, y: top + h + 8, rx: w * 0.52, ry: 10, color: '80,62,40', a: 0.18 });
+  m.push({ k: 'glow', x: WL_W / 2 + 3, y: top + h + 8, rx: w * 0.52, ry: 10, color: '24,24,27', a: 0.18 });
   m.push({
     k: 'rect',
     x: left,
@@ -831,9 +831,9 @@ function cardMarks(s: WlSim, top: number, rot: number, xf: WlXf): WlMark[] {
     r: WL_CARD_R,
     lin: [
       [0, CARD],
-      [1, '#f7f1e2'],
+      [1, '#f6f6f7'],
     ],
-    stroke: 'rgba(120,100,70,0.28)',
+    stroke: 'rgba(24,24,27,0.18)',
     sw: 1,
     xf: cxf,
   });
@@ -841,10 +841,10 @@ function cardMarks(s: WlSim, top: number, rot: number, xf: WlXf): WlMark[] {
   m.push({ k: 'text', x: left + 22, y: top + 28, s: 'WAITLIST', size: 8, color: MUTED, weight: 'semibold', ls: 1.8, xf: cxf });
   m.push({ k: 'text', x: left + 22, y: top + 52, s: "You're on the list.", size: 17, color: INK, weight: 'semibold', xf: cxf });
   m.push({ k: 'text', x: left + 22, y: top + 72, s: s.sent.length > 34 ? `${s.sent.slice(0, 33)}…` : s.sent, size: 11, color: GREEN, weight: 'medium', xf: cxf });
-  m.push({ k: 'path', d: `M ${left + 22} ${top + 84} L ${left + w - 22} ${top + 84}`, stroke: 'rgba(120,100,70,0.18)', sw: 1, xf: cxf });
+  m.push({ k: 'path', d: `M ${left + 22} ${top + 84} L ${left + w - 22} ${top + 84}`, stroke: 'rgba(24,24,27,0.12)', sw: 1, xf: cxf });
   m.push({ k: 'text', x: left + 22, y: top + 100, s: 'We will write when your invite is ready.', size: 10, color: MUTED, xf: cxf });
   m.push({ k: 'circle', x: left + w - 26, y: top + 26, r: 7, fill: WAX, xf: cxf });
-  m.push({ k: 'circle', x: left + w - 26, y: top + 26, r: 3.4, stroke: 'rgba(255,225,210,0.5)', sw: 0.9, xf: cxf });
+  m.push({ k: 'circle', x: left + w - 26, y: top + 26, r: 3.4, stroke: 'rgba(255,255,255,0.6)', sw: 0.9, xf: cxf });
   return m;
 }
 
@@ -890,12 +890,12 @@ function slipMarks(s: WlSim): WlMark[] {
     w: WL_FIELD_W,
     h: WL_FIELD_H,
     r: WL_FIELD_R,
-    fill: '#fffdf7',
-    stroke: s.error ? RED : s.phase === 'typing' ? 'rgba(60,48,32,0.55)' : 'rgba(120,100,70,0.28)',
+    fill: '#ffffff',
+    stroke: s.error ? RED : s.phase === 'typing' ? 'rgba(24,24,27,0.55)' : 'rgba(24,24,27,0.18)',
     sw: s.error ? 1.6 : 1.1,
   });
   /* the rule the address is written on */
-  m.push({ k: 'path', d: `M ${WL_TEXT_LEFT - 4} ${WL_FIELD_TOP + 34} L ${WL_TEXT_LEFT + WL_TEXT_W + 6} ${WL_FIELD_TOP + 34}`, stroke: 'rgba(120,100,70,0.16)', sw: 1 });
+  m.push({ k: 'path', d: `M ${WL_TEXT_LEFT - 4} ${WL_FIELD_TOP + 34} L ${WL_TEXT_LEFT + WL_TEXT_W + 6} ${WL_FIELD_TOP + 34}`, stroke: 'rgba(24,24,27,0.10)', sw: 1 });
 
   /* The typed address is not drawn and neither is the placeholder: a real field
      sits over this rectangle and owns the text, the placeholder, the caret and
@@ -904,7 +904,6 @@ function slipMarks(s: WlSim): WlMark[] {
 
   const keyX = WL_FIELD_LEFT + WL_FIELD_W - WL_KEY_W - 6;
   const keyY = WL_FIELD_TOP + (WL_FIELD_H - WL_KEY_H) / 2;
-  const ready = s.valid && !locked;
   const label = s.phase === 'open' ? 'Sealed' : s.phase === 'sealing' ? 'Sealing' : 'Seal it';
   m.push({
     k: 'rect',
@@ -913,15 +912,20 @@ function slipMarks(s: WlSim): WlMark[] {
     w: WL_KEY_W,
     h: WL_KEY_H,
     r: 8,
-    fill: locked ? GREEN : ready ? WAX : mixHex(WAX, '#cbbfae', 0.62),
+    fill: locked ? GREEN : '#1c1c1f',
+    stroke: 'rgba(255,255,255,0.10)',
+    sw: 1,
     lin: locked
       ? [
-          [0, '#4c8f5f'],
+          [0, '#4a9068'],
           [1, GREEN],
         ]
-      : undefined,
+      : [
+          [0, '#4b4b51'],
+          [1, '#1c1c1f'],
+        ],
   });
-  m.push({ k: 'text', x: keyX + WL_KEY_W / 2, y: keyY + 22, s: label, size: 12, color: '#fdf8ee', weight: 'semibold', align: 'center' });
+  m.push({ k: 'text', x: keyX + WL_KEY_W / 2, y: keyY + 22, s: label, size: 12, color: '#fafafa', weight: 'semibold', align: 'center' });
   if (locked) m.push({ k: 'circle', x: keyX + 16, y: keyY + WL_KEY_H / 2, r: 3, fill: 'rgba(255,255,255,0.85)' });
 
   const note = s.phase === 'open' ? 'Sealed. Check your inbox.' : s.error === 'empty' ? 'Write an address first.' : s.error === 'format' ? 'That is not an address.' : s.valid ? 'Ready to seal.' : '';
