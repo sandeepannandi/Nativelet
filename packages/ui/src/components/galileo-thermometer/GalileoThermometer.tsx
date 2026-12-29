@@ -4,8 +4,6 @@ import { Canvas, FillType, PaintStyle, Picture, Skia, StrokeCap, StrokeJoin, Til
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import {
   GT_H,
-  GT_TEMP_MAX,
-  GT_TEMP_MIN,
   GT_W,
   gtCreate,
   gtDescribe,
