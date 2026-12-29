@@ -369,7 +369,7 @@ function stamped(text: string, cx: number, top: number, h: number, color = INK, 
   for (const ch of text) {
     for (const seg of SEGS[ch] ?? '') {
       const pts = segLine(seg, x, top, w, h);
-      if (engrave) out.push({ k: 'poly', pts: [pts[0], pts[1] + 0.9, pts[2], pts[3] + 0.9], stroke: 'rgba(255,244,214,0.45)', sw, cap: 'round' });
+      if (engrave) out.push({ k: 'poly', pts: [pts[0], pts[1] + 0.55, pts[2], pts[3] + 0.55], stroke: 'rgba(255,244,214,0.28)', sw, cap: 'round' });
       out.push({ k: 'poly', pts, stroke: color, sw, cap: 'round' });
     }
     x += w + gap;
@@ -399,56 +399,60 @@ function bulbMarks(b: GtBulb, tagY: number): GtMark[] {
   const c = b.color;
 
   // Wire hanger: two strands from the glass neck to the tag's corners.
-  out.push({ k: 'path', d: `M ${b.x - 4} ${b.y + R0 - 2} L ${b.x - 7} ${tagY} M ${b.x + 4} ${b.y + R0 - 2} L ${b.x + 7} ${tagY}`, stroke: '#6f5630', sw: 0.9 });
+  out.push({ k: 'path', d: `M ${b.x - 4} ${b.y + R0 - 2} L ${b.x - 8} ${tagY} M ${b.x + 4} ${b.y + R0 - 2} L ${b.x + 8} ${tagY}`, stroke: '#6f5630', sw: 0.9 });
 
   // Shadow the bulb throws down the glass, then the tag it hangs from.
   out.push({ k: 'circ', x: b.x + 2.2, y: b.y + 3.4, r: R0 * 1.02, fill: 'rgba(38,52,42,0.20)', shadow: { blur: 3, dx: 0, dy: 0, color: 'rgba(38,52,42,0.16)' } });
 
-  // The glass sphere: white where the light hits, saturated through the middle,
-  // dark at the far rim, which is what makes it read as round.
+  // The glass sphere: white where the light hits, saturated through the
+  // middle, dark at the far rim, which is what makes it read as round.
   out.push({
     k: 'circ', x: b.x, y: b.y, r: R0,
-    fill: R(b.x - R0 * 0.38, b.y - R0 * 0.44, R0 * 1.55, [
+    fill: R(b.x - R0 * 0.4, b.y - R0 * 0.46, R0 * 1.5, [
       [0, '#ffffff'],
-      [0.16, gtLighten(c, 0.86)],
-      [0.42, gtLighten(c, 0.28)],
-      [0.72, c],
-      [0.9, gtDarken(c, 0.34)],
-      [1, gtDarken(c, 0.6)],
+      [0.13, gtLighten(c, 0.9)],
+      [0.32, gtLighten(c, 0.42)],
+      [0.6, c],
+      [0.84, gtDarken(c, 0.46)],
+      [1, gtDarken(c, 0.72)],
     ]),
   });
 
-  // Spirit inside: a slightly smaller sphere, denser in colour, with its own
-  // surface line so the bulb looks filled rather than painted.
+  // The spirit inside it: a smaller sphere, denser in colour, with its own
+  // surface line, so the bulb reads as filled rather than painted.
   out.push({
-    k: 'circ', x: b.x, y: b.y + R0 * 0.06, r: R0 * 0.78,
-    fill: R(b.x - R0 * 0.24, b.y - R0 * 0.2, R0 * 1.25, [
-      [0, gtLighten(c, 0.5)],
-      [0.55, c],
-      [1, gtDarken(c, 0.42)],
+    k: 'circ', x: b.x, y: b.y + R0 * 0.08, r: R0 * 0.66,
+    fill: R(b.x - R0 * 0.18, b.y - R0 * 0.12, R0 * 1.0, [
+      [0, gtLighten(c, 0.3)],
+      [0.45, c],
+      [0.82, gtDarken(c, 0.3)],
+      [1, gtDarken(c, 0.5)],
     ]),
-    alpha: 0.92,
   });
-  out.push({ k: 'path', d: `M ${b.x - R0 * 0.6} ${b.y - R0 * 0.02} Q ${b.x} ${b.y - R0 * 0.26} ${b.x + R0 * 0.6} ${b.y - R0 * 0.02}`, stroke: gtLighten(c, 0.62), sw: 1 });
+  out.push({ k: 'path', d: `M ${b.x - R0 * 0.52} ${b.y - R0 * 0.02} Q ${b.x} ${b.y - R0 * 0.3} ${b.x + R0 * 0.52} ${b.y - R0 * 0.02}`, stroke: gtLighten(c, 0.55), sw: 1.1 });
+  out.push({ k: 'path', d: `M ${b.x - R0 * 0.5} ${b.y + R0 * 0.02} Q ${b.x} ${b.y - R0 * 0.24} ${b.x + R0 * 0.5} ${b.y + R0 * 0.02}`, stroke: gtDarken(c, 0.25), sw: 0.8, alpha: 0.5 });
 
-  // Glass: a thin bright rim all round, a stronger catch on the lower right,
-  // and a specular from the light above.
-  out.push({ k: 'circ', x: b.x, y: b.y, r: R0 - 0.5, stroke: 'rgba(255,255,255,0.55)', sw: 1.1 });
-  out.push({ k: 'path', d: arc(b.x, b.y, R0 - 1.1, 0.35, 1.95), stroke: 'rgba(255,255,255,0.38)', sw: 1.7 });
-  out.push({ k: 'circ', x: b.x - R0 * 0.4, y: b.y - R0 * 0.46, r: R0 * 0.3, fill: R(b.x - R0 * 0.4, b.y - R0 * 0.46, R0 * 0.34, [[0, 'rgba(255,255,255,0.85)'], [1, 'rgba(255,255,255,0)']]) });
-  out.push({ k: 'circ', x: b.x - R0 * 0.42, y: b.y - R0 * 0.48, r: R0 * 0.11, fill: 'rgba(255,255,255,0.95)' });
+  // Glass: a bright rim all round, the wall's thickness inside it, a stronger
+  // catch on the lower right, and the specular from the light above.
+  out.push({ k: 'circ', x: b.x, y: b.y, r: R0 - 0.5, stroke: 'rgba(255,255,255,0.7)', sw: 1.4 });
+  out.push({ k: 'circ', x: b.x, y: b.y, r: R0 - 2.4, stroke: 'rgba(255,255,255,0.22)', sw: 1 });
+  out.push({ k: 'circ', x: b.x, y: b.y, r: R0, stroke: 'rgba(52,70,58,0.28)', sw: 0.8 });
+  out.push({ k: 'path', d: arc(b.x, b.y, R0 - 1.3, 0.3, 2.0), stroke: 'rgba(255,255,255,0.45)', sw: 1.8 });
+  out.push({ k: 'path', d: arc(b.x, b.y, R0 - 1.3, 3.35, 4.15), stroke: 'rgba(255,255,255,0.18)', sw: 1.2 });
+  out.push({ k: 'circ', x: b.x - R0 * 0.4, y: b.y - R0 * 0.46, r: R0 * 0.32, fill: R(b.x - R0 * 0.4, b.y - R0 * 0.46, R0 * 0.36, [[0, 'rgba(255,255,255,0.9)'], [1, 'rgba(255,255,255,0)']]) });
+  out.push({ k: 'circ', x: b.x - R0 * 0.42, y: b.y - R0 * 0.48, r: R0 * 0.12, fill: 'rgba(255,255,255,0.95)' });
   // Light focused through the sphere and thrown onto the glass below it.
-  out.push({ k: 'circ', x: b.x + 1.5, y: b.y + R0 + 3.5, r: R0 * 0.55, fill: R(b.x + 1.5, b.y + R0 + 3.5, R0 * 0.55, [[0, 'rgba(255,252,226,0.30)'], [1, 'rgba(255,252,226,0)']]) });
+  out.push({ k: 'circ', x: b.x + 1.5, y: b.y + R0 + 3.5, r: R0 * 0.6, fill: R(b.x + 1.5, b.y + R0 + 3.5, R0 * 0.6, [[0, 'rgba(255,252,226,0.32)'], [1, 'rgba(255,252,226,0)']]) });
 
   // The tag: a brass plate with a bevel, the temperature stamped into it.
-  out.push({ k: 'rect', x: b.x - 10.5, y: tagY + 1.6, w: 21, h: 10, r: 1.8, fill: 'rgba(38,52,42,0.22)', shadow: { blur: 2.5, dx: 0, dy: 0, color: 'rgba(38,52,42,0.18)' } });
+  out.push({ k: 'rect', x: b.x - 12, y: tagY + 1.8, w: 24, h: 12, r: 2, fill: 'rgba(38,52,42,0.22)', shadow: { blur: 2.5, dx: 0, dy: 0, color: 'rgba(38,52,42,0.18)' } });
   out.push({
-    k: 'rect', x: b.x - 10.5, y: tagY, w: 21, h: 10, r: 1.8,
-    fill: V(b.x, tagY, tagY + 10, [[0, BRASS_LIGHT], [0.35, BRASS], [0.8, '#987645'], [1, BRASS_DARK]]),
+    k: 'rect', x: b.x - 12, y: tagY, w: 24, h: 12, r: 2,
+    fill: V(b.x, tagY, tagY + 12, [[0, '#f2dfb8'], [0.28, BRASS], [0.78, '#8f6f3f'], [1, '#5f4623']]),
   });
-  out.push({ k: 'rect', x: b.x - 10.5, y: tagY, w: 21, h: 1.6, r: 0.8, fill: 'rgba(255,246,222,0.75)' });
-  out.push({ k: 'rect', x: b.x - 10.5, y: tagY, w: 21, h: 10, r: 1.8, stroke: 'rgba(84,64,32,0.55)', sw: 0.7 });
-  for (const m of stamped(String(b.tag), b.x, tagY + 2.3, 5.6, INK, 1.15, true)) out.push(m);
+  out.push({ k: 'rect', x: b.x - 12, y: tagY, w: 24, h: 1.8, r: 0.9, fill: 'rgba(255,248,226,0.8)' });
+  out.push({ k: 'rect', x: b.x - 12, y: tagY, w: 24, h: 12, r: 2, stroke: 'rgba(74,56,26,0.6)', sw: 0.8 });
+  for (const m of stamped(String(b.tag), b.x, tagY + 2.9, 6.6, INK, 1.25, true)) out.push(m);
   return out;
 }
 
@@ -462,7 +466,7 @@ export function gtScene(s: GtSim): { marks: GtMark[]; reading: number | null; af
   const innerR = tubeR - GT_INNER;
 
   // Bench, and the shadow the instrument casts on it.
-  marks.push({ k: 'circ', x: 160, y: 384, r: 74, fill: R(160, 384, 74, [[0, 'rgba(74,62,42,0.26)'], [1, 'rgba(74,62,42,0)']]) });
+  marks.push({ k: 'circ', x: 160, y: 392, r: 112, fill: R(160, 392, 112, [[0, 'rgba(74,62,42,0.22)'], [0.55, 'rgba(74,62,42,0.08)'], [1, 'rgba(74,62,42,0)']]) });
 
   // Plinth: a dark front face under a lit top, with the glass pressing into it.
   marks.push({ k: 'rect', x: 92, y: 354, w: 120, h: 30, r: 9, fill: V(160, 354, 384, [[0, '#8a6a45'], [0.5, '#6a4e31'], [1, '#4a3421']]) });
@@ -473,7 +477,7 @@ export function gtScene(s: GtSim): { marks: GtMark[]; reading: number | null; af
   // The spirit. A cylinder of liquid: darker at both walls, lighter through the
   // middle, with the light from the room caught along the left wall.
   marks.push({ k: 'rect', x: innerL, y: GT_TUBE_TOP + GT_INNER, w: innerR - innerL, h: tubeH - GT_INNER * 2, r: 26, fill: V(innerL, GT_TUBE_TOP, innerL, [[0, '#e6efe7'], [0.45, '#dbe7dd'], [1, '#cddcd2']]) });
-  marks.push({ k: 'rect', x: innerL, y: GT_TUBE_TOP + GT_INNER, w: innerR - innerL, h: tubeH - GT_INNER * 2, r: 26, fill: H(0, innerL, innerR, [[0, 'rgba(58,82,64,0.22)'], [0.22, 'rgba(58,82,64,0.02)'], [0.55, 'rgba(255,255,255,0.10)'], [0.85, 'rgba(58,82,64,0.05)'], [1, 'rgba(58,82,64,0.24)']]) });
+  marks.push({ k: 'rect', x: innerL, y: GT_TUBE_TOP + GT_INNER, w: innerR - innerL, h: tubeH - GT_INNER * 2, r: 26, fill: H(0, innerL, innerR, [[0, 'rgba(58,82,64,0.14)'], [0.24, 'rgba(58,82,64,0.01)'], [0.55, 'rgba(255,255,255,0.12)'], [0.84, 'rgba(58,82,64,0.04)'], [1, 'rgba(58,82,64,0.15)']]) });
 
   // The glass itself, drawn over the liquid: a body, the wall thickness at each
   // side, a broad cylindrical highlight and a narrow one, and the meniscus.
@@ -481,7 +485,6 @@ export function gtScene(s: GtSim): { marks: GtMark[]; reading: number | null; af
   marks.push({ k: 'rect', x: innerL, y: GT_TUBE_TOP + GT_INNER, w: 3.5, h: tubeH - GT_INNER * 2, r: 1.6, fill: 'rgba(255,255,255,0.38)' });
   marks.push({ k: 'rect', x: innerR - 3.5, y: GT_TUBE_TOP + GT_INNER, w: 3.5, h: tubeH - GT_INNER * 2, r: 1.6, fill: 'rgba(255,255,255,0.46)' });
   marks.push({ k: 'rect', x: tubeL + 12, y: GT_TUBE_TOP + 26, w: 11, h: tubeH - 96, r: 5.5, fill: H(0, tubeL + 12, tubeL + 23, [[0, 'rgba(255,255,255,0)'], [0.45, 'rgba(255,255,255,0.55)'], [1, 'rgba(255,255,255,0)']]) });
-  marks.push({ k: 'rect', x: tubeR - 15, y: GT_TUBE_TOP + 40, w: 4, h: tubeH - 130, r: 2, fill: 'rgba(255,255,255,0.42)' });
   // Surface of the spirit: a shallow meniscus that climbs the wall.
   marks.push({ k: 'path', d: `M ${innerL} ${GT_TUBE_TOP + GT_INNER + 5} Q 152 ${GT_TUBE_TOP + GT_INNER - 1} ${innerR} ${GT_TUBE_TOP + GT_INNER + 5}`, stroke: 'rgba(255,255,255,0.85)', sw: 1.6 });
   marks.push({ k: 'path', d: `M ${innerL} ${GT_TUBE_TOP + GT_INNER + 6} Q 152 ${GT_TUBE_TOP + GT_INNER + 1} ${innerR} ${GT_TUBE_TOP + GT_INNER + 6}`, stroke: 'rgba(120,150,128,0.35)', sw: 1 });
