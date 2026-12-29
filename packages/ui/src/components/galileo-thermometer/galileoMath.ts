@@ -37,7 +37,7 @@ export const GT_GAIN = 62; // visual gain on the buoyant force
 export const GT_G = 9810; // mm/s2
 
 export const GT_R = 19; // collision radius of a bulb, wide enough for the tag to hang clear
-export const GT_R_DRAW = 12.5; // drawn glass radius
+export const GT_R_DRAW = 14; // drawn glass radius
 export const GT_K_DRAG = 3.4; // 1/s, viscous drag in the spirit
 export const GT_K_LANE = 26; // 1/s2, pull back to the bulb's lane
 export const GT_K_LANE_DAMP = 5.2;
@@ -367,7 +367,7 @@ function ticks(): GtMark[] {
     const len = major ? 9 : 5;
     out.push({ k: 'poly', pts: [GT_SCALE_X - len, y, GT_SCALE_X, y], stroke: BRASS_DARK, sw: major ? 1.6 : 1, cap: 'round', alpha: major ? 0.95 : 0.6 });
     if (major && Math.round(t) % 2 === 0) {
-      for (const m of stamped(String(Math.round(t)), GT_SCALE_X + 16, y - 3.4, 6.4, '#6b563a', 1.2)) out.push(m);
+      for (const m of stamped(String(Math.round(t)), GT_SCALE_X + 17, y - 4, 7.6, '#6b563a', 1.35)) out.push(m);
     }
   }
   return out;
@@ -401,8 +401,8 @@ export function gtScene(s: GtSim): { marks: GtMark[]; reading: number | null; af
   for (const b of s.bulbs) {
     const tagY = b.y + GT_R_DRAW + 1;
     marks.push({ k: 'poly', pts: [b.x, b.y + GT_R_DRAW - 1, b.x, tagY], stroke: BRASS_DARK, sw: 1, cap: 'butt' });
-    marks.push({ k: 'rect', x: b.x - 9.5, y: tagY, w: 19, h: 8.5, r: 1.6, fill: { x0: b.x - 9.5, y0: tagY, x1: b.x - 9.5, y1: tagY + 8.5, stops: [[0, BRASS_LIGHT], [0.5, BRASS], [1, BRASS_DARK]] }, stroke: BRASS_DARK, sw: 0.7 });
-    for (const m of stamped(String(b.tag), b.x, tagY + 2.0, 4.8, INK, 1.05)) marks.push(m);
+    marks.push({ k: 'rect', x: b.x - 10.5, y: tagY, w: 21, h: 10, r: 1.8, fill: { x0: b.x - 9.5, y0: tagY, x1: b.x - 10.5, y1: tagY + 10, stops: [[0, BRASS_LIGHT], [0.5, BRASS], [1, BRASS_DARK]] }, stroke: BRASS_DARK, sw: 0.7 });
+    for (const m of stamped(String(b.tag), b.x, tagY + 2.2, 5.8, INK, 1.25)) marks.push(m);
     marks.push({ k: 'circ', x: b.x, y: b.y, r: GT_R_DRAW, fill: { radial: true, x0: b.x - 4, y0: b.y - 4.5, radius: GT_R_DRAW * 1.5, stops: [[0, gtLighten(b.color, 0.72)], [0.45, b.color], [1, gtDarken(b.color, 0.42)]] } });
     marks.push({ k: 'circ', x: b.x, y: b.y, r: GT_R_DRAW - 0.6, stroke: 'rgba(255,255,255,0.6)', sw: 1 });
     marks.push({ k: 'circ', x: b.x - 4.2, y: b.y - 4.6, r: 2.6, fill: 'rgba(255,255,255,0.72)' });
