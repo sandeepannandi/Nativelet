@@ -19,7 +19,7 @@ export const GT_H = 404;
 export const GT_TUBE_X = 108;
 export const GT_TUBE_W = 88;
 export const GT_TUBE_TOP = 52;
-export const GT_TUBE_BOT = 348;
+export const GT_TUBE_BOT = 350;
 export const GT_INNER = 5; // glass wall thickness
 
 // Scale, to the right of the tube
@@ -36,7 +36,7 @@ export const GT_BETA = 0.00109; // cubical expansion of ethanol, per K
 export const GT_GAIN = 62; // visual gain on the buoyant force
 export const GT_G = 9810; // mm/s2
 
-export const GT_R = 15; // collision radius of a bulb
+export const GT_R = 19; // collision radius of a bulb, wide enough for the tag to hang clear
 export const GT_R_DRAW = 12.5; // drawn glass radius
 export const GT_K_DRAG = 3.4; // 1/s, viscous drag in the spirit
 export const GT_K_LANE = 26; // 1/s2, pull back to the bulb's lane
@@ -381,12 +381,12 @@ export function gtScene(s: GtSim): { marks: GtMark[]; reading: number | null; af
   const innerR = tubeR - GT_INNER;
 
   // The bench the instrument stands on.
-  marks.push({ k: 'circ', x: 160, y: 372, r: 78, fill: { radial: true, x0: 160, y0: 372, radius: 78, stops: [[0, 'rgba(96,84,60,0.20)'], [1, 'rgba(96,84,60,0)']] } });
+  marks.push({ k: 'circ', x: 160, y: 380, r: 62, fill: { radial: true, x0: 160, y0: 380, radius: 62, stops: [[0, 'rgba(96,84,60,0.20)'], [1, 'rgba(96,84,60,0)']] } });
 
   // Plinth.
-  marks.push({ k: 'rect', x: 92, y: 344, w: 120, h: 26, r: 8, fill: { x0: 92, y0: 344, x1: 92, y1: 370, stops: [[0, '#8c6b46'], [0.45, '#6f5335'], [1, '#523c26']] } });
-  marks.push({ k: 'rect', x: 100, y: 368, w: 104, h: 8, r: 4, fill: '#4a3622' });
-  marks.push({ k: 'rect', x: 98, y: 346, w: 108, h: 3, r: 1.5, fill: 'rgba(255,235,200,0.35)' });
+  marks.push({ k: 'rect', x: 92, y: 354, w: 120, h: 26, r: 8, fill: { x0: 92, y0: 354, x1: 92, y1: 380, stops: [[0, '#8c6b46'], [0.45, '#6f5335'], [1, '#523c26']] } });
+  marks.push({ k: 'rect', x: 100, y: 378, w: 104, h: 8, r: 4, fill: '#4a3622' });
+  marks.push({ k: 'rect', x: 98, y: 356, w: 108, h: 3, r: 1.5, fill: 'rgba(255,235,200,0.35)' });
 
   // Glass tube and the spirit in it.
   marks.push({ k: 'rect', x: tubeL, y: GT_TUBE_TOP, w: GT_TUBE_W, h: GT_TUBE_BOT - GT_TUBE_TOP, r: 30, fill: { x0: tubeL, y0: GT_TUBE_TOP, x1: tubeR, y1: GT_TUBE_TOP, stops: [[0, 'rgba(255,255,255,0.92)'], [0.18, 'rgba(243,247,244,0.55)'], [0.8, 'rgba(228,236,230,0.55)'], [1, 'rgba(255,255,255,0.85)']] } });
@@ -399,10 +399,10 @@ export function gtScene(s: GtSim): { marks: GtMark[]; reading: number | null; af
 
   // The bulbs, each with the brass tag that names its temperature.
   for (const b of s.bulbs) {
-    const tagY = b.y + GT_R_DRAW + 1.5;
+    const tagY = b.y + GT_R_DRAW + 1;
     marks.push({ k: 'poly', pts: [b.x, b.y + GT_R_DRAW - 1, b.x, tagY], stroke: BRASS_DARK, sw: 1, cap: 'butt' });
-    marks.push({ k: 'rect', x: b.x - 9.5, y: tagY, w: 19, h: 9.5, r: 1.6, fill: { x0: b.x - 9.5, y0: tagY, x1: b.x - 9.5, y1: tagY + 9.5, stops: [[0, BRASS_LIGHT], [0.5, BRASS], [1, BRASS_DARK]] }, stroke: BRASS_DARK, sw: 0.7 });
-    for (const m of stamped(String(b.tag), b.x, tagY + 2.2, 5.2, INK, 1.05)) marks.push(m);
+    marks.push({ k: 'rect', x: b.x - 9.5, y: tagY, w: 19, h: 8.5, r: 1.6, fill: { x0: b.x - 9.5, y0: tagY, x1: b.x - 9.5, y1: tagY + 8.5, stops: [[0, BRASS_LIGHT], [0.5, BRASS], [1, BRASS_DARK]] }, stroke: BRASS_DARK, sw: 0.7 });
+    for (const m of stamped(String(b.tag), b.x, tagY + 2.0, 4.8, INK, 1.05)) marks.push(m);
     marks.push({ k: 'circ', x: b.x, y: b.y, r: GT_R_DRAW, fill: { radial: true, x0: b.x - 4, y0: b.y - 4.5, radius: GT_R_DRAW * 1.5, stops: [[0, gtLighten(b.color, 0.72)], [0.45, b.color], [1, gtDarken(b.color, 0.42)]] } });
     marks.push({ k: 'circ', x: b.x, y: b.y, r: GT_R_DRAW - 0.6, stroke: 'rgba(255,255,255,0.6)', sw: 1 });
     marks.push({ k: 'circ', x: b.x - 4.2, y: b.y - 4.6, r: 2.6, fill: 'rgba(255,255,255,0.72)' });

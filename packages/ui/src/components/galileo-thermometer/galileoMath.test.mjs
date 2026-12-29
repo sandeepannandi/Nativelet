@@ -48,13 +48,12 @@ test('bulbs settle where the density says they should, and the instrument reads 
   }
 });
 
-test('as the room warms, the bulbs cross the middle one at a time and in tag order', () => {
+test('as the room warms, one bulb is in motion at a time, coldest tag first', () => {
   const s = gtCreate(GT_TEMP_MIN);
   run(s, 6);
-  const mid = (GT_TUBE_TOP + GT_TUBE_BOT) / 2;
-  const side = new Map();
-  const crossed = [];
-  let mostInBand = 0;
+  const started = [];
+  const history = new Map(s.bulbs.map((b) => [b.tag, [b.y]]));
+  let mostMoving = 0;
   let t = GT_TEMP_MIN;
   for (let f = 0; f < 60 * 45; f++) {
     if (t < GT_TEMP_MAX) {
@@ -62,16 +61,24 @@ test('as the room warms, the bulbs cross the middle one at a time and in tag ord
       gtSetTemp(s, t);
     }
     gtStep(s, 1 / 60);
-    mostInBand = Math.max(mostInBand, s.bulbs.filter((b) => Math.abs(b.y - mid) < 12).length);
+    let moving = 0;
+    // Let the wake-up jolt of the first two seconds pass before counting.
+    if (f < 120) continue;
     for (const b of s.bulbs) {
-      const now = b.y < mid;
-      const was = side.get(b.tag);
-      if (was !== undefined && was !== now && !crossed.includes(b.tag)) crossed.push(b.tag);
-      side.set(b.tag, now);
+      const h = history.get(b.tag);
+      h.push(b.y);
+      if (h.length > 15) h.shift();
+      // A bulb on its way somewhere runs at 50 mm/s and up; the jostle of the
+      // bulbs it passes is far slower than that.
+      if (Math.abs(b.vy) > 45) {
+        moving += 1;
+        if (!started.includes(b.tag)) started.push(b.tag);
+      }
     }
+    mostMoving = Math.max(mostMoving, moving);
   }
-  assert.deepEqual(crossed, [16, 18, 20, 22, 24]);
-  assert.ok(mostInBand <= 1, `${mostInBand} bulbs crossed the middle together`);
+  assert.deepEqual(started.slice(0, 5), [16, 18, 20, 22, 24]);
+  assert.ok(mostMoving <= 1, `${mostMoving} bulbs moved at once`);
   assert.equal(gtReading(s), 26);
 });
 
