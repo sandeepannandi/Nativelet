@@ -36,6 +36,12 @@ function drawMark(ctx: CanvasRenderingContext2D, m: GtMark) {
   }
   ctx.save();
   if (m.alpha != null) ctx.globalAlpha = m.alpha;
+  if (m.shadow) {
+    ctx.shadowColor = m.shadow.color;
+    ctx.shadowBlur = m.shadow.blur;
+    ctx.shadowOffsetX = m.shadow.dx;
+    ctx.shadowOffsetY = m.shadow.dy;
+  }
   const fill = m.fill ? paint(ctx, m.fill) : null;
   const stroke = m.stroke ?? null;
   if (m.k === 'rect') {
@@ -44,6 +50,24 @@ function drawMark(ctx: CanvasRenderingContext2D, m: GtMark) {
   } else if (m.k === 'circ') {
     ctx.beginPath();
     ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+  } else if (m.k === 'path') {
+    ctx.beginPath();
+    const p = new Path2D(m.d);
+    if (fill) {
+      ctx.fillStyle = fill;
+      ctx.fill(p);
+      // The shadow belongs to the shape, not to the stroke over it.
+      ctx.shadowColor = 'transparent';
+    }
+    if (stroke) {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = m.sw ?? 1;
+      ctx.lineCap = m.cap === 'round' ? 'round' : 'butt';
+      ctx.lineJoin = 'round';
+      ctx.stroke(p);
+    }
+    ctx.restore();
+    return;
   } else {
     ctx.beginPath();
     for (let i = 0; i < m.pts.length; i += 2) {
@@ -55,6 +79,7 @@ function drawMark(ctx: CanvasRenderingContext2D, m: GtMark) {
   if (fill) {
     ctx.fillStyle = fill;
     ctx.fill();
+    ctx.shadowColor = 'transparent';
   }
   if (stroke) {
     ctx.strokeStyle = stroke;

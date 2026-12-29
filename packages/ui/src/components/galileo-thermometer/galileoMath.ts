@@ -295,12 +295,16 @@ function gtSettle(s: GtSim) {
 // ---------------------------------------------------------------- scene marks
 
 export type GtGrad = { stops: [number, string][]; radial?: boolean; x0: number; y0: number; x1?: number; y1?: number; radius?: number };
+export type GtShadow = { blur: number; dx: number; dy: number; color: string };
+
+type Paint = string | GtGrad;
 
 export type GtMark =
   | { k: 'group'; m: [number, number, number, number, number, number]; marks: GtMark[] }
-  | { k: 'rect'; x: number; y: number; w: number; h: number; r?: number; fill?: string | GtGrad; stroke?: string; sw?: number; alpha?: number }
-  | { k: 'circ'; x: number; y: number; r: number; fill?: string | GtGrad; stroke?: string; sw?: number; alpha?: number }
-  | { k: 'poly'; pts: number[]; fill?: string | GtGrad; stroke?: string; sw?: number; alpha?: number; cap?: 'round' | 'butt' };
+  | { k: 'rect'; x: number; y: number; w: number; h: number; r?: number; fill?: Paint; stroke?: string; sw?: number; alpha?: number; shadow?: GtShadow }
+  | { k: 'circ'; x: number; y: number; r: number; fill?: Paint; stroke?: string; sw?: number; alpha?: number; shadow?: GtShadow }
+  | { k: 'poly'; pts: number[]; fill?: Paint; stroke?: string; sw?: number; alpha?: number; cap?: 'round' | 'butt'; shadow?: GtShadow }
+  | { k: 'path'; d: string; fill?: Paint; stroke?: string; sw?: number; alpha?: number; cap?: 'round' | 'butt'; shadow?: GtShadow };
 
 const hex2rgb = (h: string) => {
   const s = h.replace('#', '');
@@ -319,9 +323,21 @@ export const gtDarken = (h: string, f: number) => {
 };
 
 const BRASS = '#b08d57';
-const BRASS_DARK = '#8a6b3f';
-const BRASS_LIGHT = '#d8bd8a';
-const INK = '#2f2415';
+const BRASS_DARK = '#7d5f33';
+const BRASS_LIGHT = '#e7cda0';
+const INK = '#2b2113';
+const GLASS_EDGE = 'rgba(126,146,132,0.55)';
+
+const V = (x: number, y0: number, y1: number, stops: [number, string][]): GtGrad => ({ x0: x, y0, x1: x, y1, stops });
+const H = (y: number, x0: number, x1: number, stops: [number, string][]): GtGrad => ({ x0, y0: y, x1, y1: y, stops });
+const R = (x: number, y: number, radius: number, stops: [number, string][]): GtGrad => ({ x0: x, y0: y, radius, radial: true, stops });
+
+/** A stroked arc as an SVG path, angles in radians, 0 at three o'clock going clockwise. */
+function arc(cx: number, cy: number, r: number, a0: number, a1: number) {
+  const p = (a: number) => `${(cx + r * Math.cos(a)).toFixed(2)} ${(cy + r * Math.sin(a)).toFixed(2)}`;
+  const large = Math.abs(a1 - a0) > Math.PI ? 1 : 0;
+  return `M ${p(a0)} A ${r} ${r} 0 ${large} 1 ${p(a1)}`;
+}
 
 // Seven-segment strokes, so a stamped tag reads the same on the web and in Skia
 // without a font file.
@@ -343,8 +359,8 @@ function segLine(seg: string, x: number, y: number, w: number, h: number): numbe
   }
 }
 
-/** A stamped number, drawn as segments, centred on x. */
-function stamped(text: string, cx: number, top: number, h: number, color = INK, sw = 1.5): GtMark[] {
+/** Stamped or engraved numerals, centred on cx. The light copy sits under the dark one. */
+function stamped(text: string, cx: number, top: number, h: number, color = INK, sw = 1.5, engrave = false): GtMark[] {
   const w = h * 0.52;
   const gap = h * 0.34;
   const total = text.length * w + (text.length - 1) * gap;
@@ -352,24 +368,87 @@ function stamped(text: string, cx: number, top: number, h: number, color = INK, 
   let x = cx - total / 2;
   for (const ch of text) {
     for (const seg of SEGS[ch] ?? '') {
-      out.push({ k: 'poly', pts: segLine(seg, x, top, w, h), stroke: color, sw, cap: 'round' });
+      const pts = segLine(seg, x, top, w, h);
+      if (engrave) out.push({ k: 'poly', pts: [pts[0], pts[1] + 0.9, pts[2], pts[3] + 0.9], stroke: 'rgba(255,244,214,0.45)', sw, cap: 'round' });
+      out.push({ k: 'poly', pts, stroke: color, sw, cap: 'round' });
     }
     x += w + gap;
   }
   return out;
 }
 
-function ticks(): GtMark[] {
+function scaleMarks(): GtMark[] {
   const out: GtMark[] = [];
   for (let t = GT_TEMP_MIN; t <= GT_TEMP_MAX + 1e-9; t += 0.5) {
     const y = gtTempToY(t);
     const major = Math.abs(t - Math.round(t)) < 1e-9;
-    const len = major ? 9 : 5;
-    out.push({ k: 'poly', pts: [GT_SCALE_X - len, y, GT_SCALE_X, y], stroke: BRASS_DARK, sw: major ? 1.6 : 1, cap: 'round', alpha: major ? 0.95 : 0.6 });
+    const len = major ? 10 : 5.5;
+    out.push({ k: 'poly', pts: [GT_SCALE_X - len, y + 0.9, GT_SCALE_X, y + 0.9], stroke: 'rgba(255,244,214,0.35)', sw: 1, cap: 'round' });
+    out.push({ k: 'poly', pts: [GT_SCALE_X - len, y, GT_SCALE_X, y], stroke: '#5d451f', sw: major ? 1.5 : 1, cap: 'round', alpha: major ? 0.9 : 0.6 });
     if (major && Math.round(t) % 2 === 0) {
-      for (const m of stamped(String(Math.round(t)), GT_SCALE_X + 17, y - 4, 7.6, '#6b563a', 1.35)) out.push(m);
+      for (const m of stamped(String(Math.round(t)), GT_SCALE_X + 18, y - 4, 8, '#5d451f', 1.3, true)) out.push(m);
     }
   }
+  return out;
+}
+
+/** One bulb: a glass sphere with coloured spirit in it, lit from the upper left. */
+function bulbMarks(b: GtBulb, tagY: number): GtMark[] {
+  const out: GtMark[] = [];
+  const R0 = GT_R_DRAW;
+  const c = b.color;
+
+  // Wire hanger: two strands from the glass neck to the tag's corners.
+  out.push({ k: 'path', d: `M ${b.x - 4} ${b.y + R0 - 2} L ${b.x - 7} ${tagY} M ${b.x + 4} ${b.y + R0 - 2} L ${b.x + 7} ${tagY}`, stroke: '#6f5630', sw: 0.9 });
+
+  // Shadow the bulb throws down the glass, then the tag it hangs from.
+  out.push({ k: 'circ', x: b.x + 2.2, y: b.y + 3.4, r: R0 * 1.02, fill: 'rgba(38,52,42,0.20)', shadow: { blur: 3, dx: 0, dy: 0, color: 'rgba(38,52,42,0.16)' } });
+
+  // The glass sphere: white where the light hits, saturated through the middle,
+  // dark at the far rim, which is what makes it read as round.
+  out.push({
+    k: 'circ', x: b.x, y: b.y, r: R0,
+    fill: R(b.x - R0 * 0.38, b.y - R0 * 0.44, R0 * 1.55, [
+      [0, '#ffffff'],
+      [0.16, gtLighten(c, 0.86)],
+      [0.42, gtLighten(c, 0.28)],
+      [0.72, c],
+      [0.9, gtDarken(c, 0.34)],
+      [1, gtDarken(c, 0.6)],
+    ]),
+  });
+
+  // Spirit inside: a slightly smaller sphere, denser in colour, with its own
+  // surface line so the bulb looks filled rather than painted.
+  out.push({
+    k: 'circ', x: b.x, y: b.y + R0 * 0.06, r: R0 * 0.78,
+    fill: R(b.x - R0 * 0.24, b.y - R0 * 0.2, R0 * 1.25, [
+      [0, gtLighten(c, 0.5)],
+      [0.55, c],
+      [1, gtDarken(c, 0.42)],
+    ]),
+    alpha: 0.92,
+  });
+  out.push({ k: 'path', d: `M ${b.x - R0 * 0.6} ${b.y - R0 * 0.02} Q ${b.x} ${b.y - R0 * 0.26} ${b.x + R0 * 0.6} ${b.y - R0 * 0.02}`, stroke: gtLighten(c, 0.62), sw: 1 });
+
+  // Glass: a thin bright rim all round, a stronger catch on the lower right,
+  // and a specular from the light above.
+  out.push({ k: 'circ', x: b.x, y: b.y, r: R0 - 0.5, stroke: 'rgba(255,255,255,0.55)', sw: 1.1 });
+  out.push({ k: 'path', d: arc(b.x, b.y, R0 - 1.1, 0.35, 1.95), stroke: 'rgba(255,255,255,0.38)', sw: 1.7 });
+  out.push({ k: 'circ', x: b.x - R0 * 0.4, y: b.y - R0 * 0.46, r: R0 * 0.3, fill: R(b.x - R0 * 0.4, b.y - R0 * 0.46, R0 * 0.34, [[0, 'rgba(255,255,255,0.85)'], [1, 'rgba(255,255,255,0)']]) });
+  out.push({ k: 'circ', x: b.x - R0 * 0.42, y: b.y - R0 * 0.48, r: R0 * 0.11, fill: 'rgba(255,255,255,0.95)' });
+  // Light focused through the sphere and thrown onto the glass below it.
+  out.push({ k: 'circ', x: b.x + 1.5, y: b.y + R0 + 3.5, r: R0 * 0.55, fill: R(b.x + 1.5, b.y + R0 + 3.5, R0 * 0.55, [[0, 'rgba(255,252,226,0.30)'], [1, 'rgba(255,252,226,0)']]) });
+
+  // The tag: a brass plate with a bevel, the temperature stamped into it.
+  out.push({ k: 'rect', x: b.x - 10.5, y: tagY + 1.6, w: 21, h: 10, r: 1.8, fill: 'rgba(38,52,42,0.22)', shadow: { blur: 2.5, dx: 0, dy: 0, color: 'rgba(38,52,42,0.18)' } });
+  out.push({
+    k: 'rect', x: b.x - 10.5, y: tagY, w: 21, h: 10, r: 1.8,
+    fill: V(b.x, tagY, tagY + 10, [[0, BRASS_LIGHT], [0.35, BRASS], [0.8, '#987645'], [1, BRASS_DARK]]),
+  });
+  out.push({ k: 'rect', x: b.x - 10.5, y: tagY, w: 21, h: 1.6, r: 0.8, fill: 'rgba(255,246,222,0.75)' });
+  out.push({ k: 'rect', x: b.x - 10.5, y: tagY, w: 21, h: 10, r: 1.8, stroke: 'rgba(84,64,32,0.55)', sw: 0.7 });
+  for (const m of stamped(String(b.tag), b.x, tagY + 2.3, 5.6, INK, 1.15, true)) out.push(m);
   return out;
 }
 
@@ -377,49 +456,63 @@ export function gtScene(s: GtSim): { marks: GtMark[]; reading: number | null; af
   const marks: GtMark[] = [];
   const tubeL = GT_TUBE_X;
   const tubeR = GT_TUBE_X + GT_TUBE_W;
+  const tubeW = GT_TUBE_W;
+  const tubeH = GT_TUBE_BOT - GT_TUBE_TOP;
   const innerL = tubeL + GT_INNER;
   const innerR = tubeR - GT_INNER;
 
-  // The bench the instrument stands on.
-  marks.push({ k: 'circ', x: 160, y: 380, r: 62, fill: { radial: true, x0: 160, y0: 380, radius: 62, stops: [[0, 'rgba(96,84,60,0.20)'], [1, 'rgba(96,84,60,0)']] } });
+  // Bench, and the shadow the instrument casts on it.
+  marks.push({ k: 'circ', x: 160, y: 384, r: 74, fill: R(160, 384, 74, [[0, 'rgba(74,62,42,0.26)'], [1, 'rgba(74,62,42,0)']]) });
 
-  // Plinth.
-  marks.push({ k: 'rect', x: 92, y: 354, w: 120, h: 26, r: 8, fill: { x0: 92, y0: 354, x1: 92, y1: 380, stops: [[0, '#8c6b46'], [0.45, '#6f5335'], [1, '#523c26']] } });
-  marks.push({ k: 'rect', x: 100, y: 378, w: 104, h: 8, r: 4, fill: '#4a3622' });
-  marks.push({ k: 'rect', x: 98, y: 356, w: 108, h: 3, r: 1.5, fill: 'rgba(255,235,200,0.35)' });
+  // Plinth: a dark front face under a lit top, with the glass pressing into it.
+  marks.push({ k: 'rect', x: 92, y: 354, w: 120, h: 30, r: 9, fill: V(160, 354, 384, [[0, '#8a6a45'], [0.5, '#6a4e31'], [1, '#4a3421']]) });
+  marks.push({ k: 'rect', x: 92, y: 354, w: 120, h: 4, r: 2, fill: 'rgba(255,232,190,0.42)' });
+  marks.push({ k: 'rect', x: 100, y: 378, w: 104, h: 8, r: 4, fill: '#3f2d1c' });
+  marks.push({ k: 'circ', x: 160, y: 356, r: 30, fill: R(160, 356, 30, [[0, 'rgba(30,40,32,0.28)'], [1, 'rgba(30,40,32,0)']]) });
 
-  // Glass tube and the spirit in it.
-  marks.push({ k: 'rect', x: tubeL, y: GT_TUBE_TOP, w: GT_TUBE_W, h: GT_TUBE_BOT - GT_TUBE_TOP, r: 30, fill: { x0: tubeL, y0: GT_TUBE_TOP, x1: tubeR, y1: GT_TUBE_TOP, stops: [[0, 'rgba(255,255,255,0.92)'], [0.18, 'rgba(243,247,244,0.55)'], [0.8, 'rgba(228,236,230,0.55)'], [1, 'rgba(255,255,255,0.85)']] } });
-  marks.push({ k: 'rect', x: innerL, y: GT_TUBE_TOP + GT_INNER, w: innerR - innerL, h: GT_TUBE_BOT - GT_TUBE_TOP - GT_INNER * 2, r: 26, fill: { x0: innerL, y0: GT_TUBE_TOP, x1: innerL, y1: GT_TUBE_BOT, stops: [[0, 'rgba(233,240,232,0.55)'], [0.5, 'rgba(224,234,226,0.75)'], [1, 'rgba(212,224,214,0.85)']] } });
-  // Surface of the spirit and the bright line where it meets the glass.
-  marks.push({ k: 'rect', x: innerL, y: GT_TUBE_TOP + GT_INNER, w: innerR - innerL, h: 5, r: 2.5, fill: 'rgba(255,255,255,0.55)' });
-  marks.push({ k: 'rect', x: innerL, y: GT_TUBE_TOP + GT_INNER + 5, w: innerR - innerL, h: 1, fill: 'rgba(255,255,255,0.7)' });
-  // A window of light down the left of the glass.
-  marks.push({ k: 'rect', x: tubeL + 5, y: GT_TUBE_TOP + 16, w: 4, h: GT_TUBE_BOT - GT_TUBE_TOP - 60, r: 2, fill: 'rgba(255,255,255,0.55)' });
+  // The spirit. A cylinder of liquid: darker at both walls, lighter through the
+  // middle, with the light from the room caught along the left wall.
+  marks.push({ k: 'rect', x: innerL, y: GT_TUBE_TOP + GT_INNER, w: innerR - innerL, h: tubeH - GT_INNER * 2, r: 26, fill: V(innerL, GT_TUBE_TOP, innerL, [[0, '#e6efe7'], [0.45, '#dbe7dd'], [1, '#cddcd2']]) });
+  marks.push({ k: 'rect', x: innerL, y: GT_TUBE_TOP + GT_INNER, w: innerR - innerL, h: tubeH - GT_INNER * 2, r: 26, fill: H(0, innerL, innerR, [[0, 'rgba(58,82,64,0.22)'], [0.22, 'rgba(58,82,64,0.02)'], [0.55, 'rgba(255,255,255,0.10)'], [0.85, 'rgba(58,82,64,0.05)'], [1, 'rgba(58,82,64,0.24)']]) });
 
-  // The bulbs, each with the brass tag that names its temperature.
-  for (const b of s.bulbs) {
-    const tagY = b.y + GT_R_DRAW + 1;
-    marks.push({ k: 'poly', pts: [b.x, b.y + GT_R_DRAW - 1, b.x, tagY], stroke: BRASS_DARK, sw: 1, cap: 'butt' });
-    marks.push({ k: 'rect', x: b.x - 10.5, y: tagY, w: 21, h: 10, r: 1.8, fill: { x0: b.x - 9.5, y0: tagY, x1: b.x - 10.5, y1: tagY + 10, stops: [[0, BRASS_LIGHT], [0.5, BRASS], [1, BRASS_DARK]] }, stroke: BRASS_DARK, sw: 0.7 });
-    for (const m of stamped(String(b.tag), b.x, tagY + 2.2, 5.8, INK, 1.25)) marks.push(m);
-    marks.push({ k: 'circ', x: b.x, y: b.y, r: GT_R_DRAW, fill: { radial: true, x0: b.x - 4, y0: b.y - 4.5, radius: GT_R_DRAW * 1.5, stops: [[0, gtLighten(b.color, 0.72)], [0.45, b.color], [1, gtDarken(b.color, 0.42)]] } });
-    marks.push({ k: 'circ', x: b.x, y: b.y, r: GT_R_DRAW - 0.6, stroke: 'rgba(255,255,255,0.6)', sw: 1 });
-    marks.push({ k: 'circ', x: b.x - 4.2, y: b.y - 4.6, r: 2.6, fill: 'rgba(255,255,255,0.72)' });
-    marks.push({ k: 'circ', x: b.x + 4.6, y: b.y + 4.4, r: 1.6, fill: 'rgba(255,255,255,0.28)' });
+  // The glass itself, drawn over the liquid: a body, the wall thickness at each
+  // side, a broad cylindrical highlight and a narrow one, and the meniscus.
+  marks.push({ k: 'rect', x: tubeL, y: GT_TUBE_TOP, w: tubeW, h: tubeH, r: 30, fill: H(0, tubeL, tubeR, [[0, 'rgba(255,255,255,0.85)'], [0.12, 'rgba(246,251,247,0.30)'], [0.5, 'rgba(255,255,255,0.10)'], [0.86, 'rgba(233,242,236,0.34)'], [1, 'rgba(255,255,255,0.78)']]) });
+  marks.push({ k: 'rect', x: innerL, y: GT_TUBE_TOP + GT_INNER, w: 3.5, h: tubeH - GT_INNER * 2, r: 1.6, fill: 'rgba(255,255,255,0.38)' });
+  marks.push({ k: 'rect', x: innerR - 3.5, y: GT_TUBE_TOP + GT_INNER, w: 3.5, h: tubeH - GT_INNER * 2, r: 1.6, fill: 'rgba(255,255,255,0.46)' });
+  marks.push({ k: 'rect', x: tubeL + 12, y: GT_TUBE_TOP + 26, w: 11, h: tubeH - 96, r: 5.5, fill: H(0, tubeL + 12, tubeL + 23, [[0, 'rgba(255,255,255,0)'], [0.45, 'rgba(255,255,255,0.55)'], [1, 'rgba(255,255,255,0)']]) });
+  marks.push({ k: 'rect', x: tubeR - 15, y: GT_TUBE_TOP + 40, w: 4, h: tubeH - 130, r: 2, fill: 'rgba(255,255,255,0.42)' });
+  // Surface of the spirit: a shallow meniscus that climbs the wall.
+  marks.push({ k: 'path', d: `M ${innerL} ${GT_TUBE_TOP + GT_INNER + 5} Q 152 ${GT_TUBE_TOP + GT_INNER - 1} ${innerR} ${GT_TUBE_TOP + GT_INNER + 5}`, stroke: 'rgba(255,255,255,0.85)', sw: 1.6 });
+  marks.push({ k: 'path', d: `M ${innerL} ${GT_TUBE_TOP + GT_INNER + 6} Q 152 ${GT_TUBE_TOP + GT_INNER + 1} ${innerR} ${GT_TUBE_TOP + GT_INNER + 6}`, stroke: 'rgba(120,150,128,0.35)', sw: 1 });
+
+  // Bulbs, sorted so a lower bulb draws in front of the one above it.
+  const order = [...s.bulbs].sort((a, b) => a.y - b.y);
+  for (const b of order) {
+    for (const m of bulbMarks(b, b.y + GT_R_DRAW + 1.2)) marks.push(m);
   }
 
-  // Glass rim over the bulbs, then the brass cap.
-  marks.push({ k: 'rect', x: tubeL, y: GT_TUBE_TOP, w: GT_TUBE_W, h: GT_TUBE_BOT - GT_TUBE_TOP, r: 30, stroke: 'rgba(120,138,126,0.5)', sw: 1.6 });
-  marks.push({ k: 'rect', x: tubeL + 8, y: GT_TUBE_TOP - 6, w: GT_TUBE_W - 16, h: 10, r: 4, fill: { x0: tubeL, y0: GT_TUBE_TOP - 6, x1: tubeL, y1: GT_TUBE_TOP + 4, stops: [[0, BRASS_LIGHT], [0.5, BRASS], [1, BRASS_DARK]] }, stroke: BRASS_DARK, sw: 0.7 });
+  // Glass edge and the brass cap over the open end.
+  marks.push({ k: 'rect', x: tubeL, y: GT_TUBE_TOP, w: tubeW, h: tubeH, r: 30, stroke: GLASS_EDGE, sw: 1.5 });
+  marks.push({ k: 'rect', x: tubeL + 1.5, y: GT_TUBE_TOP + 1.5, w: tubeW - 3, h: tubeH - 3, r: 28, stroke: 'rgba(255,255,255,0.55)', sw: 1 });
+  marks.push({ k: 'rect', x: tubeL + 6, y: GT_TUBE_TOP - 7, w: tubeW - 12, h: 11, r: 4.5, fill: V(0, GT_TUBE_TOP - 7, GT_TUBE_TOP + 4, [[0, BRASS_LIGHT], [0.4, BRASS], [1, BRASS_DARK]]), stroke: 'rgba(84,64,32,0.5)', sw: 0.7 });
+  marks.push({ k: 'rect', x: tubeL + 6, y: GT_TUBE_TOP - 7, w: tubeW - 12, h: 2.4, r: 1.2, fill: 'rgba(255,246,222,0.7)' });
 
-  // The brass scale and the knob that sets the room.
-  marks.push({ k: 'rect', x: GT_SCALE_X - 1, y: GT_SCALE_TOP - 8, w: 2, h: GT_SCALE_BOT - GT_SCALE_TOP + 16, r: 1, fill: 'rgba(176,141,87,0.55)' });
-  for (const m of ticks()) marks.push(m);
-  const knobY = gtTempToY(s.temp);
-  marks.push({ k: 'poly', pts: [GT_SCALE_X + 9, knobY, GT_SCALE_X + 17, knobY - 4, GT_SCALE_X + 17, knobY + 4], fill: BRASS_DARK });
-  marks.push({ k: 'circ', x: GT_SCALE_X + 8, y: knobY, r: 9, fill: { radial: true, x0: GT_SCALE_X + 5, y0: knobY - 3, radius: 12, stops: [[0, BRASS_LIGHT], [0.55, BRASS], [1, BRASS_DARK]] }, stroke: BRASS_DARK, sw: 0.8 });
-  marks.push({ k: 'circ', x: GT_SCALE_X + 6, y: knobY - 2.4, r: 2.2, fill: 'rgba(255,244,214,0.7)' });
+  // Brass scale: an extruded rail, engraved ticks, and a machined knob.
+  marks.push({ k: 'rect', x: GT_SCALE_X - 3.5, y: GT_SCALE_TOP - 10, w: 7, h: GT_SCALE_BOT - GT_SCALE_TOP + 20, r: 3.5, fill: H(0, GT_SCALE_X - 3.5, GT_SCALE_X + 3.5, [[0, BRASS_DARK], [0.35, BRASS_LIGHT], [0.6, BRASS], [1, '#6d5228']]), shadow: { blur: 2, dx: 1.2, dy: 1.2, color: 'rgba(60,50,30,0.25)' } });
+  for (const m of scaleMarks()) marks.push(m);
+
+  const ky = gtTempToY(s.temp);
+  marks.push({ k: 'circ', x: GT_SCALE_X + 10, y: ky + 2.6, r: 10.5, fill: 'rgba(58,46,26,0.28)', shadow: { blur: 3, dx: 0, dy: 0, color: 'rgba(58,46,26,0.22)' } });
+  marks.push({ k: 'circ', x: GT_SCALE_X + 10, y: ky, r: 10.5, fill: R(GT_SCALE_X + 7, ky - 4, 13, [[0, '#fff3d2'], [0.35, BRASS_LIGHT], [0.75, BRASS], [1, '#6d5228']]) });
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    marks.push({ k: 'poly', pts: [GT_SCALE_X + 10 + Math.cos(a) * 8.6, ky + Math.sin(a) * 8.6, GT_SCALE_X + 10 + Math.cos(a) * 10.2, ky + Math.sin(a) * 10.2], stroke: 'rgba(84,64,32,0.55)', sw: 0.8 });
+  }
+  marks.push({ k: 'circ', x: GT_SCALE_X + 10, y: ky, r: 8.4, stroke: 'rgba(255,248,226,0.5)', sw: 0.8 });
+  marks.push({ k: 'circ', x: GT_SCALE_X + 10, y: ky, r: 4.6, fill: R(GT_SCALE_X + 8.6, ky - 1.6, 6, [[0, '#fff8e2'], [0.5, '#d9bb84'], [1, '#9a7a45']]) });
+  marks.push({ k: 'path', d: arc(GT_SCALE_X + 10, ky, 7.4, Math.PI * 0.95, Math.PI * 1.6), stroke: 'rgba(255,252,238,0.75)', sw: 1.4 });
+  marks.push({ k: 'poly', pts: [GT_SCALE_X + 1.5, ky, GT_SCALE_X + 7, ky - 3.4, GT_SCALE_X + 7, ky + 3.4], fill: '#5d451f' });
 
   return { marks, reading: gtReading(s), afloat: gtAfloatCount(s) };
 }
