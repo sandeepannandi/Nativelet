@@ -33,6 +33,7 @@ const COVERS: Partial<Record<ComponentId, string>> = {
   pottery: "/pottery-cover.svg",
   gyro: "/gyroscope-cover.svg",
   zipper: "/zipper-cover.svg",
+  galileo: "/galileo-cover.svg",
 };
 
 const IDS = Object.keys(META) as ComponentId[];
