@@ -434,9 +434,9 @@ function bulbMarks(b: GtBulb, tagY: number): GtMark[] {
 
   // Glass: a bright rim all round, the wall's thickness inside it, a stronger
   // catch on the lower right, and the specular from the light above.
-  out.push({ k: 'circ', x: b.x, y: b.y, r: R0 - 0.5, stroke: 'rgba(255,255,255,0.7)', sw: 1.4 });
+  out.push({ k: 'circ', x: b.x, y: b.y, r: R0 - 1.9, stroke: 'rgba(255,255,255,0.5)', sw: 1.3 });
   out.push({ k: 'circ', x: b.x, y: b.y, r: R0 - 2.4, stroke: 'rgba(255,255,255,0.22)', sw: 1 });
-  out.push({ k: 'circ', x: b.x, y: b.y, r: R0, stroke: 'rgba(52,70,58,0.28)', sw: 0.8 });
+  out.push({ k: 'circ', x: b.x, y: b.y, r: R0 - 0.3, stroke: 'rgba(44,60,50,0.38)', sw: 1 });
   out.push({ k: 'path', d: arc(b.x, b.y, R0 - 1.3, 0.3, 2.0), stroke: 'rgba(255,255,255,0.45)', sw: 1.8 });
   out.push({ k: 'path', d: arc(b.x, b.y, R0 - 1.3, 3.35, 4.15), stroke: 'rgba(255,255,255,0.18)', sw: 1.2 });
   out.push({ k: 'circ', x: b.x - R0 * 0.4, y: b.y - R0 * 0.46, r: R0 * 0.32, fill: R(b.x - R0 * 0.4, b.y - R0 * 0.46, R0 * 0.36, [[0, 'rgba(255,255,255,0.9)'], [1, 'rgba(255,255,255,0)']]) });
@@ -452,7 +452,8 @@ function bulbMarks(b: GtBulb, tagY: number): GtMark[] {
   });
   out.push({ k: 'rect', x: b.x - 12, y: tagY, w: 24, h: 1.8, r: 0.9, fill: 'rgba(255,248,226,0.8)' });
   out.push({ k: 'rect', x: b.x - 12, y: tagY, w: 24, h: 12, r: 2, stroke: 'rgba(74,56,26,0.6)', sw: 0.8 });
-  for (const m of stamped(String(b.tag), b.x, tagY + 2.9, 6.6, INK, 1.25, true)) out.push(m);
+  for (const m of stamped(String(b.tag), b.x, tagY + 2.9, 6.6, INK, 1.25, false)) out.push(m);
+out.push({ k: 'rect', x: b.x - 12, y: tagY + 10.6, w: 24, h: 1.4, r: 0.7, fill: 'rgba(60,44,20,0.35)' });
   return out;
 }
 
@@ -472,6 +473,8 @@ export function gtScene(s: GtSim): { marks: GtMark[]; reading: number | null; af
   marks.push({ k: 'rect', x: 92, y: 354, w: 120, h: 30, r: 9, fill: V(160, 354, 384, [[0, '#8a6a45'], [0.5, '#6a4e31'], [1, '#4a3421']]) });
   marks.push({ k: 'rect', x: 92, y: 354, w: 120, h: 4, r: 2, fill: 'rgba(255,232,190,0.42)' });
   marks.push({ k: 'rect', x: 100, y: 378, w: 104, h: 8, r: 4, fill: '#3f2d1c' });
+  marks.push({ k: 'rect', x: 92, y: 356, w: 120, h: 1.4, r: 0.7, fill: 'rgba(40,28,14,0.35)' });
+  marks.push({ k: 'rect', x: 94, y: 374, w: 116, h: 1.2, r: 0.6, fill: 'rgba(255,236,200,0.22)' });
   marks.push({ k: 'circ', x: 160, y: 356, r: 30, fill: R(160, 356, 30, [[0, 'rgba(30,40,32,0.28)'], [1, 'rgba(30,40,32,0)']]) });
 
   // The spirit. A cylinder of liquid: darker at both walls, lighter through the
