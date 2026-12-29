@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from 'react-native';
-import { Canvas, FillType, PaintStyle, Picture, Skia, StrokeCap, StrokeJoin, TileMode, type SkPicture, type SkShader } from '@shopify/react-native-skia';
+import { BlurStyle, Canvas, FillType, PaintStyle, Picture, Skia, StrokeCap, StrokeJoin, TileMode, type SkPicture, type SkShader } from '@shopify/react-native-skia';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import {
   GT_H,
@@ -58,31 +58,22 @@ function makeShader(g: GtGrad) {
 
 type Rec = ReturnType<ReturnType<typeof Skia.PictureRecorder>['beginRecording']>;
 
-function drawMark(c: Rec, m: GtMark) {
-  if (m.k === 'group') {
-    c.save();
-    c.concat(Skia.Matrix([m.m[0], m.m[2], m.m[4], m.m[1], m.m[3], m.m[5], 0, 0, 1]));
-    for (const child of m.marks) drawMark(c, child);
-    c.restore();
-    return;
-  }
-  const paint = Skia.Paint();
-  paint.setAntiAlias(true);
-  if (m.fill && typeof m.fill === 'object') paint.setShader(makeShader(m.fill));
-  else paint.setColor(skColor((typeof m.fill === 'string' ? m.fill : undefined) ?? m.stroke ?? '#000000'));
-  if (m.alpha != null) paint.setAlphaf(m.alpha);
-  if (m.stroke) {
-    paint.setStyle(PaintStyle.Stroke);
-    paint.setStrokeWidth(m.sw ?? 1);
-    paint.setStrokeCap(m.k === 'poly' && m.cap === 'round' ? StrokeCap.Round : StrokeCap.Butt);
-    paint.setStrokeJoin(StrokeJoin.Round);
-  } else paint.setStyle(PaintStyle.Fill);
+const svgPaths = new Map<string, ReturnType<typeof Skia.Path.Make> | null>();
+function svgPath(d: string) {
+  if (!svgPaths.has(d)) svgPaths.set(d, Skia.Path.MakeFromSVGString(d));
+  return svgPaths.get(d) ?? null;
+}
 
+/** Draw one mark's geometry with a given paint. */
+function geometry(c: Rec, m: GtMark, paint: ReturnType<typeof Skia.Paint>) {
   if (m.k === 'rect') {
     c.drawRRect(Skia.RRectXY(Skia.XYWHRect(m.x, m.y, m.w, m.h), m.r ?? 0, m.r ?? 0), paint);
   } else if (m.k === 'circ') {
     c.drawCircle(m.x, m.y, m.r, paint);
-  } else {
+  } else if (m.k === 'path') {
+    const p = svgPath(m.d);
+    if (p) c.drawPath(p, paint);
+  } else if (m.k === 'poly') {
     const p = Skia.Path.Make();
     for (let i = 0; i < m.pts.length; i += 2) {
       if (i === 0) p.moveTo(m.pts[i], m.pts[i + 1]);
@@ -92,6 +83,39 @@ function drawMark(c: Rec, m: GtMark) {
     if (m.stroke) p.setFillType(FillType.Winding);
     c.drawPath(p, paint);
   }
+}
+
+function drawMark(c: Rec, m: GtMark) {
+  if (m.k === 'group') {
+    c.save();
+    c.concat(Skia.Matrix([m.m[0], m.m[2], m.m[4], m.m[1], m.m[3], m.m[5], 0, 0, 1]));
+    for (const child of m.marks) drawMark(c, child);
+    c.restore();
+    return;
+  }
+  // A soft shadow first, drawn as the same geometry with a blurred paint.
+  if (m.shadow) {
+    const sp = Skia.Paint();
+    sp.setAntiAlias(true);
+    sp.setColor(skColor(m.shadow.color));
+    sp.setMaskFilter(Skia.MaskFilter.MakeBlur(BlurStyle.Normal, Math.max(0.6, m.shadow.blur / 2)));
+    c.save();
+    c.translate(m.shadow.dx, m.shadow.dy);
+    geometry(c, m, sp);
+    c.restore();
+  }
+  const paint = Skia.Paint();
+  paint.setAntiAlias(true);
+  if (m.fill && typeof m.fill === 'object') paint.setShader(makeShader(m.fill));
+  else paint.setColor(skColor((typeof m.fill === 'string' ? m.fill : undefined) ?? m.stroke ?? '#000000'));
+  if (m.alpha != null) paint.setAlphaf(m.alpha);
+  if (m.stroke) {
+    paint.setStyle(PaintStyle.Stroke);
+    paint.setStrokeWidth(m.sw ?? 1);
+    paint.setStrokeCap(m.cap === 'round' ? StrokeCap.Round : StrokeCap.Butt);
+    paint.setStrokeJoin(StrokeJoin.Round);
+  } else paint.setStyle(PaintStyle.Fill);
+  geometry(c, m, paint);
 }
 
 export function GalileoThermometer({ size, temperature, onTemperatureChange, paused = false, reducedMotion, style }: GalileoThermometerProps) {
