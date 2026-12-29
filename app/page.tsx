@@ -185,6 +185,7 @@ export default function Home() {
     waitlistenvelope: read(components.waitlistenvelope.dir, components.waitlistenvelope.files),
     seismo: read(components.seismo.dir, components.seismo.files),
     scratchcard: read(components.scratchcard.dir, components.scratchcard.files),
+    galileo: read(components.galileo.dir, components.galileo.files),
   };
   return <NativeletSite sources={sources} />;
   }
