@@ -26,6 +26,7 @@ const components = {
   orrery: { dir: "packages/ui/src/components/orrery", files: ["Orrery.tsx", "orreryModel.ts", "orreryMath.ts", "Example.tsx"] },
   waitlistenvelope: { dir: "packages/ui/src/components/waitlist-envelope", files: ["WaitlistEnvelope.tsx", "waitlistMath.ts", "Example.tsx"] },
   scratchcard: { dir: "packages/ui/src/components/scratch-card", files: ["ScratchCard.tsx", "scratchMath.ts", "scratchDesign.ts", "Example.tsx"] },
+  galileo: { dir: "packages/ui/src/components/galileo-thermometer", files: ["GalileoThermometer.tsx", "galileoMath.ts", "Example.tsx"] },
   seismo: { dir: "packages/ui/src/components/seismograph", files: ["Seismograph.tsx", "seismoMath.ts", "Example.tsx"] },
   mirror: { dir: "packages/ui/src/components/anamorphic-mirror", files: ["AnamorphicMirror.tsx", "mirrorMath.ts", "Example.tsx"] },
   tensegrity: { dir: "packages/ui/src/components/tensegrity-table", files: ["TensegrityTable.tsx", "tensegrityMath.ts", "Example.tsx"] },
@@ -184,6 +185,7 @@ export default function Home() {
     waitlistenvelope: read(components.waitlistenvelope.dir, components.waitlistenvelope.files),
     seismo: read(components.seismo.dir, components.seismo.files),
     scratchcard: read(components.scratchcard.dir, components.scratchcard.files),
+    galileo: read(components.galileo.dir, components.galileo.files),
   };
   return <NativeletSite sources={sources} />;
   }

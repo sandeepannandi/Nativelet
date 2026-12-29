@@ -1,0 +1,18 @@
+{
+  "slug": "galileo-thermometer",
+  "files": [
+    "GalileoThermometer.tsx",
+    "galileoMath.ts",
+    "Example.tsx",
+    "README.md",
+    "LICENSE"
+  ],
+  "title": "Galileo Thermometer",
+  "category": "physics",
+  "dependencies": [
+    "react",
+    "react-native",
+    "@shopify/react-native-skia",
+    "react-native-gesture-handler"
+  ]
+}

@@ -1,0 +1,8 @@
+.stage{display:flex;flex-direction:column;align-items:center;width:100%;padding:12px 0}
+.canvas{display:block;width:320px;max-width:100%;aspect-ratio:320/404;border-radius:18px;touch-action:none;cursor:grab;background:#f4f1e8;box-shadow:0 1px 0 #ffffffcc inset,0 10px 30px #6d5b4022}
+.canvas:active{cursor:grabbing}
+.canvas:focus-visible{outline:2px solid #8a6a45;outline-offset:4px}
+.readout{display:flex;flex-direction:column;align-items:center;margin-top:10px;gap:2px}
+.value{color:#2f3a33;font-size:26px;font-weight:600;line-height:1.1}
+.label{color:#6c7a70;font-size:12px}
+.said{color:#8a968c;font-size:11px;text-align:center;max-width:280px}
