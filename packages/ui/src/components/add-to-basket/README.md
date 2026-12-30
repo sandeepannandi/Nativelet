@@ -20,6 +20,8 @@ Props: `size`, `onAdd` (the product that was thrown), `onFeedback` (`add` for th
 
 Twenty-three unit tests cover the layout, the hit test on the Add button and on the basket, the landing point behind the rim, the arc rising above the straight line, the shrink and the spin, one impulse per catch and the settle, stacking, the burst spacing, every tap landing, momentum and the ends, the wheel, a scroll mid-flight leaving the item on its path, Reduce Motion, the total, the money format, determinism and the scene.
 
-What is not verified: the React Native render has not been run on a device or an emulator. The web preview shares this same maths and draws it with Canvas 2D. The product pictures are vector drawings, and the basket is drawn rather than lit.
+What is not verified: the React Native render has not been run on a device or an emulator. The web preview shares this same maths and draws it with Canvas 2D.
+
+Photos: the eight product photographs are from Pexels, used under the Pexels licence (free to use, no attribution required). They are `photos/*.jpg`, cropped square at 176 points; the web preview loads the same files from `/add-to-basket/`. Ids: mug 27589853, throw 6633533, candle 11137699, notebook 7657381, glass 10482146, tote 6787035, planter 17962521, soap 6690839. Swap a file to change a product; the list, the names and the prices live in `basketMath.ts`.
 
 The component needs the two Geist faces in `fonts/` beside it (`Geist-Regular.ttf`, `Geist-SemiBold.ttf`); the site's copy of them is the same typeface.
