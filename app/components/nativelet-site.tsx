@@ -1166,6 +1166,7 @@ export default function NativeletSite({
       </button>
       ),
     },
+    {
       id: "compass",
       description: "A liquid compass · turn the bezel, heel it, watch the card settle",
       node: (
