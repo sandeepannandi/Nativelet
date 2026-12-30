@@ -95,7 +95,6 @@ function drawMark(ctx: CanvasRenderingContext2D, m: BaMark, family: string, inhe
   if (m.stroke) {
     ctx.strokeStyle = m.stroke;
     ctx.lineWidth = m.sw ?? 1;
-    ctx.lineCap = m.cap === "round" ? "round" : "butt";
     ctx.stroke();
   }
   ctx.restore();

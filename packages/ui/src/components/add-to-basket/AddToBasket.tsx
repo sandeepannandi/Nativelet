@@ -131,7 +131,7 @@ function drawMark(
   if (m.stroke) {
     paint.setStyle(PaintStyle.Stroke);
     paint.setStrokeWidth(m.sw ?? 1);
-    paint.setStrokeCap(m.cap === 'round' ? StrokeCap.Round : StrokeCap.Butt);
+    paint.setStrokeCap(m.k === 'path' && m.cap === 'round' ? StrokeCap.Round : StrokeCap.Butt);
     paint.setStrokeJoin(StrokeJoin.Round);
   } else paint.setStyle(PaintStyle.Fill);
   geometry(c, m, paint);
