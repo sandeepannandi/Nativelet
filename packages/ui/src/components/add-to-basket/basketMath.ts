@@ -21,27 +21,23 @@
 
 /* ------------------------------------------------------- the product line */
 
-export type BaArt = 'mug' | 'throw' | 'candle' | 'notebook' | 'carafe' | 'tote' | 'planter' | 'soap';
-
 export type BaProduct = {
   id: string;
   name: string;
   price: string;
-  art: BaArt;
-  /** The tile the art sits on. */
-  tint: string;
-  ink: string;
+  /** The photograph, keyed by file name; each renderer resolves it to an asset. */
+  photo: string;
 };
 
 export const BA_PRODUCTS: BaProduct[] = [
-  { id: 'mug', name: 'Stoneware Mug', price: '\u20b9680', art: 'mug', tint: '#ece4d6', ink: '#8c6a4a' },
-  { id: 'throw', name: 'Wool Throw', price: '\u20b92,400', art: 'throw', tint: '#dfe7e1', ink: '#5f7368' },
-  { id: 'candle', name: 'Brass Candle', price: '\u20b91,150', art: 'candle', tint: '#f4e8d0', ink: '#b07c3a' },
-  { id: 'notebook', name: 'Cedar Notebook', price: '\u20b9420', art: 'notebook', tint: '#dfe5db', ink: '#3c5443' },
-  { id: 'carafe', name: 'Glass Carafe', price: '\u20b91,890', art: 'carafe', tint: '#e3edf0', ink: '#5c818a' },
-  { id: 'tote', name: 'Linen Tote', price: '\u20b9950', art: 'tote', tint: '#ece1cd', ink: '#8a7448' },
-  { id: 'planter', name: 'Ceramic Planter', price: '\u20b91,320', art: 'planter', tint: '#ece3d5', ink: '#a35a3a' },
-  { id: 'soap', name: 'Cedar Soap', price: '\u20b9260', art: 'soap', tint: '#f1e9d8', ink: '#9a8a62' },
+  { id: 'mug', name: 'Stoneware Mug', price: '\u20b9680', photo: 'mug' },
+  { id: 'throw', name: 'Wool Throw', price: '\u20b92,400', photo: 'throw' },
+  { id: 'candle', name: 'Scented Candle', price: '\u20b91,150', photo: 'candle' },
+  { id: 'notebook', name: 'Cedar Notebook', price: '\u20b9420', photo: 'notebook' },
+  { id: 'glass', name: 'Glass Tumbler', price: '\u20b9890', photo: 'glass' },
+  { id: 'tote', name: 'Linen Tote', price: '\u20b9950', photo: 'tote' },
+  { id: 'planter', name: 'Ceramic Planter', price: '\u20b91,320', photo: 'planter' },
+  { id: 'soap', name: 'Cedar Soap', price: '\u20b9260', photo: 'soap' },
 ];
 
 export const BA_INK = '#22211d';
@@ -67,77 +63,10 @@ export type BaMark =
   | { k: 'rect'; x: number; y: number; w: number; h: number; r?: number; fill?: string | BaGrad; stroke?: string; sw?: number; alpha?: number; shadow?: BaShadow }
   | { k: 'circ'; x: number; y: number; r: number; fill?: string | BaGrad; stroke?: string; sw?: number; alpha?: number; shadow?: BaShadow }
   | { k: 'path'; d: string; fill?: string | BaGrad; stroke?: string; sw?: number; cap?: 'round' | 'butt'; alpha?: number; shadow?: BaShadow }
+  | { k: 'img'; src: string; x: number; y: number; w: number; h: number; r?: number; alpha?: number }
   | { k: 'text'; text: string; x: number; y: number; size: number; weight?: 400 | 600; fill: string; align?: 'left' | 'center' | 'right'; alpha?: number };
 
 export type BaShadow = { color: string; blur: number; dx: number; dy: number };
-
-const art: Record<BaArt, BaMark[]> = {
-  mug: [
-    { k: 'path', d: 'M4.5 8.5h13v8.6a3.1 3.1 0 0 1-3.1 3.1h-6.8a3.1 3.1 0 0 1-3.1-3.1z', fill: '#fdfaf4', stroke: '#cfc6b4', sw: 0.9 },
-    { k: 'path', d: 'M17.6 10.4h1.5a2.7 2.7 0 0 1 0 5.4h-1.5', fill: 'none', stroke: '#cfc6b4', sw: 1.5, cap: 'round' },
-    { k: 'path', d: 'M5.4 9.3a6.1 1.7 0 1 0 12.2 0a6.1 1.7 0 1 0-12.2 0', fill: '#6f4a31' },
-    { k: 'path', d: 'M7.6 10.6a4 0.9 0 0 1 7 0', fill: 'none', stroke: '#a8825e', sw: 0.7 },
-  ],
-  throw: [
-    { k: 'rect', x: 3.4, y: 7.4, w: 17.2, h: 3.7, r: 1.1, fill: '#c6d3cd' },
-    { k: 'rect', x: 3.4, y: 11.4, w: 17.2, h: 3.7, r: 1.1, fill: '#dbe3de' },
-    { k: 'rect', x: 3.4, y: 15.4, w: 17.2, h: 3.7, r: 1.1, fill: '#c6d3cd' },
-    { k: 'path', d: 'M4.6 19.2v1.6M7.2 19.2v1.6M9.8 19.2v1.6M12.4 19.2v1.6M15 19.2v1.6M17.6 19.2v1.6M20.2 19.2v1.6', fill: 'none', stroke: '#b3c1ba', sw: 0.8, cap: 'round' },
-    { k: 'path', d: 'M4.4 11.4h15.2', fill: 'none', stroke: '#b3c1ba', sw: 0.6, alpha: 0.7 },
-  ],
-  candle: [
-    { k: 'rect', x: 7.4, y: 9.8, w: 9.2, h: 10.4, r: 1.8, fill: '#f6ecd4', stroke: '#dbcaa6', sw: 0.8 },
-    { k: 'rect', x: 7.4, y: 9.8, w: 9.2, h: 1.5, r: 0.7, fill: '#e7d6b2' },
-    { k: 'path', d: 'M12 3.9c1.8 2.1 2.7 3.4 2.7 4.6a2.7 2.7 0 0 1-5.4 0c0-1.2.9-2.5 2.7-4.6z', fill: '#f2a03c' },
-    { k: 'path', d: 'M12 6.3c1 1.2 1.5 1.9 1.5 2.6a1.5 1.5 0 0 1-3 0c0-.7.5-1.4 1.5-2.6z', fill: '#ffdc92' },
-    { k: 'rect', x: 11.7, y: 8.9, w: 0.6, h: 1.4, fill: '#4a3a2a' },
-    { k: 'rect', x: 8.6, y: 12.4, w: 1.1, h: 6.4, r: 0.55, fill: '#fffaf0', alpha: 0.75 },
-  ],
-  notebook: [
-    { k: 'rect', x: 4.4, y: 4.4, w: 15.2, h: 15.2, r: 1.8, fill: '#33513f' },
-    { k: 'rect', x: 4.4, y: 4.4, w: 2.5, h: 15.2, r: 1.2, fill: '#26402f' },
-    { k: 'rect', x: 16.1, y: 4.4, w: 1.5, h: 15.2, fill: '#c9b083' },
-    { k: 'rect', x: 9.2, y: 9.4, w: 6.2, h: 4.6, r: 0.9, fill: '#efe7d4', alpha: 0.92 },
-    { k: 'path', d: 'M10.4 11.2h3.8M10.4 12.6h2.6', fill: 'none', stroke: '#9a8f76', sw: 0.6, cap: 'round' },
-  ],
-  carafe: [
-    { k: 'path', d: 'M10 3.6h4v3.6c2.7 1.5 4.2 3.8 4.2 6.9v3.3a2.7 2.7 0 0 1-2.7 2.7h-7a2.7 2.7 0 0 1-2.7-2.7v-3.3c0-3.1 1.5-5.4 4.2-6.9z', fill: '#eaf2f4', stroke: '#b7cbd1', sw: 0.9 },
-    { k: 'path', d: 'M7.2 15.4h9.6v2a2.7 2.7 0 0 1-2.7 2.7h-4.2a2.7 2.7 0 0 1-2.7-2.7z', fill: '#9dc2cb' },
-    { k: 'rect', x: 9.5, y: 2.4, w: 5, h: 1.7, r: 0.6, fill: '#8a6b4a' },
-    { k: 'path', d: 'M9.1 11.6c-.5 1.6-.6 3.2-.4 4.8', fill: 'none', stroke: '#ffffff', sw: 0.9, alpha: 0.8, cap: 'round' },
-  ],
-  tote: [
-    { k: 'path', d: 'M8.6 8.9V7.2a3.4 3.4 0 0 1 6.8 0v1.7', fill: 'none', stroke: '#a8916a', sw: 1.6, cap: 'round' },
-    { k: 'path', d: 'M4.9 9h14.2l1.1 11.1a1.7 1.7 0 0 1-1.7 1.9H5.5a1.7 1.7 0 0 1-1.7-1.9z', fill: '#dccbaa', stroke: '#bfae8b', sw: 0.9 },
-    { k: 'path', d: 'M5.4 10.4h13.2', fill: 'none', stroke: '#c3b28f', sw: 0.8 },
-    { k: 'rect', x: 9.8, y: 13.4, w: 4.4, h: 3, r: 0.7, fill: '#efe5cd', alpha: 0.9 },
-  ],
-  planter: [
-    { k: 'path', d: 'M12 10.6c-3.7-1-5.4-3.2-5-5.5 2.3-.4 4.6 1.6 5 5.5z', fill: '#4f7a56' },
-    { k: 'path', d: 'M12 10.6c3.7-1 5.4-3.2 5-5.5-2.3-.4-4.6 1.6-5 5.5z', fill: '#5d8a62' },
-    { k: 'path', d: 'M12 10.4c-.5-2.4-.2-4.3.6-5.6', fill: 'none', stroke: '#3f6247', sw: 0.9, cap: 'round' },
-    { k: 'path', d: 'M6.6 12.2h10.8l-1.3 7.4a1.7 1.7 0 0 1-1.7 1.4H9.6a1.7 1.7 0 0 1-1.7-1.4z', fill: '#cf7f57' },
-    { k: 'rect', x: 5.6, y: 10.6, w: 12.8, h: 2.1, r: 0.8, fill: '#df9068' },
-    { k: 'path', d: 'M9.4 14.4h5.2', fill: 'none', stroke: '#b96b46', sw: 0.8, alpha: 0.8, cap: 'round' },
-  ],
-  soap: [
-    { k: 'rect', x: 4.6, y: 8.2, w: 14.8, h: 6.8, r: 3, fill: '#d8c9a6' },
-    { k: 'rect', x: 5.2, y: 10.1, w: 13.6, h: 6.2, r: 2.6, fill: '#f3ead4', stroke: '#ddd0b2', sw: 0.8 },
-    { k: 'rect', x: 9.3, y: 12, w: 5.4, h: 2.2, r: 1.1, fill: '#e3d7bc' },
-    { k: 'path', d: 'M6.8 11.4c1.2-.6 2.6-.9 4.2-.9', fill: 'none', stroke: '#fffdf4', sw: 0.9, cap: 'round' },
-  ],
-};
-
-/** One product's art, fitted into a size x size box at the origin. */
-export function baArt(kind: BaArt, size: number, alpha = 1): BaMark[] {
-  return [baArtAt(kind, size, 0, 0, alpha)];
-}
-
-/** One product's art, fitted into a size x size box at (x, y). */
-export function baArtAt(kind: BaArt, size: number, x: number, y: number, alpha = 1): BaMark {
-  const s = size / 24;
-  return { k: 'group', m: [s, 0, 0, s, x, y], alpha, marks: art[kind] };
-}
 
 export function baProductAt(index: number): BaProduct {
   return BA_PRODUCTS[((index % BA_PRODUCTS.length) + BA_PRODUCTS.length) % BA_PRODUCTS.length];
@@ -565,10 +494,10 @@ export function baScene(s: BaState): { marks: BaMark[]; count: number } {
     if (i < BA_PRODUCTS.length - 1) {
       marks.push(rect(16, top + BA_ROW_H - 0.5, BA_W - 32, 1, BA_HAIR));
     }
-    marks.push(rect(thumb.x, thumbY, BA_THUMB, BA_THUMB, p.tint, 14));
-    // While the item is in the air its row shows the gap it left.
+    // The row shows the product's photograph. While the item is in the air the
+    // row shows the gap it left, so the photo steps back to a faint print.
+    marks.push({ k: 'img', src: p.photo, x: thumb.x, y: thumbY, w: BA_THUMB, h: BA_THUMB, r: 14, alpha: out ? 0.14 : 1 });
     if (out) marks.push({ k: 'rect', x: thumb.x, y: thumbY, w: BA_THUMB, h: BA_THUMB, r: 14, stroke: '#ded7c6', sw: 1 });
-    marks.push(baArtAt(p.art, BA_THUMB, thumb.x, thumbY, out ? 0.18 : 1));
 
     marks.push(text(p.name, 76, top + 33, 14.5, BA_INK, 600));
     marks.push(text(p.price, 76, top + 52, 12.5, BA_MUTED, 400));
@@ -599,11 +528,7 @@ export function baScene(s: BaState): { marks: BaMark[]; count: number } {
       m,
       alpha: pose.alpha,
       marks: [
-        rect(-BA_THUMB / 2, -BA_THUMB / 2, BA_THUMB, BA_THUMB, p.tint, 14, {
-          shadow: { color: 'rgba(40,30,15,0.28)', blur: 16, dx: 0, dy: 9 },
-        } as Partial<BaMark>),
-        baArtAt(p.art, BA_THUMB, -BA_THUMB / 2, -BA_THUMB / 2),
-        { k: 'rect', x: -BA_THUMB / 2, y: -BA_THUMB / 2, w: BA_THUMB, h: BA_THUMB, r: 14, stroke: 'rgba(255,255,255,0.55)', sw: 0.8 } as BaMark,
+        { k: 'img', src: p.photo, x: -BA_THUMB / 2, y: -BA_THUMB / 2, w: BA_THUMB, h: BA_THUMB, r: 14 },
       ],
     });
   }

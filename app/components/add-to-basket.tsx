@@ -29,17 +29,40 @@ function paint(ctx: CanvasRenderingContext2D, p: string | BaGrad) {
   return g;
 }
 
-function drawMark(ctx: CanvasRenderingContext2D, m: BaMark, family: string, inherited = 1) {
+function drawMark(
+  ctx: CanvasRenderingContext2D,
+  m: BaMark,
+  family: string,
+  photo: (key: string) => HTMLImageElement | undefined,
+  inherited = 1,
+) {
   if (m.k === "group") {
     ctx.save();
     ctx.transform(m.m[0], m.m[1], m.m[2], m.m[3], m.m[4], m.m[5]);
     const alpha = inherited * (m.alpha ?? 1);
-    for (const child of m.marks) drawMark(ctx, child, family, alpha);
+    for (const child of m.marks) drawMark(ctx, child, family, photo, alpha);
     ctx.restore();
     return;
   }
   const alpha = inherited * (m.alpha ?? 1);
   if (alpha <= 0.002) return;
+
+  if (m.k === "img") {
+    const img = photo(m.src);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    ctx.roundRect(m.x, m.y, m.w, m.h, m.r ?? 0);
+    ctx.clip();
+    if (img && img.complete && img.naturalWidth > 0) {
+      ctx.drawImage(img, m.x, m.y, m.w, m.h);
+    } else {
+      ctx.fillStyle = "#ece7db";
+      ctx.fillRect(m.x, m.y, m.w, m.h);
+    }
+    ctx.restore();
+    return;
+  }
 
   if (m.k === "text") {
     ctx.save();
@@ -101,9 +124,24 @@ function drawMark(ctx: CanvasRenderingContext2D, m: BaMark, family: string, inhe
   ctx.restore();
 }
 
+/** The product photographs, loaded once and drawn as they arrive. */
+function usePhotos() {
+  const cache = useRef(new Map<string, HTMLImageElement>());
+  useEffect(() => {
+    for (const p of BA_PRODUCTS) {
+      if (cache.current.has(p.photo)) continue;
+      const img = new Image();
+      img.src = `/add-to-basket/${p.photo}.jpg`;
+      cache.current.set(p.photo, img);
+    }
+  }, []);
+  return cache;
+}
+
 export function AddToBasketPreview() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sim = useRef(baCreate());
+  const photos = usePhotos();
   const [said, setSaid] = useState("");
   const systemReduce = useReducedMotion();
   const reduce = !!systemReduce;
@@ -136,7 +174,7 @@ export function AddToBasketPreview() {
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, BA_W, BA_H);
-      for (const m of baScene(s).marks) drawMark(ctx, m, family);
+      for (const m of baScene(s).marks) drawMark(ctx, m, family, (key) => photos.current.get(key));
     };
     requestAnimationFrame(frame);
     const wheel = (event: WheelEvent) => {
