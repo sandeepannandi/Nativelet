@@ -61,7 +61,8 @@ function drawMark(ctx: CanvasRenderingContext2D, m: BaMark, family: string, inhe
     ctx.shadowOffsetX = m.shadow.dx;
     ctx.shadowOffsetY = m.shadow.dy;
   }
-  const fill = m.fill ? paint(ctx, m.fill) : null;
+  // "none" is how the scene says stroke-only; canvas would paint it black.
+  const fill = m.fill && m.fill !== "none" ? paint(ctx, m.fill) : null;
   if (m.k === "rect") {
     ctx.beginPath();
     ctx.roundRect(m.x, m.y, m.w, m.h, m.r ?? 0);
