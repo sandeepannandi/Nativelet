@@ -1,0 +1,18 @@
+{
+  "slug": "add-to-basket",
+  "files": [
+    "AddToBasket.tsx",
+    "basketMath.ts",
+    "Example.tsx",
+    "README.md",
+    "LICENSE"
+  ],
+  "title": "Add to Basket",
+  "category": "interface",
+  "dependencies": [
+    "react",
+    "react-native",
+    "@shopify/react-native-skia",
+    "react-native-gesture-handler"
+  ]
+}
