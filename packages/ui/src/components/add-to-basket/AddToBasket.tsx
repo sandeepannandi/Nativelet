@@ -125,8 +125,10 @@ function drawMark(
   }
   const paint = Skia.Paint();
   paint.setAntiAlias(true);
+  // "none" is how the scene says stroke-only; Skia would paint it black.
+  const fill = typeof m.fill === 'string' && m.fill !== 'none' ? m.fill : undefined;
   if (m.fill && typeof m.fill === 'object') paint.setShader(makeShader(m.fill));
-  else paint.setColor(skColor((typeof m.fill === 'string' ? m.fill : undefined) ?? m.stroke ?? '#000000'));
+  else paint.setColor(skColor(fill ?? m.stroke ?? '#000000'));
   paint.setAlphaf(alpha);
   if (m.stroke) {
     paint.setStyle(PaintStyle.Stroke);

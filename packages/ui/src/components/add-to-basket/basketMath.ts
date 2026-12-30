@@ -567,7 +567,7 @@ export function baScene(s: BaState): { marks: BaMark[]; count: number } {
     }
     marks.push(rect(thumb.x, thumbY, BA_THUMB, BA_THUMB, p.tint, 14));
     // While the item is in the air its row shows the gap it left.
-    if (out) marks.push({ k: 'rect', x: thumb.x, y: thumbY, w: BA_THUMB, h: BA_THUMB, r: 14, fill: 'none', stroke: '#ded7c6', sw: 1 });
+    if (out) marks.push({ k: 'rect', x: thumb.x, y: thumbY, w: BA_THUMB, h: BA_THUMB, r: 14, stroke: '#ded7c6', sw: 1 });
     marks.push(baArtAt(p.art, BA_THUMB, thumb.x, thumbY, out ? 0.18 : 1));
 
     marks.push(text(p.name, 76, top + 33, 14.5, BA_INK, 600));
@@ -603,7 +603,7 @@ export function baScene(s: BaState): { marks: BaMark[]; count: number } {
           shadow: { color: 'rgba(40,30,15,0.28)', blur: 16, dx: 0, dy: 9 },
         } as Partial<BaMark>),
         baArtAt(p.art, BA_THUMB, -BA_THUMB / 2, -BA_THUMB / 2),
-        { k: 'rect', x: -BA_THUMB / 2, y: -BA_THUMB / 2, w: BA_THUMB, h: BA_THUMB, r: 14, fill: 'none', stroke: 'rgba(255,255,255,0.55)', sw: 0.8 } as BaMark,
+        { k: 'rect', x: -BA_THUMB / 2, y: -BA_THUMB / 2, w: BA_THUMB, h: BA_THUMB, r: 14, stroke: 'rgba(255,255,255,0.55)', sw: 0.8 } as BaMark,
       ],
     });
   }
