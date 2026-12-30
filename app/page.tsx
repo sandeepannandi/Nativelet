@@ -27,6 +27,7 @@ const components = {
   waitlistenvelope: { dir: "packages/ui/src/components/waitlist-envelope", files: ["WaitlistEnvelope.tsx", "waitlistMath.ts", "Example.tsx"] },
   scratchcard: { dir: "packages/ui/src/components/scratch-card", files: ["ScratchCard.tsx", "scratchMath.ts", "scratchDesign.ts", "Example.tsx"] },
   galileo: { dir: "packages/ui/src/components/galileo-thermometer", files: ["GalileoThermometer.tsx", "galileoMath.ts", "Example.tsx"] },
+  addtobasket: { dir: "packages/ui/src/components/add-to-basket", files: ["AddToBasket.tsx", "basketMath.ts", "Example.tsx"] },
   seismo: { dir: "packages/ui/src/components/seismograph", files: ["Seismograph.tsx", "seismoMath.ts", "Example.tsx"] },
   mirror: { dir: "packages/ui/src/components/anamorphic-mirror", files: ["AnamorphicMirror.tsx", "mirrorMath.ts", "Example.tsx"] },
   tensegrity: { dir: "packages/ui/src/components/tensegrity-table", files: ["TensegrityTable.tsx", "tensegrityMath.ts", "Example.tsx"] },
@@ -186,6 +187,7 @@ export default function Home() {
     seismo: read(components.seismo.dir, components.seismo.files),
     scratchcard: read(components.scratchcard.dir, components.scratchcard.files),
     galileo: read(components.galileo.dir, components.galileo.files),
+    addtobasket: read(components.addtobasket.dir, components.addtobasket.files),
   };
   return <NativeletSite sources={sources} />;
   }
