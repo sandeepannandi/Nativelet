@@ -10,8 +10,10 @@ import {
   StrokeCap,
   StrokeJoin,
   TileMode,
+  useImage,
   useTypeface,
   type SkFont,
+  type SkImage,
   type SkPicture,
   type SkTypeface,
 } from '@shopify/react-native-skia';
@@ -87,18 +89,32 @@ function drawMark(
   c: Rec,
   m: BaMark,
   fontFor: (weight: 400 | 600 | undefined, px: number) => SkFont | null,
+  photo: (key: string) => SkImage | null,
   inherited = 1,
 ) {
   if (m.k === 'group') {
     c.save();
     c.concat(Skia.Matrix([m.m[0], m.m[2], m.m[4], m.m[1], m.m[3], m.m[5], 0, 0, 1]));
     const alpha = inherited * (m.alpha ?? 1);
-    for (const child of m.marks) drawMark(c, child, fontFor, alpha);
+    for (const child of m.marks) drawMark(c, child, fontFor, photo, alpha);
     c.restore();
     return;
   }
   const alpha = inherited * (m.alpha ?? 1);
   if (alpha <= 0.002) return;
+
+  if (m.k === 'img') {
+    const img = photo(m.src);
+    if (!img) return;
+    c.save();
+    c.clipRRect(Skia.RRectXY(Skia.XYWHRect(m.x, m.y, m.w, m.h), m.r ?? 0, m.r ?? 0), true);
+    const paint = Skia.Paint();
+    paint.setAlphaf(alpha);
+    c.drawImageRect(img, Skia.XYWHRect(0, 0, img.width(), img.height()), Skia.XYWHRect(m.x, m.y, m.w, m.h), paint);
+    paint.dispose();
+    c.restore();
+    return;
+  }
   if (m.k === 'text') {
     const font = fontFor(m.weight, m.size);
     if (!font) return;
@@ -147,6 +163,26 @@ export function AddToBasket({ size, onAdd, onFeedback, paused = false, reducedMo
   const sim = useRef(baCreate());
   const [picture, setPicture] = useState<SkPicture | null>(null);
   const [systemReduce, setSystemReduce] = useState(false);
+  // The product photographs, decoded once by Skia.
+  const mugPhoto = useImage(require('./photos/mug.jpg'));
+  const throwPhoto = useImage(require('./photos/throw.jpg'));
+  const candlePhoto = useImage(require('./photos/candle.jpg'));
+  const notebookPhoto = useImage(require('./photos/notebook.jpg'));
+  const glassPhoto = useImage(require('./photos/glass.jpg'));
+  const totePhoto = useImage(require('./photos/tote.jpg'));
+  const planterPhoto = useImage(require('./photos/planter.jpg'));
+  const soapPhoto = useImage(require('./photos/soap.jpg'));
+  const photos = useRef(new Map<string, SkImage | null>());
+  photos.current = new Map([
+    ['mug', mugPhoto],
+    ['throw', throwPhoto],
+    ['candle', candlePhoto],
+    ['notebook', notebookPhoto],
+    ['glass', glassPhoto],
+    ['tote', totePhoto],
+    ['planter', planterPhoto],
+    ['soap', soapPhoto],
+  ]);
   const regular = useTypeface(require('./fonts/Geist-Regular.ttf'));
   const semibold = useTypeface(require('./fonts/Geist-SemiBold.ttf'));
   const faces = useRef<(SkTypeface | null)[]>([]);
@@ -202,7 +238,7 @@ export function AddToBasket({ size, onAdd, onFeedback, paused = false, reducedMo
       const scene = baScene(s);
       const rec = Skia.PictureRecorder();
       const c = rec.beginRecording(bounds);
-      for (const m of scene.marks) drawMark(c, m, fontFor);
+      for (const m of scene.marks) drawMark(c, m, fontFor, (key) => photos.current.get(key) ?? null);
       setPicture(rec.finishRecordingAsPicture());
     };
     raf = requestAnimationFrame(frame);
