@@ -83,9 +83,25 @@ note "mounted via: $FOUND"
 
 read -r CX CY CW CH < <(python3 - <<'PY'
 import xml.etree.ElementTree as E, re
-n = next(n for n in E.parse('slide-out/ui.xml').iter('node') if (n.get('content-desc') or '').startswith('Slide to confirm'))
-x, y, r, b = map(int, re.findall(r'\d+', n.get('bounds')))
-print(x, y, r - x, b - y)
+root = E.parse('slide-out/ui.xml').getroot()
+parent = {c: p for p in root.iter() for c in p}
+def rect(n):
+    x, y, r, b = map(int, re.findall(r'\d+', n.get('bounds')))
+    return x, y, r - x, b - y
+# The content-desc sits on the knob, not on the card. Climb to the largest
+# ancestor that is still smaller than the screen: that is the card's own view.
+knob = next(n for n in root.iter('node') if (n.get('content-desc') or '').startswith('Slide to confirm'))
+node = knob
+while True:
+    p = parent.get(node)
+    if p is None:
+        break
+    w, h = rect(p)[2:]
+    if w >= 1000 or h >= 1000:
+        break
+    node = p
+x, y, w, h = rect(node)
+print(x, y, w, h)
 PY
 )
 note "card bounds: $CX $CY $CW $CH"
@@ -97,28 +113,29 @@ python3 -m pip install -q pillow numpy
 px() { echo $(( CX + CW * $1 / 360 )); }
 py() { echo $(( CY + CH * $1 / 220 )); }
 
-count_green() {
+# The confirm fill is the neutral interface's near-black (#18181b), so the fill
+# is measured as the share of the track band that has gone dark.
+count_fill() {
   python3 - "$1" "$CX" "$CY" "$CW" "$CH" <<'PY'
 import sys
 from PIL import Image
 import numpy as np
 path, cx, cy, cw, ch = sys.argv[1], *map(int, sys.argv[2:6])
 im = np.asarray(Image.open(path).convert('RGB')).astype(int)
-x0 = cx + int(cw * 24 / 360); x1 = cx + int(cw * 336 / 360)
+x0 = cx + int(cw * 26 / 360); x1 = cx + int(cw * 334 / 360)
 y0 = cy + int(ch * 132 / 220); y1 = cy + int(ch * 186 / 220)
 crop = im[y0:y1, x0:x1]
-r, g, b = crop[:, :, 0], crop[:, :, 1], crop[:, :, 2]
-green = (g > 70) & (g > r + 30) & (g > b + 20)
-print(round(float(green.mean()) * 100, 2))
+dark = crop.max(axis=2) < 80
+print(round(float(dark.mean()) * 100, 2))
 PY
 }
 
-BEFORE=$(count_green "$OUT/01-initial.png")
+BEFORE=$(count_fill "$OUT/01-initial.png")
 note "confirm fill before: $BEFORE%"
 python3 - "$BEFORE" <<'PY'
 import sys
 v = float(sys.argv[1])
-raise SystemExit(0 if v < 2 else 'the track was already green before the drag')
+raise SystemExit(0 if v < 2 else 'the track was already filled before the drag')
 PY
 
 # Drag the knob from its rest position into the socket. The release lands inside
@@ -128,7 +145,7 @@ echo "drag $SX,$SY -> $EX,$SY"
 adb shell input swipe "$SX" "$SY" "$EX" "$SY" 520
 sleep 2
 adb exec-out screencap -p > "$OUT/02-dragged.png"
-AFTER=$(count_green "$OUT/02-dragged.png")
+AFTER=$(count_fill "$OUT/02-dragged.png")
 note "confirm fill after the drag: $AFTER%"
 python3 - "$AFTER" <<'PY'
 import sys
@@ -140,7 +157,7 @@ PY
 adb shell input tap "$(px 180)" "$(py 100)"
 sleep 2
 adb exec-out screencap -p > "$OUT/03-reset.png"
-BACK=$(count_green "$OUT/03-reset.png")
+BACK=$(count_fill "$OUT/03-reset.png")
 note "confirm fill after the reset: $BACK%"
 python3 - "$BACK" <<'PY'
 import sys
@@ -149,3 +166,4 @@ raise SystemExit(0 if v < 6 else 'the confirm fill did not drain after the tap')
 PY
 
 echo "Slide to Confirm: mounted, dragged, latched, confirmed and reset on the emulator"
+
