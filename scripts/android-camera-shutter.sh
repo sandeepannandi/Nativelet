@@ -24,7 +24,14 @@ for i in $(seq 1 24); do
   if grep -q 'Camera shutter' "$OUT/ui.xml"; then FOUND=1; break; fi
 done
 adb exec-out screencap -p > "$OUT/01-initial.png"
-if [ -z "$FOUND" ]; then echo "Camera Shutter never mounted"; grep -o 'content-desc="[^"]*"' "$OUT/ui.xml" | sort -u | head -20 || true; exit 1; fi
+echo "--- dumps so far: $(ls -1 "$OUT"/ui*.xml 2>/dev/null | wc -l)"
+echo "--- content-desc on screen:"
+grep -o 'content-desc="[^"]*"' "$OUT/ui.xml" 2>/dev/null | sort -u | head -20 || true
+echo "--- text on screen:"
+grep -o 'text="[^"]*"' "$OUT/ui.xml" 2>/dev/null | sort -u | head -20 || true
+echo "--- focused activity: $(adb shell dumpsys activity activities 2>/dev/null | grep -m1 mResumedActivity | cut -c1-160)"
+if [ -z "$FOUND" ]; then echo "Camera Shutter never mounted"; exit 1; fi
+echo "--- card found"
 python3 -m pip install -q pillow numpy
 read -r CX CY CW CH < <(python3 - <<'PY'
 import xml.etree.ElementTree as E,re
