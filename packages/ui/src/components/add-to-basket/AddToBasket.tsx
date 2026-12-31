@@ -172,7 +172,6 @@ export function AddToBasket({ size, onAdd, onFeedback, paused = false, reducedMo
   const totePhoto = useImage(require('./photos/tote.jpg'));
   const planterPhoto = useImage(require('./photos/planter.jpg'));
   const soapPhoto = useImage(require('./photos/soap.jpg'));
-  const basketPhoto = useImage(require('./photos/basket.png'));
   const photos = useRef(new Map<string, SkImage | null>());
   photos.current = new Map([
     ['mug', mugPhoto],
@@ -183,7 +182,6 @@ export function AddToBasket({ size, onAdd, onFeedback, paused = false, reducedMo
     ['tote', totePhoto],
     ['planter', planterPhoto],
     ['soap', soapPhoto],
-    ['basket', basketPhoto],
   ]);
   const regular = useTypeface(require('./fonts/Geist-Regular.ttf'));
   const semibold = useTypeface(require('./fonts/Geist-SemiBold.ttf'));
