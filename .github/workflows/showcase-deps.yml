@@ -1,0 +1,26 @@
+name: Showcase Orrery dependencies
+on:
+  push:
+    branches: [fix/showcase-orrery-deps]
+permissions:
+  contents: write
+jobs:
+  deps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/showcase-orrery-deps
+      - name: Copy the verified showcase manifest and lockfile
+        run: |
+          git fetch --depth=1 origin fix/camera-shutter-fonts
+          git checkout FETCH_HEAD -- apps/showcase/package.json apps/showcase/package-lock.json
+          git config user.name "Sandeepan Nandi"
+          git config user.email "24155652@kiit.ac.in"
+          git add apps/showcase/package.json apps/showcase/package-lock.json
+          git diff --cached --quiet && echo "nothing to do" && exit 0
+          git commit -m "Add the Orrery dependencies to the showcase app"
+          git push origin HEAD:fix/showcase-orrery-deps
+      - name: Show the added dependencies
+        run: node -e "const p=require('./apps/showcase/package.json');console.log(JSON.stringify(p.dependencies,null,1))"
