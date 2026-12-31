@@ -22,12 +22,13 @@ adb shell am start -W -a android.intent.action.VIEW -d 'nativelet-showcase:///sl
 dump_ui() { adb shell rm -f /sdcard/slide.xml; adb shell uiautomator dump /sdcard/slide.xml >/dev/null 2>&1 || return 1; adb pull /sdcard/slide.xml "$OUT/ui.xml" >/dev/null 2>&1; }
 
 FOUND=""
-for i in $(seq 1 24); do
+for i in $(seq 1 30); do
   sleep 5
   dump_ui || continue
   if grep -q 'Slide to confirm' "$OUT/ui.xml"; then FOUND=1; break; fi
 done
 adb exec-out screencap -p > "$OUT/01-initial.png"
+echo "mount dumps taken: $i"
 if [ -z "$FOUND" ]; then
   echo "Slide to Confirm never mounted"
   echo "dumps taken: $i"
@@ -43,7 +44,9 @@ x, y, r, b = map(int, re.findall(r'\d+', n.get('bounds')))
 print(x, y, r - x, b - y)
 PY
 )
+echo "mounted on dump $i"
 echo "card bounds: $CX $CY $CW $CH"
+grep -o 'content-desc="Slide[^"]*"' "$OUT/ui.xml" | head -2 | cut -c1-120 || true
 
 python3 -m pip install -q pillow numpy
 
