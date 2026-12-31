@@ -4,6 +4,7 @@
   "main": "expo-router/entry",
   "dependencies": {
     "@expo/metro-runtime": "~57.0.16",
+    "@react-three/fiber": "^9.8.2",
     "@shopify/react-native-skia": "2.6.2",
     "expo": "~57.0.27",
     "expo-blur": "~57.0.3",
@@ -23,7 +24,8 @@
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "~4.26.0",
     "react-native-web": "^0.21.2",
-    "react-native-worklets": "0.10.1"
+    "react-native-worklets": "0.10.1",
+    "three": "^0.169.0"
   },
   "devDependencies": {
     "@types/react": "~19.2.2",
