@@ -9,8 +9,12 @@ PKG=com.anonymous.nativeletshowcase
 dump_diag() {
   adb logcat -b all -d > "$OUT/exit-logcat.txt" 2>&1 || true
   echo "=== diagnostics ==="
-  grep -E "am_crash|am_anr|Fatal signal|FATAL EXCEPTION|AndroidRuntime: Shutting down VM|ReactNativeJS|Skia|RNSkia" "$OUT/exit-logcat.txt" | grep -vE "uiautomator|chatty" | head -80 | cut -c1-240 || true
+  grep -E "am_crash|am_anr|Fatal signal|FATAL EXCEPTION|AndroidRuntime: Shutting down VM|ReactNativeJS" "$OUT/exit-logcat.txt" | grep -vE "uiautomator|chatty" | head -12 | cut -c1-200 || true
   echo "--- app pid now: $(adb shell pidof $PKG 2>&1 | head -1)"
+  # The last thing in the log, so the tail of the job shows what the screen held.
+  echo "=== SCREEN: dumps=$(ls -1 "$OUT"/ui*.xml 2>/dev/null | wc -l) resumed=$(adb shell dumpsys activity activities 2>/dev/null | grep -m1 mResumedActivity | tr -d '\r' | cut -c1-120)"
+  echo "=== DESC: $(grep -o 'content-desc="[^"]*"' "$OUT/ui.xml" 2>/dev/null | sort -u | head -8 | tr '\n' ' ' | cut -c1-300)"
+  echo "=== TEXT: $(grep -o 'text="[^"]*"' "$OUT/ui.xml" 2>/dev/null | sort -u | head -8 | tr '\n' ' ' | cut -c1-300)"
 }
 trap dump_diag EXIT
 adb install -r "$1"
