@@ -44,7 +44,6 @@ export default function ShowcaseHome() {
 <Link href="/orrery" style={styles.note}>Orrery →</Link>
     <Link href="/waitlist-envelope" style={styles.note}>Waitlist Envelope →</Link>
     <Link href="/scratch-card" style={styles.note}>New: Scratch Card →</Link>
-    <Link href="/camera-shutter" style={styles.note}>New: Camera Shutter →</Link>
     <Link href="/add-to-basket" style={styles.note}>Add to Basket →</Link>
     <Link href="/compass" style={styles.note}>Liquid Compass →</Link>
     <Link href="/seismograph" style={styles.note}>Seismograph →</Link>
