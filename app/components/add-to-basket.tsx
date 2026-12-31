@@ -134,6 +134,10 @@ function usePhotos() {
       img.src = `/add-to-basket/${p.photo}.jpg`;
       cache.current.set(p.photo, img);
     }
+    // The basket is a cutout, so it keeps its alpha.
+    const basket = new Image();
+    basket.src = "/add-to-basket/basket.png";
+    cache.current.set("basket", basket);
   }, []);
   return cache;
 }
