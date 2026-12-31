@@ -35,7 +35,6 @@ const COVERS: Partial<Record<ComponentId, string>> = {
   zipper: "/zipper-cover.svg",
   galileo: "/galileo-cover.svg",
   addtobasket: "/add-to-basket-cover.png",
-  shutter: "/camera-shutter-cover.png",
 };
 
 const IDS = Object.keys(META) as ComponentId[];

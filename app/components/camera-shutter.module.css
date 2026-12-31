@@ -1,7 +1,0 @@
-.stage{display:flex;flex-direction:column;align-items:center;width:100%;padding:8px 0}
-.frame{position:relative;width:360px;max-width:100%}
-.canvas{display:block;width:100%;height:auto;border-radius:18px;touch-action:none;cursor:crosshair;background:#0d1012;box-shadow:0 1px 0 #ffffff14 inset,0 16px 38px #18181b1f,0 0 0 1px #e7e2d8}
-.canvas:focus-visible{outline:2px solid #4a5058;outline-offset:4px}
-.said{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.srOnly{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.legend{display:flex;gap:18px;margin-top:10px;color:#8a8375;font-size:12px;letter-spacing:.01em}
