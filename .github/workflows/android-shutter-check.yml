@@ -20,7 +20,7 @@ jobs:
           java-version: 17
       - name: Install showcase deps
         working-directory: apps/showcase
-        run: npm ci
+        run: npm install --no-audit --no-fund
       - name: Prebuild native project
         working-directory: apps/showcase
         run: npx expo prebuild --platform android --no-install --clean
