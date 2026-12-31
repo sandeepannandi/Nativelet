@@ -44,9 +44,6 @@ export const BA_INK = '#22211d';
 export const BA_MUTED = '#8a8375';
 export const BA_HAIR = '#ece7db';
 export const BA_PAPER = '#fffdf9';
-export const BA_WOOD = ['#d2a271', '#a4713f'] as const;
-export const BA_RIM = '#bb8550';
-export const BA_MOUTH = '#5b3a20';
 
 export type BaGrad = {
   radial?: boolean;
@@ -85,10 +82,15 @@ export const BA_ADD_X = BA_W - 16 - BA_ADD_W;
 export const BA_BAR_H = 80;
 export const BA_LIST_H = BA_H - BA_BAR_H;
 
-/** The basket: a woven half-basket sitting in the bar, mouth up. */
+/** The basket: a photograph of a woven basket, mouth up, sitting in the bar. */
 export const BA_BASKET = { cx: 296, rimY: 398, botY: 448, halfTop: 38, halfBot: 28 };
-/** Where a caught item goes: just inside the mouth, behind the front wall. */
-export const BA_MOUTH_AT = { x: BA_BASKET.cx, y: BA_BASKET.rimY + 6 };
+/** Where the photograph sits, and where its opening is inside that box. */
+export const BA_BASKET_IMG = { x: 262, y: 382, w: 68, h: 64, mouthX: 0.43, mouthY: 0.44 };
+/** Where a caught item goes: into the basket's opening. */
+export const BA_MOUTH_AT = {
+  x: BA_BASKET_IMG.x + BA_BASKET_IMG.w * BA_BASKET_IMG.mouthX,
+  y: BA_BASKET_IMG.y + BA_BASKET_IMG.h * BA_BASKET_IMG.mouthY,
+};
 
 export function baContentHeight() {
   return BA_PAD_TOP + BA_PRODUCTS.length * BA_ROW_H + BA_PAD_BOTTOM;
@@ -444,38 +446,6 @@ function ellipse(cx: number, cy: number, rx: number, ry: number) {
   return `M${cx - rx} ${cy}a${rx} ${ry} 0 1 0 ${rx * 2} 0a${rx} ${ry} 0 1 0 ${-rx * 2} 0`;
 }
 
-function basketMarks(_s: BaState): BaMark[] {
-  const { cx, rimY, botY, halfTop, halfBot } = BA_BASKET;
-  const marks: BaMark[] = [];
-  const body = `M${cx - halfTop + 1} ${rimY} C${cx - halfTop + 4} ${rimY + 16} ${cx - halfBot - 5} ${botY - 9} ${cx - halfBot} ${botY} L${cx + halfBot} ${botY} C${cx + halfBot + 5} ${botY - 9} ${cx + halfTop - 4} ${rimY + 16} ${cx + halfTop - 1} ${rimY} Z`;
-  marks.push({
-    k: 'path',
-    d: body,
-    fill: { x0: cx, y0: rimY, x1: cx, y1: botY, stops: [[0, '#d9a874'], [0.55, BA_WOOD[0]], [1, BA_WOOD[1]]] },
-    shadow: { color: 'rgba(60,40,20,0.22)', blur: 14, dx: 0, dy: 6 },
-  });
-  // Woven bands, sagging with the wall.
-  for (let k = 1; k <= 3; k += 1) {
-    const y = rimY + (botY - rimY) * (k / 4.2);
-    const f = (y - rimY) / (botY - rimY);
-    const hw = halfTop + (halfBot - halfTop) * f - 4;
-    marks.push({ k: 'path', d: `M${cx - hw} ${y} Q${cx} ${y + 2.6} ${cx + hw} ${y}`, fill: 'none', stroke: '#7d5127', sw: 1.2, alpha: 0.26 });
-    marks.push({ k: 'path', d: `M${cx - hw} ${y + 2.2} Q${cx} ${y + 4.8} ${cx + hw} ${y + 2.2}`, fill: 'none', stroke: '#efc79a', sw: 0.9, alpha: 0.25 });
-  }
-  for (let k = -2; k <= 2; k += 1) {
-    const x = cx + k * 14;
-    marks.push({ k: 'path', d: `M${x} ${rimY + 3} L${cx + k * 10} ${botY - 2}`, fill: 'none', stroke: '#7d5127', sw: 0.9, alpha: 0.18 });
-  }
-  // The rim is a ring seen from slightly above: a lit outer edge, a dark mouth.
-  marks.push({ k: 'path', d: ellipse(cx, rimY, halfTop + 1, 9), fill: BA_RIM });
-  marks.push({ k: 'path', d: ellipse(cx, rimY + 0.6, halfTop - 2, 7.4), fill: '#c08b56' });
-  marks.push({ k: 'path', d: ellipse(cx, rimY + 0.4, halfTop - 6, 5.6), fill: '#432a15' });
-  marks.push({ k: 'path', d: `M${cx - halfTop + 3} ${rimY - 4.4} Q${cx} ${rimY - 8.6} ${cx + halfTop - 3} ${rimY - 4.4}`, fill: 'none', stroke: '#f0d0a6', sw: 1.3, alpha: 0.55, cap: 'round' });
-  // The front wall's lip, so a caught item drops behind something.
-  marks.push({ k: 'path', d: `M${cx - halfTop + 2} ${rimY + 1} Q${cx} ${rimY + 7.4} ${cx + halfTop - 2} ${rimY + 1}`, fill: 'none', stroke: '#8a5a2c', sw: 1.1, alpha: 0.28 });
-  return marks;
-}
-
 export function baScene(s: BaState): { marks: BaMark[]; count: number } {
   const marks: BaMark[] = [];
   marks.push(rect(0, 0, BA_W, BA_H, BA_PAPER, 0));
@@ -533,23 +503,30 @@ export function baScene(s: BaState): { marks: BaMark[]; count: number } {
     });
   }
 
-  // The basket, squashed about its foot.
-  const sx = 1 + 0.15 * s.squash;
-  const sy = 1 - 0.19 * s.squash;
-  const px = BA_BASKET.cx;
-  const py = BA_BASKET.botY;
-  marks.push({ k: 'group', m: [sx, 0, 0, sy, px - sx * px, py - sy * py], marks: basketMarks(s) });
+  // The basket, squashed about its foot. It is drawn after the flights, so an
+  // item crossing the rim disappears into the photograph's opening.
+  const sx = 1 + 0.13 * s.squash;
+  const sy = 1 - 0.17 * s.squash;
+  const px = BA_BASKET_IMG.x + BA_BASKET_IMG.w / 2;
+  const py = BA_BASKET_IMG.y + BA_BASKET_IMG.h;
+  marks.push({
+    k: 'group',
+    m: [sx, 0, 0, sy, px - sx * px, py - sy * py],
+    marks: [
+      { k: 'img', src: 'basket', x: BA_BASKET_IMG.x, y: BA_BASKET_IMG.y, w: BA_BASKET_IMG.w, h: BA_BASKET_IMG.h },
+    ],
+  });
 
   if (s.ripple >= 0) {
     const e = Math.min(1, s.ripple / 0.52);
     const r = 12 + 34 * e;
-    marks.push({ k: 'path', d: ellipse(BA_BASKET.cx, BA_BASKET.rimY - 2, r, r * 0.34), fill: 'none', stroke: '#ffffff', sw: 2, alpha: 0.55 * (1 - e) });
-    marks.push({ k: 'path', d: ellipse(BA_BASKET.cx, BA_BASKET.rimY - 2, r * 0.6, r * 0.2), fill: 'none', stroke: '#e9c79a', sw: 1.4, alpha: 0.4 * (1 - e) });
+    marks.push({ k: 'path', d: ellipse(BA_MOUTH_AT.x, BA_MOUTH_AT.y, r, r * 0.4), stroke: '#ffffff', sw: 2, alpha: 0.5 * (1 - e) });
+    marks.push({ k: 'path', d: ellipse(BA_MOUTH_AT.x, BA_MOUTH_AT.y, r * 0.6, r * 0.24), stroke: '#e9c79a', sw: 1.4, alpha: 0.35 * (1 - e) });
   }
 
   // The count, which takes the same impulse as the basket but rings longer.
-  const badgeX = BA_BASKET.cx + 40;
-  const badgeY = BA_BASKET.rimY - 14;
+  const badgeX = BA_BASKET_IMG.x + BA_BASKET_IMG.w - 4;
+  const badgeY = BA_BASKET_IMG.y + 4;
   const pop = 1 + 0.42 * s.pop;
   if (s.count > 0) marks.push({
     k: 'group',
