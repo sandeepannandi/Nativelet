@@ -1,19 +1,19 @@
 # Slide to Confirm
 
-A payment card with a machined track and a knob in a well at its left end. Drag the knob and it follows your finger on a damped spring rather than an offset. A magnet sits in the socket at the right end: inside its field the knob creeps ahead of your finger, leans toward the socket and, when the field is strong enough, leaves your hand and clicks in by itself. Release outside the field and the knob springs back and the track takes the hit. Once it seats, the confirm fill sweeps across the track, the grip turns into a check and a ring pulses out. Tap to reset.
+A payment card in a neutral interface palette: one hairline border, one quiet shadow, a muted track and a solid knob. Drag the knob and it follows your finger on a damped spring rather than an offset. A magnet sits in the socket at the right end: inside its field the knob creeps ahead of your finger and, close enough, leaves your hand and clicks in. Release outside the field and the knob springs back and the track takes the hit. Once it seats, the track fills from the socket backwards and the grip becomes a check. Tap to reset.
 
 Nothing here is a tween between two poses.
 
 ```
 x'' = -k (x - finger) - c x' + M / max(8, d)^2,   d = latch - x
-M = 3.0e6, capture radius 66 pt, hold 46 pt
+M = 3.0e6, capture radius 62 pt, hold 44 pt
 track'' = -150 track - 10 track'   after an impact
 ```
 
 - **The knob is a spring, not an offset.** It lags a fast drag, keeps up with a slow one, settles when you stop, and comes back with an overshoot that the track absorbs.
-- **The magnet is a force.** Its pull is one over distance squared, so it is a gentle tug at the edge of the field and violent near the socket. Inside about 30 points of the socket it beats your finger's hold and takes the knob in on its own, with the finger still down.
+- **The magnet is a force, and it is felt rather than drawn.** Its pull is one over distance squared, so it is a gentle tug at the edge of the field and violent near the socket; the knob's shadow deepens and trails as it is pulled, and a single hairline ring tightens around the socket. Inside about 30 points of the socket it beats your finger's hold and takes the knob in on its own, with the finger still down.
 - **The socket is a detent.** The knob crosses it, bounces off the seat once, rings the track, and only then confirms. The confirm count can only go up once per seating.
-- **The field is drawn from the field.** Three curves from the knob to the socket carry filings that stream toward the magnet, faster the stronger the pull, and the knob carries a charge ring showing how much of the field is on it.
+- **The track tells you where you are.** A muted trail follows the knob, the label wipes away as it advances, and the confirm fill sweeps in from the socket.
 - **Reduce Motion** keeps every state and drops the bounce.
 
 Props: `size`, `onConfirm`, `onReset`, `onFeedback` (`catch` when the magnet takes the knob, `confirm` when it seats, for haptics), `paused`, `reducedMotion`, `style`. The card is one accessible element with a label, a value that speaks the state, and an activate action that confirms or resets.

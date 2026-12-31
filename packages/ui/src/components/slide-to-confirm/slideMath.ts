@@ -84,29 +84,29 @@ export const SC_W = 360;
 export const SC_H = 220;
 
 /** The track: a capsule with a machined well inside it. */
-export const SC_TRACK = { x: 20, y: 126, w: 320, h: 66 };
-export const SC_KNOB_R = 25;
+export const SC_TRACK = { x: 20, y: 124, w: 320, h: 56 };
+export const SC_KNOB_R = 22;
 export const SC_KNOB_Y = SC_TRACK.y + SC_TRACK.h / 2;
 /** Where the knob rests. */
-export const SC_START = SC_TRACK.x + 33;
+export const SC_START = SC_TRACK.x + 28;
 /** The socket the knob seats into. */
-export const SC_LATCH = SC_TRACK.x + SC_TRACK.w - 33;
+export const SC_LATCH = SC_TRACK.x + SC_TRACK.w - 28;
 export const SC_TRAVEL = SC_LATCH - SC_START;
 
 /** How far from the socket the magnet starts to bite, in points. */
-export const SC_CAPTURE = 66;
+export const SC_CAPTURE = 62;
 /** Release closer than this and the magnet takes the knob in by itself. */
-export const SC_HOLD = 46;
+export const SC_HOLD = 44;
 /** The knob is grabbed only inside this radius around it. */
 export const SC_GRAB_R = SC_KNOB_R + 16;
 
-export const SC_INK = '#232019';
-export const SC_MUTED = '#9a917f';
-export const SC_PAPER = '#f8f4ec';
-export const SC_HAIR = '#e0d7c6';
-export const SC_WELL = ['#e7dfcf', '#efe8d9'] as const;
-export const SC_BRASS = '#b8893c';
-export const SC_ACCENT = '#17694a';
+export const SC_INK = '#09090b';
+export const SC_MUTED = '#71717a';
+export const SC_PAPER = '#ffffff';
+export const SC_HAIR = '#e4e4e7';
+export const SC_WELL = ['#f4f4f5', '#f4f4f5'] as const;
+export const SC_BRASS = '#a1a1aa';
+export const SC_ACCENT = '#18181b';
 
 /* ---------------------------------------------------------------- physics */
 
@@ -412,215 +412,95 @@ export function scKnobRadius(s: ScState) {
 
 /* ----------------------------------------------------------------- scene */
 
+/** A single chevron, the way lucide draws one. */
+function chevron(cx: number, cy: number, size: number, dir: number) {
+  return `M${(cx - size * 0.35 * dir).toFixed(2)} ${(cy - size).toFixed(2)}L${(cx + size * 0.65 * dir).toFixed(2)} ${cy.toFixed(2)}L${(cx - size * 0.35 * dir).toFixed(2)} ${(cy + size).toFixed(2)}`;
+}
+
 export function scScene(s: ScState): { marks: ScMark[]; phase: ScPhase; progress: number } {
   const marks: ScMark[] = [];
   const knobR = scKnobRadius(s);
   const knobY = SC_KNOB_Y;
   const progress = scProgress(s);
   const fill = clamp01(s.fill);
-
-  /* the card */
-  marks.push({
-    k: 'rect',
-    x: 0,
-    y: 0,
-    w: SC_W,
-    h: SC_H,
-    r: 18,
-    fill: { x0: 0, y0: 0, x1: 0, y1: SC_H, stops: [[0, '#fbf8f1'], [1, SC_PAPER]] },
-  });
-  marks.push({ k: 'rect', x: 0.5, y: 0.5, w: SC_W - 1, h: SC_H - 1, r: 18, stroke: '#eae2d2', sw: 1, alpha: 0.9 });
-
-  /* the amount */
-  const amountFill = mix(SC_INK, SC_ACCENT, fill);
-  marks.push({ k: 'text', text: 'TOTAL', x: 20, y: 42, size: 10, weight: 600, fill: SC_MUTED });
-  marks.push({ k: 'text', text: '\u20b92,480', x: 20, y: 80, size: 28, weight: 600, fill: amountFill });
-  marks.push({ k: 'text', text: 'Order 1042', x: SC_W - 20, y: 42, size: 10, weight: 600, fill: SC_MUTED, align: 'right' });
-  marks.push({ k: 'text', text: 'HDFC \u00b7\u00b7\u00b7\u00b7 4242', x: SC_W - 20, y: 62, size: 11, weight: 400, fill: SC_MUTED, align: 'right' });
-
-  /* the control, which flexes as one piece when the track is hit */
-  const control: ScMark[] = [];
+  const field = s.field;
+  const seat = clamp01(s.seat);
   const T = SC_TRACK;
 
-  // the capsule
-  control.push({
-    k: 'rect',
-    x: T.x,
-    y: T.y,
-    w: T.w,
-    h: T.h,
-    r: T.h / 2,
-    fill: { x0: 0, y0: T.y, x1: 0, y1: T.y + T.h, stops: [[0, '#efe8d9'], [1, '#e6ddcb']] },
-    shadow: { color: 'rgba(90,74,48,0.13)', blur: 10, dx: 0, dy: 3 },
-  });
-  control.push({ k: 'rect', x: T.x + 0.5, y: T.y + 0.5, w: T.w - 1, h: T.h - 1, r: (T.h - 1) / 2, stroke: '#d8cfba', sw: 1, alpha: 0.85 });
+  /* the card: one hairline border, one quiet shadow */
+  marks.push({ k: 'rect', x: 0.5, y: 0.5, w: SC_W - 1, h: SC_H - 1, r: 12, fill: SC_PAPER, stroke: SC_HAIR, sw: 1 });
+  marks.push({ k: 'text', text: 'Total', x: 20, y: 40, size: 12, weight: 400, fill: SC_MUTED });
+  marks.push({ k: 'text', text: '\u20b92,480', x: 20, y: 78, size: 28, weight: 600, fill: SC_INK });
+  marks.push({ k: 'text', text: 'Order 1042', x: SC_W - 20, y: 40, size: 12, weight: 400, fill: SC_MUTED, align: 'right' });
+  marks.push({ k: 'rect', x: SC_W - 132, y: 54, w: 112, h: 24, r: 999, fill: '#f4f4f5' });
+  marks.push({ k: 'text', text: 'HDFC \u00b7\u00b7\u00b7\u00b7 4242', x: SC_W - 76, y: 70, size: 10, weight: 400, fill: SC_MUTED, align: 'center' });
 
-  // the machined well inside it
-  const wx = T.x + 5;
-  const wy = T.y + 5;
-  const ww = T.w - 10;
-  const wh = T.h - 10;
-  control.push({
-    k: 'rect',
-    x: wx,
-    y: wy,
-    w: ww,
-    h: wh,
-    r: wh / 2,
-    fill: { x0: 0, y0: wy, x1: 0, y1: wy + wh, stops: [[0, '#ded4bf'], [1, '#eae2d0']] },
-  });
-  control.push({ k: 'rect', x: wx, y: wy, w: ww, h: wh * 0.5, r: wh / 2, fill: { x0: 0, y0: wy, x1: 0, y1: wy + wh * 0.5, stops: [[0, 'rgba(58,44,22,0.10)'], [1, 'rgba(58,44,22,0)']] } });
+  const control: ScMark[] = [];
 
-  // the confirm fill sweeps in from the socket
+  /* the track */
+  control.push({ k: 'rect', x: T.x, y: T.y, w: T.w, h: T.h, r: T.h / 2, fill: '#f4f4f5' });
+  control.push({ k: 'rect', x: T.x + 0.5, y: T.y + 0.5, w: T.w - 1, h: T.h - 1, r: (T.h - 1) / 2, stroke: SC_HAIR, sw: 1 });
+
+  /* the trail the knob leaves behind it */
+  if (s.x > SC_START + 1 && fill < 0.99) {
+    control.push({ k: 'rect', x: SC_START - 12, y: T.y + 8, w: s.x - SC_START + 12, h: T.h - 16, r: (T.h - 16) / 2, fill: '#e4e4e7', alpha: 1 - fill });
+  }
+
+  /* the confirm fill sweeps in from the socket */
   if (fill > 0.002) {
+    const ww = T.w - 8;
+    const wh = T.h - 8;
     const cw = ww * fill;
-    control.push({
-      k: 'group',
-      m: [1, 0, 0, 1, 0, 0],
-      marks: [
-        {
-          k: 'rect',
-          x: wx + ww - cw,
-          y: wy,
-          w: cw,
-          h: wh,
-          r: wh / 2,
-          fill: { x0: wx + ww - cw, y0: wy, x1: wx + ww, y1: wy + wh, stops: [[0, '#1d7a56'], [1, SC_ACCENT]] },
-        },
-        { k: 'rect', x: wx + ww - cw, y: wy + 2, w: Math.max(0, cw - 4), h: wh * 0.38, r: wh * 0.19, fill: 'rgba(255,255,255,0.10)' },
-      ],
-    });
+    control.push({ k: 'rect', x: T.x + 4 + ww - cw, y: T.y + 4, w: cw, h: wh, r: wh / 2, fill: SC_ACCENT });
   }
 
-  // ticks along the floor of the well, brightening as the knob passes them
-  for (let tx = SC_START + 18; tx < SC_LATCH - 6; tx += 17) {
-    const passed = clamp01((s.x - tx + 40) / 60);
-    const a = (0.12 + 0.24 * passed) * (1 - fill);
-    control.push({ k: 'rect', x: tx, y: wy + wh - 15, w: 1.5, h: 6, r: 0.75, fill: SC_BRASS, alpha: a });
-  }
-
-  // the label
-  const labelAlpha = (1 - clamp01(progress * 1.5)) * (1 - fill);
+  /* the label, centred in the track */
+  const labelAlpha = (1 - clamp01(progress * 2.6)) * (1 - fill);
   if (labelAlpha > 0.01) {
-    control.push({ k: 'text', text: 'SLIDE TO CONFIRM', x: T.x + T.w / 2 + 10, y: knobY + 4, size: 11, weight: 600, fill: '#8d8168', align: 'center', alpha: labelAlpha });
+    control.push({ k: 'text', text: 'Slide to confirm', x: T.x + T.w / 2, y: knobY + 4.5, size: 13, weight: 400, fill: SC_MUTED, align: 'center', alpha: labelAlpha });
   }
-  if (fill > 0.5) {
-    control.push({ k: 'text', text: 'CONFIRMED', x: T.x + T.w / 2 - 8, y: knobY + 4, size: 11, weight: 600, fill: '#ffffff', align: 'center', alpha: clamp01((fill - 0.5) / 0.4) * 0.92 });
-  }
-
-  /* the socket and its field */
-  const field = s.field;
-  const socketR = 26;
-  if (field > 0.01) {
-    control.push({
-      k: 'circ',
-      x: SC_LATCH,
-      y: knobY,
-      r: socketR + 16,
-      fill: { radial: true, x0: SC_LATCH, y0: knobY, radius: socketR + 16, stops: [[0, 'rgba(184,137,60,0.30)'], [1, 'rgba(184,137,60,0)']] },
-      alpha: 0.45 + field * 0.55,
-    });
-  }
-  control.push({ k: 'circ', x: SC_LATCH, y: knobY, r: socketR, fill: { radial: true, x0: SC_LATCH - 6, y0: knobY - 8, radius: socketR * 1.6, stops: [[0, '#cfc4ad'], [1, '#b3a68c']] } });
-  control.push({ k: 'circ', x: SC_LATCH, y: knobY, r: socketR - 1, stroke: '#a2947a', sw: 1, alpha: 0.8 });
-  control.push({ k: 'circ', x: SC_LATCH, y: knobY, r: socketR - 6, stroke: SC_BRASS, sw: 1.2, alpha: 0.35 + field * 0.4 });
-  control.push({ k: 'circ', x: SC_LATCH, y: knobY, r: 3.4, fill: SC_BRASS, alpha: 0.28 + field * 0.45 });
-
-  // field lines: filings that stream toward the socket
-  if (field > 0.02 && s.phase !== 'confirmed') {
-    const gap = SC_LATCH - s.x;
-    if (gap > 4) {
-      for (const bow of [34, 0, -26]) {
-        const x0 = s.x + knobR * 0.86;
-        const x1 = SC_LATCH - 6;
-        const mx = (x0 + x1) / 2;
-        const my = knobY - bow;
-        const d = `M${x0.toFixed(2)} ${knobY.toFixed(2)}Q${mx.toFixed(2)} ${my.toFixed(2)} ${x1.toFixed(2)} ${knobY.toFixed(2)}`;
-        control.push({ k: 'path', d, stroke: SC_BRASS, sw: 1.5, alpha: 0.16 + field * 0.62 });
-        const dots = 5;
-        const speed = 0.22 + field * 1.5;
-        for (let i = 0; i < dots; i++) {
-          const t = (i / dots + (s.time * speed) % 1) % 1;
-          const q = quadPoint(x0, knobY, mx, my, x1, knobY, t);
-          control.push({ k: 'circ', x: q.x, y: q.y, r: 1.5, fill: SC_BRASS, alpha: (0.18 + field * 0.62) * (1 - Math.abs(t - 0.5) * 0.7) });
-        }
-      }
-    }
+  if (fill > 0.45) {
+    control.push({ k: 'text', text: 'Confirmed', x: T.x + T.w / 2, y: knobY + 4.5, size: 13, weight: 600, fill: '#ffffff', align: 'center', alpha: clamp01((fill - 0.45) / 0.35) });
   }
 
-  /* the knob */
-  const lean = s.phase === 'confirmed' ? 0 : s.lean * 0.18;
-  const knobGroup: ScMark[] = [];
-  knobGroup.push({
-    k: 'circ',
-    x: s.x + 1,
-    y: knobY + 3,
-    r: knobR,
-    fill: 'rgba(70,56,32,0.20)',
-    shadow: { color: 'rgba(70,56,32,0.22)', blur: 8, dx: 0, dy: 2 },
-  });
-  knobGroup.push({
+  /* the socket: a muted well, and a ring that tightens as the magnet takes hold */
+  const socketR = 22;
+  if (s.seat < 0.25) {
+    control.push({ k: 'circ', x: SC_LATCH, y: knobY, r: socketR, fill: '#fafafa' });
+    control.push({ k: 'circ', x: SC_LATCH, y: knobY, r: socketR - 0.5, stroke: SC_HAIR, sw: 1 });
+  }
+  if (field > 0.01 && s.phase !== 'confirmed') {
+    control.push({ k: 'circ', x: SC_LATCH, y: knobY, r: socketR + 5 + field * 3, stroke: '#d4d4d8', sw: 1.5, alpha: 0.35 + field * 0.5 });
+  }
+
+  /* the knob: a solid control that leans into the field and inverts when it seats */
+  const lean = s.phase === 'confirmed' ? 0 : s.lean * 0.12;
+  const body = '#ffffff';
+  const edge = mix('#d4d4d8', '#ffffff', seat);
+  const knob: ScMark[] = [];
+  knob.push({
     k: 'circ',
     x: s.x,
-    y: knobY,
+    y: knobY + 1,
     r: knobR,
-    fill: { radial: true, x0: s.x - knobR * 0.35, y0: knobY - knobR * 0.45, radius: knobR * 1.9, stops: [[0, '#fffdf7'], [0.55, '#f6f0e2'], [1, '#e2d8c2']] },
+    fill: 'rgba(9,9,11,0.08)',
+    shadow: { color: `rgba(9,9,11,${(0.10 + field * 0.10).toFixed(2)})`, blur: 8 + field * 6, dx: 0, dy: 2 },
   });
-  knobGroup.push({ k: 'circ', x: s.x, y: knobY, r: knobR - 0.6, stroke: '#d5cab2', sw: 1.1, alpha: 0.95 });
-  knobGroup.push({
-    k: 'path',
-    d: arcPath(s.x, knobY, knobR - 3.4, Math.PI * 1.06, Math.PI * 1.52),
-    stroke: 'rgba(255,255,255,0.95)',
-    sw: 2.2,
-    cap: 'round',
-  });
-  knobGroup.push({
-    k: 'path',
-    d: arcPath(s.x, knobY, knobR - 3, Math.PI * 0.12, Math.PI * 0.5),
-    stroke: 'rgba(150,132,96,0.35)',
-    sw: 1.6,
-    cap: 'round',
-  });
-  // the grip: two chevrons that turn into a check as the knob seats
-  const glyph = rot(s.x, knobY, lean);
-  knobGroup.push({
+  knob.push({ k: 'circ', x: s.x, y: knobY, r: knobR, fill: body });
+  knob.push({ k: 'circ', x: s.x, y: knobY, r: knobR - 0.5, stroke: edge, sw: 1 });
+  knob.push({
     k: 'group',
-    m: glyph,
+    m: rot(s.x, knobY, lean),
     marks: [
-      { k: 'path', d: chevronPath(s.x, knobY, 1, 5.2, 7.6), stroke: SC_INK, sw: 2, cap: 'round', alpha: 0.62 * (1 - clamp01(s.seat * 2)) },
-      { k: 'path', d: checkPath(s.x, knobY, 6.4), stroke: SC_ACCENT, sw: 2.4, cap: 'round', alpha: clamp01((s.seat - 0.25) / 0.6) },
+      { k: 'path', d: chevron(s.x + 0.6, knobY, 4.6, 1), stroke: SC_INK, sw: 1.8, cap: 'round', alpha: 1 - clamp01(seat * 2) },
+      { k: 'path', d: checkPath(s.x, knobY, 5.2), stroke: SC_INK, sw: 2, cap: 'round', alpha: clamp01((seat - 0.3) / 0.5) },
     ],
   });
-  // the charge ring: how much of the magnet is on the knob
-  if (field > 0.02 && s.phase !== 'confirmed') {
-    knobGroup.push({ k: 'path', d: arcPath(s.x, knobY, knobR + 4.5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * clamp01(field)), stroke: SC_BRASS, sw: 2, cap: 'round', alpha: 0.55 });
-  }
-  control.push({ k: 'group', m: [1, 0, 0, 1, 0, 0], marks: knobGroup });
-
-  /* the pulse rings when the knob seats */
-  for (const r of s.rings) {
-    const t = r.t / 0.8;
-    control.push({ k: 'circ', x: r.from, y: knobY, r: socketR + t * 86, stroke: SC_ACCENT, sw: 2 * (1 - t) + 0.4, alpha: 0.45 * (1 - t) });
-  }
+  control.push({ k: 'group', m: [1, 0, 0, 1, 0, 0], marks: knob });
 
   marks.push({ k: 'group', m: [1, 0, 0, 1, s.wobble, 0], marks: control });
 
   return { marks, phase: s.phase, progress };
-}
-
-function quadPoint(x0: number, y0: number, cx: number, cy: number, x1: number, y1: number, t: number) {
-  const u = 1 - t;
-  return { x: u * u * x0 + 2 * u * t * cx + t * t * x1, y: u * u * y0 + 2 * u * t * cy + t * t * y1 };
-}
-
-function arcPath(cx: number, cy: number, r: number, from: number, to: number) {
-  const x0 = cx + Math.cos(from) * r;
-  const y0 = cy + Math.sin(from) * r;
-  const x1 = cx + Math.cos(to) * r;
-  const y1 = cy + Math.sin(to) * r;
-  const large = Math.abs(to - from) > Math.PI ? 1 : 0;
-  const sweep = to > from ? 1 : 0;
-  return `M${x0.toFixed(2)} ${y0.toFixed(2)}A${r.toFixed(2)} ${r.toFixed(2)} 0 ${large} ${sweep} ${x1.toFixed(2)} ${y1.toFixed(2)}`;
 }
 
 function hexToRgb(hex: string) {
