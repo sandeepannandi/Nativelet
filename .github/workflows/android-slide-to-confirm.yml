@@ -59,7 +59,9 @@ jobs:
           force-avd-creation: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: false
-          script: bash scripts/android-slide-to-confirm.sh apk/*.apk 2>&1 | tee emulator-run.log
+          script: |
+            set -o pipefail
+            bash scripts/android-slide-to-confirm.sh apk/*.apk 2>&1 | tee emulator-run.log
       - name: Put the check log on the pull request
         if: always()
         env:
@@ -77,3 +79,4 @@ jobs:
       - name: Fail when the check failed
         if: steps.check.outcome != 'success'
         run: exit 1
+
