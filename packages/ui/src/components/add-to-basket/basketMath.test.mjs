@@ -308,11 +308,16 @@ test('the scene survives a deep scroll without drawing rows off the card', () =>
 test('the drawn basket keeps the current catch target and count badge placement', () => {
   const s = baCreate();
   baAdd(s, 0, true);
+  const sceneMarks = baScene(s).marks;
   const flatten = (marks) => marks.flatMap((m) => [m, ...(m.k === 'group' ? flatten(m.marks) : [])]);
-  const marks = flatten(baScene(s).marks);
+  const marks = flatten(sceneMarks);
   assert.equal(BA_MOUTH_AT.x, 291.24);
   assert.equal(BA_MOUTH_AT.y, 410.16);
-  assert.ok(marks.some((m) => m.k === 'path' && m.fill), 'the basket should use drawn paths');
+  const basket = sceneMarks.find((m) => m.k === 'group' && m.marks.some((child) => child.k === 'path' && child.d.startsWith('M259 398')));
+  assert.ok(basket, 'the basket should have a drawn body path');
+  const basketPaths = basket.marks.filter((m) => m.k === 'path');
+  assert.ok(basketPaths.some((m) => m.d.startsWith('M259 398') && m.d.includes('C262 414') && m.d.includes('L324 448') && typeof m.fill === 'object'), 'the basket body should be filled');
+  assert.ok(basketPaths.some((m) => m.d.startsWith('M257 398') && m.fill === '#bb8550'), 'the basket rim should be drawn');
   assert.ok(marks.some((m) => m.k === 'circ' && m.x === 326 && m.y === 386), 'the count badge position should stay fixed');
   assert.ok(!marks.some((m) => m.k === 'img' && m.src === 'basket'), 'the basket should not load a photograph');
 });
