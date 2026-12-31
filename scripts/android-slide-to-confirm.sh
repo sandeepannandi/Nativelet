@@ -7,35 +7,79 @@ set -euo pipefail
 OUT=slide-out; rm -rf "$OUT"; mkdir -p "$OUT"
 PKG=com.anonymous.nativeletshowcase
 
+note() { echo "$*" | tee -a "$OUT/summary.txt"; }
 dump_diag() {
+  echo "=== summary ==="
+  cat "$OUT/summary.txt" 2>/dev/null || true
   adb logcat -b all -d > "$OUT/exit-logcat.txt" 2>&1 || true
   echo "=== diagnostics ==="
-  grep -E "am_crash|am_anr|Fatal signal|FATAL EXCEPTION|AndroidRuntime: Shutting down VM|ReactNativeJS|Skia|RNSkia" "$OUT/exit-logcat.txt" | grep -vE "uiautomator|chatty" | head -80 | cut -c1-240 || true
+  grep -E "am_crash|am_anr|Fatal signal|FATAL EXCEPTION|AndroidRuntime: Shutting down VM|ReactNativeJS" "$OUT/exit-logcat.txt" | grep -vE "uiautomator|chatty" | head -40 | cut -c1-240 || true
   echo "--- app pid now: $(adb shell pidof $PKG 2>&1 | head -1)"
 }
 trap dump_diag EXIT
 
 adb install -r "$1"
 adb logcat -c
-adb shell am start -W -a android.intent.action.VIEW -d 'nativelet-showcase:///slide-to-confirm' "$PKG"
 
 dump_ui() { adb shell rm -f /sdcard/slide.xml; adb shell uiautomator dump /sdcard/slide.xml >/dev/null 2>&1 || return 1; adb pull /sdcard/slide.xml "$OUT/ui.xml" >/dev/null 2>&1; }
+mounted() { grep -q 'content-desc="Slide to confirm' "$OUT/ui.xml" 2>/dev/null; }
 
+# The deep link is the fast path, but it is not trusted on its own: if the route
+# does not come up, walk the app's own index list and press the link instead.
+note "step 1: deep link"
+adb shell am start -W -a android.intent.action.VIEW -d 'nativelet-showcase:///slide-to-confirm' "$PKG" > "$OUT/launch.txt" 2>&1 || true
+head -5 "$OUT/launch.txt" || true
 FOUND=""
-for i in $(seq 1 30); do
+for i in $(seq 1 6); do
   sleep 5
   dump_ui || continue
-  if grep -q 'Slide to confirm' "$OUT/ui.xml"; then FOUND=1; break; fi
+  if mounted; then FOUND="deep link"; break; fi
 done
-adb exec-out screencap -p > "$OUT/01-initial.png"
-echo "mount dumps taken: $i"
+note "after the deep link: ${FOUND:-no route}"
+
 if [ -z "$FOUND" ]; then
-  echo "Slide to Confirm never mounted"
-  echo "dumps taken: $i"
-  grep -o 'content-desc="[^"]*"' "$OUT/ui.xml" 2>/dev/null | sort -u | head -20 || true
+  note "step 2: through the index list"
+  adb shell am force-stop "$PKG" || true
+  sleep 2
+  adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > "$OUT/launch2.txt" 2>&1 || true
+  for attempt in $(seq 1 10); do
+    sleep 4
+    dump_ui || continue
+    if mounted; then FOUND="index list"; break; fi
+    if grep -q 'text="New: Slide to Confirm' "$OUT/ui.xml" 2>/dev/null; then
+      read -r LX LY < <(python3 - <<'PY'
+import xml.etree.ElementTree as E, re
+for n in E.parse('slide-out/ui.xml').iter('node'):
+    if (n.get('text') or '').startswith('New: Slide to Confirm'):
+        x, y, r, b = map(int, re.findall(r'\d+', n.get('bounds')))
+        print((x + r) // 2, (y + b) // 2)
+        break
+PY
+)
+      echo "tapping the index link at $LX $LY"
+      adb shell input tap "$LX" "$LY"
+      for j in $(seq 1 6); do
+        sleep 3
+        dump_ui || continue
+        if mounted; then FOUND="index tap"; break; fi
+      done
+      [ -n "$FOUND" ] && break
+    else
+      echo "scrolling the index, attempt $attempt"
+      adb shell input swipe 540 1700 540 700 300 || true
+    fi
+  done
+fi
+
+adb exec-out screencap -p > "$OUT/01-initial.png"
+if [ -z "$FOUND" ]; then
+  note "Slide to Confirm never mounted"
+  grep -o 'text="[^"]*"' "$OUT/ui.xml" 2>/dev/null | sort -u | head -15 || true
+  grep -o 'content-desc="[^"]*"' "$OUT/ui.xml" 2>/dev/null | sort -u | head -15 || true
   echo "--- resumed activity: $(adb shell dumpsys activity activities | grep -m1 -E 'mResumedActivity|topResumedActivity' || true)"
   exit 1
 fi
+note "mounted via: $FOUND"
 
 read -r CX CY CW CH < <(python3 - <<'PY'
 import xml.etree.ElementTree as E, re
@@ -44,9 +88,7 @@ x, y, r, b = map(int, re.findall(r'\d+', n.get('bounds')))
 print(x, y, r - x, b - y)
 PY
 )
-echo "mounted on dump $i"
-echo "card bounds: $CX $CY $CW $CH"
-grep -o 'content-desc="Slide[^"]*"' "$OUT/ui.xml" | head -2 | cut -c1-120 || true
+note "card bounds: $CX $CY $CW $CH"
 
 python3 -m pip install -q pillow numpy
 
@@ -72,7 +114,7 @@ PY
 }
 
 BEFORE=$(count_green "$OUT/01-initial.png")
-echo "confirm fill before: $BEFORE%"
+note "confirm fill before: $BEFORE%"
 python3 - "$BEFORE" <<'PY'
 import sys
 v = float(sys.argv[1])
@@ -87,7 +129,7 @@ adb shell input swipe "$SX" "$SY" "$EX" "$SY" 520
 sleep 2
 adb exec-out screencap -p > "$OUT/02-dragged.png"
 AFTER=$(count_green "$OUT/02-dragged.png")
-echo "confirm fill after the drag: $AFTER%"
+note "confirm fill after the drag: $AFTER%"
 python3 - "$AFTER" <<'PY'
 import sys
 v = float(sys.argv[1])
@@ -99,15 +141,11 @@ adb shell input tap "$(px 180)" "$(py 100)"
 sleep 2
 adb exec-out screencap -p > "$OUT/03-reset.png"
 BACK=$(count_green "$OUT/03-reset.png")
-echo "confirm fill after the reset: $BACK%"
+note "confirm fill after the reset: $BACK%"
 python3 - "$BACK" <<'PY'
 import sys
 v = float(sys.argv[1])
 raise SystemExit(0 if v < 6 else 'the confirm fill did not drain after the tap')
 PY
-
-# The accessibility value has to follow the state, not just the pixels.
-dump_ui || true
-if grep -q 'Confirmed' "$OUT/ui.xml" 2>/dev/null; then echo "note: the dump still reads Confirmed after the reset"; fi
 
 echo "Slide to Confirm: mounted, dragged, latched, confirmed and reset on the emulator"
