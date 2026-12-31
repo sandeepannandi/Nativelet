@@ -1,0 +1,23 @@
+name: Camera Shutter card cover
+on:
+  push:
+    branches: [fix/camera-shutter-card]
+permissions:
+  contents: write
+jobs:
+  rename:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/camera-shutter-card
+      - name: Put the cover at the path the card asks for
+        run: |
+          git config user.name "Sandeepan Nandi"
+          git config user.email "24155652@kiit.ac.in"
+          if [ -f "public/camera-shutter-cover.png" ]; then echo "already named"; exit 0; fi
+          src=$(ls public/camera-shutter-cover*.png | head -1)
+          git mv "$src" public/camera-shutter-cover.png
+          git commit -m "Camera Shutter: the cover at the path the card asks for"
+          git push origin HEAD:fix/camera-shutter-card
