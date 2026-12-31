@@ -1,0 +1,28 @@
+name: Showcase lockfile
+on:
+  push:
+    branches: [fix/camera-shutter-fonts]
+permissions:
+  contents: write
+jobs:
+  lockfile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/camera-shutter-fonts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Regenerate the showcase lockfile from package.json
+        working-directory: apps/showcase
+        run: npm install --package-lock-only --no-audit --no-fund
+      - name: Commit it as the repository owner
+        run: |
+          git config user.name "Sandeepan Nandi"
+          git config user.email "24155652@kiit.ac.in"
+          git add apps/showcase/package-lock.json
+          if git diff --cached --quiet; then echo "lockfile already current"; exit 0; fi
+          git commit -m "Showcase: lockfile for three, its React renderer and the GL context"
+          git push origin HEAD:fix/camera-shutter-fonts
