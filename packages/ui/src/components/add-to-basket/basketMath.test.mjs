@@ -305,6 +305,18 @@ test('the scene survives a deep scroll without drawing rows off the card', () =>
   assert.ok(names.includes(BA_PRODUCTS[7].name), 'the last row should be in view');
 });
 
+test('the drawn basket keeps the current catch target and count badge placement', () => {
+  const s = baCreate();
+  baAdd(s, 0, true);
+  const flatten = (marks) => marks.flatMap((m) => [m, ...(m.k === 'group' ? flatten(m.marks) : [])]);
+  const marks = flatten(baScene(s).marks);
+  assert.equal(BA_MOUTH_AT.x, 291.24);
+  assert.equal(BA_MOUTH_AT.y, 410.16);
+  assert.ok(marks.some((m) => m.k === 'path' && m.fill), 'the basket should use drawn paths');
+  assert.ok(marks.some((m) => m.k === 'circ' && m.x === 326 && m.y === 386), 'the count badge position should stay fixed');
+  assert.ok(!marks.some((m) => m.k === 'img' && m.src === 'basket'), 'the basket should not load a photograph');
+});
+
 test('the Add pill is inside the row at every index', () => {
   for (let i = 0; i < BA_PRODUCTS.length; i += 1) {
     assert.ok(BA_ADD_X + 62 <= BA_W);
