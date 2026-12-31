@@ -5,6 +5,7 @@ on:
     branches: [ci/android-slide-to-confirm]
 permissions:
   contents: read
+  pull-requests: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -47,6 +48,8 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Slide to Confirm on Android emulator
+        id: check
+        continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -56,9 +59,21 @@ jobs:
           force-avd-creation: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: false
-          script: bash scripts/android-slide-to-confirm.sh apk/*.apk
+          script: bash scripts/android-slide-to-confirm.sh apk/*.apk 2>&1 | tee emulator-run.log
+      - name: Put the check log on the pull request
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -f emulator-run.log ]; then tail -c 3500 emulator-run.log > body.txt; else echo "no log produced" > body.txt; fi
+          gh pr comment 404 --body-file body.txt || echo "could not comment"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: slide-to-confirm-results
-          path: slide-out
+          path: |
+            slide-out
+            emulator-run.log
+      - name: Fail when the check failed
+        if: steps.check.outcome != 'success'
+        run: exit 1
