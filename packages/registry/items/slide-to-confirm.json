@@ -1,0 +1,18 @@
+{
+  "slug": "slide-to-confirm",
+  "files": [
+    "SlideToConfirm.tsx",
+    "slideMath.ts",
+    "Example.tsx",
+    "README.md",
+    "LICENSE"
+  ],
+  "title": "Slide to Confirm",
+  "category": "interface",
+  "dependencies": [
+    "react",
+    "react-native",
+    "@shopify/react-native-skia",
+    "react-native-gesture-handler"
+  ]
+}
