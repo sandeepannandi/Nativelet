@@ -1,0 +1,18 @@
+{
+  "slug": "camera-shutter",
+  "files": [
+    "CameraShutter.tsx",
+    "shutterMath.ts",
+    "Example.tsx",
+    "README.md",
+    "LICENSE"
+  ],
+  "title": "Camera Shutter",
+  "category": "interface",
+  "dependencies": [
+    "react",
+    "react-native",
+    "@shopify/react-native-skia",
+    "react-native-gesture-handler"
+  ]
+}
