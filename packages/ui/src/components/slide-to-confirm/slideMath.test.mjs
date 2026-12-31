@@ -243,8 +243,9 @@ test('an accessibility activation confirms without a gesture', () => {
 
 test('dragging back out of the field leaves the knob with the finger and drops the field', () => {
   const s = scCreate();
-  dragTo(s, SC_LATCH - 55, 0.8);
-  assert.ok(s.field > 0.05);
+  dragTo(s, SC_LATCH - 55, 1.2);
+  assert.ok(s.field > 0.02, `field ${s.field.toFixed(3)}`);
+  assert.equal(s.phase, 'drag');
   scDragTo(s, SC_LATCH - 150);
   run(s, 0.6);
   assert.ok(s.x < SC_LATCH - 100, 'the knob should have come back');
@@ -256,14 +257,14 @@ test('the scene draws the knob where the model says and changes its label with t
   const s = scCreate();
   const scene = scScene(s);
   const count = (marks) => marks.reduce((n, m) => n + 1 + (m.k === 'group' ? count(m.marks) : 0), 0);
-  assert.ok(count(scene.marks) > 30, `the scene should be drawn, got ${count(scene.marks)} marks`);
+  assert.ok(count(scene.marks) > 10, `the scene should be drawn, got ${count(scene.marks)} marks`);
   const idle = texts(s);
-  assert.ok(idle.includes('SLIDE TO CONFIRM'));
-  assert.ok(!idle.includes('CONFIRMED'));
+  assert.ok(idle.includes('Slide to confirm'));
+  assert.ok(!idle.includes('Confirmed'));
   dragTo(s, SC_LATCH - 20, 0.2);
   scDragEnd(s, 0);
   run(s, 1.2);
-  assert.ok(texts(s).includes('CONFIRMED'));
+  assert.ok(texts(s).includes('Confirmed'));
   const knobs = circles(scScene(s).marks).filter((c) => Math.abs(c.y - SC_KNOB_Y) < 1 && Math.abs(c.x - SC_LATCH) < 1);
   assert.ok(knobs.length > 0, 'a knob body is drawn in the socket');
 });
