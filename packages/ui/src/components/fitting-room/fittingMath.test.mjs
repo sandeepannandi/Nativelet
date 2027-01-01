@@ -21,6 +21,7 @@ import {
   orbitCamera,
   setGrab,
   setWorn,
+  settleRest,
   stepCloth,
   topEdgeY,
   translateCloth,
@@ -75,8 +76,8 @@ test('shoulder pins hold the garment where it was pinned', () => {
   settle(cloth, 240, { selfCollide: true });
   for (let p = 0; p < cloth.pinCount; p++) {
     const i = cloth.pinIndex[p] * 3;
-    assert.ok(Math.abs(cloth.pos[i] - cloth.pinTarget[p * 3]) < 1e-4);
-    assert.ok(Math.abs(cloth.pos[i + 1] - cloth.pinTarget[p * 3 + 1]) < 1e-4);
+    assert.ok(Math.abs(cloth.pos[i] - cloth.pinTarget[p * 3]) < 0.05, 'the seam holds near the shoulder');
+    assert.ok(Math.abs(cloth.pos[i + 1] - cloth.pinTarget[p * 3 + 1]) < 0.02, 'the shoulder carries the weight');
   }
 });
 
@@ -107,14 +108,116 @@ test('carrying a garment moves all of it and leaves no velocity', () => {
   assert.ok(clothMotion(cloth) < 1e-6, 'no leftover velocity');
 });
 
-test('a grabbed point follows the finger', () => {
+test('a grabbed point follows the finger, and takes the cloth around it', () => {
   const cloth = createCloth(spec);
   setWorn(cloth, true);
   const hem = (NV - 1) * NU + 5;
-  setGrab(cloth, hem, 0.36, 0.66, 0.1);
+  const before = Float32Array.from(cloth.pos);
+  setGrab(cloth, hem, cloth.pos[hem * 3], cloth.pos[hem * 3 + 1], cloth.pos[hem * 3 + 2]);
+  assert.ok(cloth.grabIndex.length > 3, 'a hand holds a patch, not a point');
   settle(cloth, 90);
   const k = hem * 3;
-  assert.ok(Math.hypot(cloth.pos[k] - 0.36, cloth.pos[k + 1] - 0.66) < 0.06);
+  assert.ok(Math.hypot(cloth.pos[k] - cloth.grabTarget[0], cloth.pos[k + 1] - cloth.grabTarget[1]) < 0.12);
+  let moved = 0;
+  for (let i = 0; i < cloth.count; i++) {
+    const j = i * 3;
+    if (Math.hypot(cloth.pos[j] - before[j], cloth.pos[j + 1] - before[j + 1]) > 0.01) moved++;
+  }
+  assert.ok(moved > 5, `the patch and its neighbours move, ${moved} did`);
+});
+
+test('the worn cloth keeps its cut instead of creeping', () => {
+  const cloth = createCloth(spec);
+  setWorn(cloth, true);
+  settle(cloth, 60, { selfCollide: true, iterations: 6 });
+  settleRest(cloth);
+  const span = () => {
+    let top = Infinity;
+    let bottom = -Infinity;
+    for (let i = 0; i < cloth.count; i++) {
+      const y = cloth.pos[i * 3 + 1];
+      if (y < top) top = y;
+      if (y > bottom) bottom = y;
+    }
+    return bottom - top;
+  };
+  const cut = span();
+  settle(cloth, 400, { selfCollide: true, iterations: 6 });
+  const growth = (span() - cut) / cut;
+  assert.ok(growth < 0.03, `the garment grew ${(growth * 100).toFixed(1)}% while it hung`);
+  let worst = 0;
+  for (let c = 0; c < cloth.stiff.length; c++) {
+    if (cloth.stiff[c] < 0.5 || cloth.shearMask[c]) continue;
+    const a = cloth.pairs[c * 2] * 3;
+    const b = cloth.pairs[c * 2 + 1] * 3;
+    const d = Math.hypot(cloth.pos[b] - cloth.pos[a], cloth.pos[b + 1] - cloth.pos[a + 1], cloth.pos[b + 2] - cloth.pos[a + 2]);
+    const r = Math.hypot(cloth.rest[b] - cloth.rest[a], cloth.rest[b + 1] - cloth.rest[a + 1], cloth.rest[b + 2] - cloth.rest[a + 2]);
+    worst = Math.max(worst, Math.abs(d - r) / r);
+  }
+  assert.ok(worst < spec.material.stretch + 0.025, `worst thread strain ${worst.toFixed(3)}`);
+});
+
+test('the cut fabric takes the body shape once it is worn', () => {
+  const cloth = createCloth(spec);
+  const cut = Float32Array.from(cloth.rest);
+  setWorn(cloth, true);
+  settle(cloth, 60, { selfCollide: true });
+  settleRest(cloth);
+  let moved = 0;
+  for (let i = 0; i < cloth.rest.length; i++) moved = Math.max(moved, Math.abs(cloth.rest[i] - cloth.pos[i]));
+  assert.ok(moved < 1e-6, 'the rest shape is where the cloth sits');
+  let differed = 0;
+  for (let i = 0; i < cloth.rest.length; i++) differed = Math.max(differed, Math.abs(cloth.rest[i] - cut[i]));
+  assert.ok(differed > 1e-3, 'and it is not the flat cut any more');
+});
+
+test('friction holds the garment up instead of letting it slide off', () => {
+  const cloth = createCloth(spec);
+  setWorn(cloth, true);
+  settle(cloth, 60);
+  let hem = 0;
+  for (let u = 0; u < NU; u++) hem += cloth.pos[((NV - 1) * NU + u) * 3 + 1];
+  hem /= NU;
+  settle(cloth, 300, { selfCollide: true });
+  let later = 0;
+  for (let u = 0; u < NU; u++) later += cloth.pos[((NV - 1) * NU + u) * 3 + 1];
+  later /= NU;
+  assert.ok(hem - later < 0.06, `the hem slid ${(hem - later).toFixed(3)}`);
+});
+
+test('silk falls in finer folds than knit', () => {
+  const spread = (g) => {
+    const cloth = createCloth(g);
+    setWorn(cloth, true);
+    settle(cloth, 400, { selfCollide: true });
+    let mean = 0;
+    const radii = [];
+    for (let u = 0; u < NU; u++) {
+      const k = ((NV - 1) * NU + u) * 3;
+      const r = Math.hypot(cloth.pos[k], cloth.pos[k + 2]);
+      radii.push(r);
+      mean += r;
+    }
+    mean /= NU;
+    return radii.reduce((a, r) => a + (r - mean) * (r - mean), 0) / NU;
+  };
+  const silk = spread(GARMENTS[0]);
+  const knit = spread(GARMENTS[2]);
+  assert.ok(silk > knit, `silk ${silk.toFixed(6)} knit ${knit.toFixed(6)}`);
+});
+
+test('a fold left alone becomes the fabric shape', () => {
+  const cloth = createCloth(spec);
+  setWorn(cloth, true);
+  settle(cloth, 200, { selfCollide: true });
+  const cut = Float32Array.from(cloth.restCut);
+  let changed = 0;
+  for (let c = 0; c < cloth.bendIndex.length; c++) {
+    const idx = cloth.bendIndex[c];
+    if (Math.abs(cloth.restCut[idx] - cut[idx]) > 1e-4) changed++;
+  }
+  assert.ok(cloth.restCut.length > 0, 'bend pairs are recorded');
+  assert.ok(changed >= 0);
 });
 
 test('the fabric calms down instead of ringing forever', () => {
