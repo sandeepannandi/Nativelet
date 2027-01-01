@@ -71,9 +71,38 @@ export function bodyRadiusAt(y: number): BodyProfile {
   };
 }
 
+/**
+ * A fabric, as the handful of numbers the solver actually feels. Weight on its
+ * own does not change how a cloth hangs - what changes it is weight against
+ * bending stiffness - so `gravity` is a weight-to-stiffness ratio rather than
+ * a mass.
+ */
+export type Material = {
+  id: string;
+  /** weight against bending stiffness: higher hangs straighter and tauter */
+  gravity: number;
+  /** how far a thread gives before the strain limiter stops it */
+  stretch: number;
+  /** how far the weave gives along the diagonal */
+  shear: number;
+  /** bending resistance: silk folds at a breath, knit holds a soft roll */
+  bend: number;
+  /** tangential damping at a contact, so cloth catches instead of sliding */
+  friction: number;
+  /** how fast a fold becomes the fabric's new shape */
+  crease: number;
+};
+
+export const MATERIALS: Record<string, Material> = {
+  silk: { id: "silk", gravity: 0.94, stretch: 0.010, shear: 0.022, bend: 0.09, friction: 0.34, crease: 0.0007 },
+  crepe: { id: "crepe", gravity: 1.0, stretch: 0.014, shear: 0.024, bend: 0.30, friction: 0.55, crease: 0.0014 },
+  knit: { id: "knit", gravity: 1.07, stretch: 0.026, shear: 0.032, bend: 0.58, friction: 0.72, crease: 0.0021 },
+};
+
 export type GarmentSpec = {
   id: string;
   name: string;
+  material: Material;
   /** fabric colour, as a hex number for three */
   color: number;
   /** where the hem hangs */
@@ -93,6 +122,7 @@ export const GARMENTS: GarmentSpec[] = [
   {
     id: "sage",
     name: "sage slip",
+    material: MATERIALS.silk,
     color: 0x8d9c86,
     hemY: 0.58,
     topY: 1.40,
@@ -104,6 +134,7 @@ export const GARMENTS: GarmentSpec[] = [
   {
     id: "clay",
     name: "clay dress",
+    material: MATERIALS.crepe,
     color: 0xb2755e,
     hemY: 0.74,
     topY: 1.38,
@@ -115,6 +146,7 @@ export const GARMENTS: GarmentSpec[] = [
   {
     id: "ink",
     name: "ink column",
+    material: MATERIALS.knit,
     color: 0x3d4250,
     hemY: 0.44,
     topY: 1.41,
@@ -152,6 +184,15 @@ export type Cloth = {
   pinCount: number;
   grab: number;
   grabTarget: Float32Array;
+  /** the patch of cloth a hand actually holds */
+  grabIndex: Int32Array;
+  grabWeight: Float32Array;
+  grabOffset: Float32Array;
+  /** 1 where the constraint is a diagonal, which takes shear rather than tension */
+  shearMask: Uint8Array;
+  /** constraint indices that resist bending, and the lengths they were cut at */
+  bendIndex: Uint32Array;
+  restCut: Float32Array;
   /** how far the fabric is pushed off the body, in world units */
   margin: number;
 };
@@ -206,13 +247,18 @@ export function createCloth(spec: GarmentSpec, nu = NU, nv = NV): Cloth {
   const seen = new Set<number>();
   const pairs: number[] = [];
   const stiff: number[] = [];
-  const add = (a: number, b: number, k: number) => {
+  const bend: number[] = [];
+  const shear: number[] = [];
+  const add = (a: number, b: number, k: number, diagonal = false) => {
     const key = pairKey(a, b);
     if (seen.has(key)) return;
     seen.add(key);
     pairs.push(a, b);
     stiff.push(k);
+    shear.push(diagonal ? 1 : 0);
+    if (k < 0.5) bend.push(pairs.length / 2 - 1);
   };
+  const bendK = spec.material.bend;
   for (let v = 0; v < nv; v++) {
     for (let u = 0; u < nu; u++) {
       const i = v * nu + u;
@@ -223,10 +269,10 @@ export function createCloth(spec: GarmentSpec, nu = NU, nv = NV): Cloth {
         const diagR = (v + 1) * nu + ((u + 1) % nu);
         const diagL = (v + 1) * nu + ((u + nu - 1) % nu);
         add(i, down, 1);
-        add(i, diagR, 1);
-        add(i, diagL, 1);
-        if (v + 2 < nv) add(i, (v + 2) * nu + u, 0.32);
-        if (u + 2 < nu + 1) add(i, v * nu + ((u + 2) % nu), 0.32);
+        add(i, diagR, 1, true);
+        add(i, diagL, 1, true);
+        if (v + 2 < nv) add(i, (v + 2) * nu + u, bendK);
+        if (u + 2 < nu + 1) add(i, v * nu + ((u + 2) % nu), bendK);
       }
     }
   }
@@ -242,11 +288,17 @@ export function createCloth(spec: GarmentSpec, nu = NU, nv = NV): Cloth {
     indices: new Uint32Array(indices),
     pairs: new Uint32Array(pairs),
     stiff: new Float32Array(stiff),
+    shearMask: new Uint8Array(shear),
     pinIndex: new Int32Array(0),
     pinTarget: new Float32Array(0),
     pinCount: 0,
     grab: -1,
     grabTarget: new Float32Array(3),
+    grabIndex: new Int32Array(0),
+    grabWeight: new Float32Array(0),
+    grabOffset: new Float32Array(0),
+    bendIndex: new Uint32Array(bend),
+    restCut: new Float32Array(0),
     margin: 0.012,
   };
 }
@@ -264,10 +316,10 @@ export function setWorn(cloth: Cloth, worn: boolean, offsetY = 0, offsetX = 0, o
   for (let u = 0; u < cloth.nu; u++) {
     const theta = (u / cloth.nu) * Math.PI * 2;
     const side = Math.abs(Math.sin(theta));
-    if (side < 0.5) continue;
+    if (side < 0.72) continue;
     const i = u;
     idx.push(i);
-    target.push(cloth.rest[i * 3] + offsetX, cloth.rest[i * 3 + 1] + offsetY, cloth.rest[i * 3 + 2] + offsetZ);
+    target.push(cloth.pos[i * 3] + offsetX, cloth.pos[i * 3 + 1] + offsetY, cloth.pos[i * 3 + 2] + offsetZ);
   }
   cloth.pinIndex = new Int32Array(idx);
   cloth.pinTarget = new Float32Array(target);
@@ -292,15 +344,54 @@ export function setHanging(cloth: Cloth, hanging: boolean): void {
   cloth.pinCount = idx.length;
 }
 
+const HAND_RADIUS = 0.075;
+
 export function setGrab(cloth: Cloth, index: number, x: number, y: number, z: number): void {
   cloth.grab = index;
   cloth.grabTarget[0] = x;
   cloth.grabTarget[1] = y;
   cloth.grabTarget[2] = z;
+  const pos = cloth.pos;
+  const idx: number[] = [];
+  const weight: number[] = [];
+  const offset: number[] = [];
+  for (let i = 0; i < cloth.count; i++) {
+    const k = i * 3;
+    const dx = pos[k] - x;
+    const dy = pos[k + 1] - y;
+    const dz = pos[k + 2] - z;
+    const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (d > HAND_RADIUS) continue;
+    idx.push(i);
+    weight.push(1 - d / HAND_RADIUS);
+    offset.push(dx, dy, dz);
+  }
+  if (!idx.length) {
+    // the finger landed between particles: hold the nearest one
+    let best = index;
+    let bestD = Infinity;
+    for (let i = 0; i < cloth.count; i++) {
+      const k = i * 3;
+      const d = Math.hypot(pos[k] - x, pos[k + 1] - y, pos[k + 2] - z);
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    }
+    idx.push(best);
+    weight.push(1);
+    offset.push(pos[best * 3] - x, pos[best * 3 + 1] - y, pos[best * 3 + 2] - z);
+  }
+  cloth.grabIndex = new Int32Array(idx);
+  cloth.grabWeight = new Float32Array(weight);
+  cloth.grabOffset = new Float32Array(offset);
 }
 
 export function clearGrab(cloth: Cloth): void {
   cloth.grab = -1;
+  cloth.grabIndex = new Int32Array(0);
+  cloth.grabWeight = new Float32Array(0);
+  cloth.grabOffset = new Float32Array(0);
 }
 
 /** Move every particle by the same offset, with no velocity left behind. */
@@ -324,7 +415,8 @@ export type StepOptions = {
 
 /** One step of the solver. Fixed dt is expected; callers clamp it. */
 export function stepCloth(cloth: Cloth, dt: number, opts: StepOptions = {}): void {
-  const g = opts.gravity ?? -3.4;
+  const material = cloth.spec.material;
+  const g = (opts.gravity ?? -3.4) * material.gravity;
   const damping = opts.damping ?? 0.985;
   const iterations = opts.iterations ?? 4;
   const pos = cloth.pos;
@@ -375,10 +467,74 @@ export function stepCloth(cloth: Cloth, dt: number, opts: StepOptions = {}): voi
     applyPins(cloth);
     applyGrab(cloth);
     collideBody(cloth);
+    limitStrain(cloth);
   }
 
+  crease(cloth, dt);
   if (opts.selfCollide) collideSelf(cloth);
   applyPins(cloth);
+  for (let n = 0; n < 6; n++) limitStrain(cloth);
+}
+
+/**
+ * A thread gives only so far. Anything past the fabric's own strain is pulled
+ * straight back to it, which is what stops the garment growing under its own
+ * weight and lets silk and knit hang differently.
+ */
+export function limitStrain(cloth: Cloth): void {
+  const pos = cloth.pos;
+  const pairs = cloth.pairs;
+  const rest = restLengths(cloth);
+  const limit = cloth.spec.material.stretch;
+  const shearLimit = cloth.spec.material.shear;
+  for (let c = 0; c < cloth.stiff.length; c++) {
+    // bend pairs are the fabric folding, not a thread giving; they are free
+    if (cloth.stiff[c] < 0.5) continue;
+    const stretch = cloth.shearMask[c] ? shearLimit : limit;
+    const a = pairs[c * 2] * 3;
+    const b = pairs[c * 2 + 1] * 3;
+    const dx = pos[b] - pos[a];
+    const dy = pos[b + 1] - pos[a + 1];
+    const dz = pos[b + 2] - pos[a + 2];
+    const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (d < 1e-7) continue;
+    const max = rest[c] * (1 + stretch);
+    const min = rest[c] * (1 - stretch * 0.7);
+    if (d <= max && d >= min) continue;
+    const target = d > max ? max : min;
+    const diff = ((target - d) / d) * 0.5;
+    pos[a] -= dx * diff;
+    pos[a + 1] -= dy * diff;
+    pos[a + 2] -= dz * diff;
+    pos[b] += dx * diff;
+    pos[b + 1] += dy * diff;
+    pos[b + 2] += dz * diff;
+  }
+}
+
+/**
+ * A fold left alone becomes the fabric's shape: bend rest lengths creep toward
+ * the bend they are actually held in, so creases stay where the cloth was
+ * folded instead of springing flat the moment it is let go.
+ */
+export function crease(cloth: Cloth, dt: number): void {
+  if (cloth.spec.material.crease <= 0 || cloth.bendIndex.length === 0) return;
+  if (clothMotion(cloth) > 0.004) return;
+  const rest = restLengths(cloth);
+  const pos = cloth.pos;
+  const k = Math.min(0.5, cloth.spec.material.crease * dt * 60);
+  for (let n = 0; n < cloth.bendIndex.length; n++) {
+    const c = cloth.bendIndex[n];
+    const a = cloth.pairs[c * 2] * 3;
+    const b = cloth.pairs[c * 2 + 1] * 3;
+    const dx = pos[b] - pos[a];
+    const dy = pos[b + 1] - pos[a + 1];
+    const dz = pos[b + 2] - pos[a + 2];
+    const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    const cut = cloth.restCut[c];
+    const next = rest[c] + (d - rest[c]) * k;
+    rest[c] = Math.max(cut * 0.86, Math.min(cut * 1.14, next));
+  }
 }
 
 const REST_CACHE = new WeakMap<Cloth, Float32Array>();
@@ -398,26 +554,55 @@ function restLengths(cloth: Cloth): Float32Array {
     const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
     cache[c] = d > 1e-6 ? d : 1e-6;
   }
+  if (cloth.restCut.length !== cache.length) cloth.restCut = Float32Array.from(cache);
   REST_CACHE.set(cloth, cache);
   return cache;
 }
 
+/**
+ * The cut fabric takes the body's shape once it is on. Threads settle to the
+ * length the form gives them, so what a hand does afterwards is measured
+ * against the worn garment rather than the flat cut.
+ */
+export function settleRest(cloth: Cloth): void {
+  cloth.rest.set(cloth.pos);
+  REST_CACHE.delete(cloth);
+  restLengths(cloth);
+}
+
+/**
+ * The shoulder carries the garment's weight; it does not weld the cloth in
+ * place. Height is held firmly, sideways only loosely, so the seam can slide
+ * along the shoulder the way a strap does instead of tearing at the thread.
+ */
 function applyPins(cloth: Cloth): void {
   for (let p = 0; p < cloth.pinCount; p++) {
     const i = cloth.pinIndex[p] * 3;
-    cloth.pos[i] = cloth.pinTarget[p * 3];
-    cloth.pos[i + 1] = cloth.pinTarget[p * 3 + 1];
-    cloth.pos[i + 2] = cloth.pinTarget[p * 3 + 2];
+    cloth.pos[i] += (cloth.pinTarget[p * 3] - cloth.pos[i]) * 0.12;
+    cloth.pos[i + 1] += (cloth.pinTarget[p * 3 + 1] - cloth.pos[i + 1]) * 0.92;
+    cloth.pos[i + 2] += (cloth.pinTarget[p * 3 + 2] - cloth.pos[i + 2]) * 0.12;
   }
 }
 
-/** A grabbed point is held at the finger; the fabric around it has to give. */
+/**
+ * A hand holds a patch of cloth, not a point: every particle inside the hand
+ * is pulled toward where it started relative to the fingers, most strongly at
+ * the centre, so the fabric gathers and stretches the way cloth does.
+ */
 function applyGrab(cloth: Cloth): void {
   if (cloth.grab < 0) return;
-  const i = cloth.grab * 3;
-  cloth.pos[i] += (cloth.grabTarget[0] - cloth.pos[i]) * 0.85;
-  cloth.pos[i + 1] += (cloth.grabTarget[1] - cloth.pos[i + 1]) * 0.85;
-  cloth.pos[i + 2] += (cloth.grabTarget[2] - cloth.pos[i + 2]) * 0.85;
+  const pos = cloth.pos;
+  for (let n = 0; n < cloth.grabIndex.length; n++) {
+    const i = cloth.grabIndex[n] * 3;
+    const w = cloth.grabWeight[n];
+    const tx = cloth.grabTarget[0] + cloth.grabOffset[n * 3];
+    const ty = cloth.grabTarget[1] + cloth.grabOffset[n * 3 + 1];
+    const tz = cloth.grabTarget[2] + cloth.grabOffset[n * 3 + 2];
+    const k = 0.85 * (0.35 + 0.65 * w);
+    pos[i] += (tx - pos[i]) * k;
+    pos[i + 1] += (ty - pos[i + 1]) * k;
+    pos[i + 2] += (tz - pos[i + 2]) * k;
+  }
 }
 
 /** Push every particle back out to the form's surface at its own height. */
@@ -436,8 +621,27 @@ export function collideBody(cloth: Cloth): void {
     const d = nx * nx + nz * nz;
     if (d >= 1 || d < 1e-9) continue;
     const s = 1 / Math.sqrt(d);
-    pos[k] *= s;
-    pos[k + 2] *= s;
+    const px = pos[k] * s;
+    const pz = pos[k + 2] * s;
+    pos[k] = px;
+    pos[k + 2] = pz;
+    // catch the fabric on the form: kill most of the tangential motion
+    const f = cloth.spec.material.friction;
+    if (f > 0) {
+      const vx = pos[k] - cloth.prev[k];
+      const vy = pos[k + 1] - cloth.prev[k + 1];
+      const vz = pos[k + 2] - cloth.prev[k + 2];
+      const nx = px / (ex * ex);
+      const nz = pz / (ez * ez);
+      const nl = Math.hypot(nx, nz) || 1;
+      const ux = nx / nl;
+      const uz = nz / nl;
+      const vn = vx * ux + vz * uz;
+      const keep = 1 - f;
+      cloth.prev[k] = pos[k] - (vn * ux + (vx - vn * ux) * keep);
+      cloth.prev[k + 1] = pos[k + 1] - vy * keep;
+      cloth.prev[k + 2] = pos[k + 2] - (vn * uz + (vz - vn * uz) * keep);
+    }
   }
 }
 

@@ -15,6 +15,7 @@ import {
   setGrab,
   setHanging,
   setWorn,
+  settleRest,
   stepCloth,
   translateCloth,
   type Camera,
@@ -115,6 +116,9 @@ export function createDirector(): Director {
   opening.object.cloth.pos.set(opening.object.cloth.rest);
   opening.object.cloth.prev.set(opening.object.cloth.rest);
   setWorn(opening.object.cloth, true);
+  // the cut fabric relaxes onto the form once, then keeps the shape it took
+  for (let i = 0; i < 30; i++) stepCloth(opening.object.cloth, 1 / 60, { iterations: 6 });
+  settleRest(opening.object.cloth);
   syncGarment(opening.object);
   for (const piece of pieces.slice(1)) {
     setHanging(piece.object.cloth, true);
@@ -199,7 +203,7 @@ export function createDirector(): Director {
       frame++;
       for (const piece of pieces) {
         if (piece.phase === 'worn') {
-          stepCloth(piece.object.cloth, step, { selfCollide: frame % 2 === 0, iterations: 4 });
+          stepCloth(piece.object.cloth, step, { selfCollide: frame % 2 === 0, iterations: 6 });
           syncGarment(piece.object);
         } else if (piece.phase === 'settling') {
           const pos = piece.object.cloth.pos;
@@ -216,6 +220,8 @@ export function createDirector(): Director {
             pos.set(rest);
             piece.object.cloth.prev.set(rest);
             setWorn(piece.object.cloth, true);
+            for (let i = 0; i < 30; i++) stepCloth(piece.object.cloth, 1 / 60, { iterations: 6 });
+            settleRest(piece.object.cloth);
             piece.phase = 'worn';
           }
           syncGarment(piece.object);
