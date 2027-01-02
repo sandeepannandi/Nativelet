@@ -30,6 +30,7 @@ const components = {
   addtobasket: { dir: "packages/ui/src/components/add-to-basket", files: ["AddToBasket.tsx", "basketMath.ts", "Example.tsx"] },
   slideconfirm: { dir: "packages/ui/src/components/slide-to-confirm", files: ["SlideToConfirm.tsx", "slideMath.ts", "Example.tsx"] },
  fittingroom: { dir: "packages/ui/src/components/fitting-room", files: ["FittingRoom.tsx", "fittingDirector.ts", "fittingModel.ts", "fittingMath.ts", "Example.tsx"] },
+  aperture: { dir: "packages/ui/src/components/camera-aperture", files: ["CameraAperture.tsx", "apertureMath.ts", "Example.tsx"] },
   seismo: { dir: "packages/ui/src/components/seismograph", files: ["Seismograph.tsx", "seismoMath.ts", "Example.tsx"] },
   mirror: { dir: "packages/ui/src/components/anamorphic-mirror", files: ["AnamorphicMirror.tsx", "mirrorMath.ts", "Example.tsx"] },
   tensegrity: { dir: "packages/ui/src/components/tensegrity-table", files: ["TensegrityTable.tsx", "tensegrityMath.ts", "Example.tsx"] },
@@ -192,6 +193,7 @@ export default function Home() {
     addtobasket: read(components.addtobasket.dir, components.addtobasket.files),
     slideconfirm: read(components.slideconfirm.dir, components.slideconfirm.files),
     fittingroom: read(components.fittingroom.dir, components.fittingroom.files),
+    aperture: read(components.aperture.dir, components.aperture.files),
   };
   return <NativeletSite sources={sources} />;
 }
