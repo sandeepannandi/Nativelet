@@ -1,0 +1,9 @@
+.stage{display:flex;flex-direction:column;align-items:center;width:100%;gap:12px}
+.frame{position:relative;width:420px;max-width:100%}
+.canvas{display:block;width:100%;height:auto;border-radius:18px;touch-action:none;cursor:grab;background:#0e0f12;box-shadow:0 1px 0 #ffffff10 inset,0 14px 34px #00000055;outline:none}
+.canvas:focus-visible{box-shadow:0 0 0 2px #f4f1e8,0 14px 34px #00000055}
+.canvas:active{cursor:grabbing}
+.row{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.chip{min-height:44px;padding:0 16px;border-radius:14px;background:#eae2d2;border:0;color:#4b4033;font-size:13px;cursor:pointer}
+.chipOn{composes:chip;background:#1c1c1f;color:#fafafa}
+.said{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
